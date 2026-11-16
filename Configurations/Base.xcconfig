@@ -1,0 +1,7 @@
+// Общий xcconfig для Debug и Release. Хранится в git.
+// Подпись: DEVELOPMENT_TEAM задаётся в Signing.local.xcconfig (вне git).
+// Без этого файла проект собирается для симулятора.
+
+CODE_SIGN_STYLE = Automatic
+
+#include? "Signing.local.xcconfig"

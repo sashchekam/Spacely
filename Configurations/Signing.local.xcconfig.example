@@ -1,0 +1,3 @@
+// Скопируйте в Signing.local.xcconfig и укажите свой Team ID.
+// Signing.local.xcconfig в .gitignore.
+DEVELOPMENT_TEAM = XXXXXXXXXX

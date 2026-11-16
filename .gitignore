@@ -1,0 +1,22 @@
+# Tuist: проекты генерируются из манифестов
+*.xcodeproj
+*.xcworkspace
+Derived/
+Tuist/.build/
+.build/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcresult
+
+# Подпись (см. Configurations/Signing.local.xcconfig.example)
+Configurations/Signing.local.xcconfig
+
+# Тестовые медиа (крупные файлы)
+Fixtures/
+
+# Claude Code: локальные настройки пользователя
+.claude/settings.local.json
+
+.DS_Store
