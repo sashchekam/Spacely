@@ -57,8 +57,32 @@ let uiTestsTarget: Target = .target(
     dependencies: [.target(name: Constants.appName)]
 )
 
+/// Интеграционные тесты на настоящей галерее (scripts/sim.sh integration): идут в процессе приложения
+/// (TEST_HOST), поэтому видят выданный ему доступ к фото — `simctl privacy grant` на PhotoKit не действует.
+let integrationTestsTarget: Target = .target(
+    name: "\(Constants.appName)IntegrationTests",
+    destinations: Constants.destinations,
+    product: .unitTests,
+    bundleId: "\(Constants.bundleId).integrationtests",
+    deploymentTargets: Constants.deploymentTargets,
+    infoPlist: .default,
+    sources: ["App/IntegrationTests/**"],
+    // Модули уже слинкованы в приложение — Tuist линкует в бандл тестов только TestSupport,
+    // остальное берётся из процесса приложения (BUNDLE_LOADER).
+    dependencies: [
+        .target(name: Constants.appName),
+        .target(name: Module.spacelyCore.name),
+        .target(name: Module.photoLibrary.name),
+        .target(name: Module.libraryWriter.name),
+        .target(name: Module.photoCompressor.name),
+        .target(name: Module.videoCompressor.name),
+        .target(name: Module.testSupport.name),
+    ]
+)
+
 let allTestTargets: [TestableTarget] =
-    Module.allCases.filter(\.hasTests).map { "\($0.name)Tests" } + ["\(Constants.appName)UITests"]
+    Module.allCases.filter(\.hasTests).map { "\($0.name)Tests" }
+    + ["\(Constants.appName)UITests", "\(Constants.appName)IntegrationTests"]
 
 let project = Project(
     name: Constants.appName,
@@ -69,7 +93,7 @@ let project = Project(
         disableSynthesizedResourceAccessors: true
     ),
     settings: .project,
-    targets: [appTarget, uiTestsTarget] + Module.allCases.flatMap(\.targets),
+    targets: [appTarget, uiTestsTarget, integrationTestsTarget] + Module.allCases.flatMap(\.targets),
     schemes: [
         .scheme(
             name: Constants.appName,

@@ -39,6 +39,10 @@ usage() {
                                             скриншоты попадают в .build/screenshots/uitest
   calibrate [photo|video] [-o iOS]          сжать все файлы из Fixtures/ всеми пресетами и сравнить
                                             с прогнозом сканера; отчёты — .build/calibration/*.md
+  integration [Тест] [-d …] [-o …]          тесты на настоящей галерее (SpacelyIntegrationTests[/Suite/тест]):
+                                            выдаёт доступ (allow-photos), гоняет тесты в процессе
+                                            приложения, затем LibraryDeletionUITests удаляет созданные
+                                            ими файлы одним системным диалогом
 
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
@@ -294,7 +298,8 @@ cmd_test() {
     rm -rf "$result"
     echo "Тесты ($scheme, iOS $os)…"
     local skip=()
-    [[ "$scheme" == "$SCHEME" ]] && skip=(-skip-testing:SpacelyUITests)
+    # UI- и интеграционные тесты требуют доступа к галерее и идут отдельными командами.
+    [[ "$scheme" == "$SCHEME" ]] && skip=(-skip-testing:SpacelyUITests -skip-testing:SpacelyIntegrationTests)
     if ! xcodebuild test \
         -workspace "$ROOT/Spacely.xcworkspace" -scheme "$scheme" \
         -destination "platform=iOS Simulator,id=$udid" \
@@ -422,6 +427,39 @@ cmd_allow_photos() {
     cmd_uitest PhotoLibraryUITests/testFullAccessScansLibrary "$@"
 }
 
+# Интеграционные тесты на настоящей галерее (SpacelyIntegrationTests, в процессе приложения):
+# 1) доступ к галерее через allow-photos, 2) сами тесты, 3) LibraryDeletionUITests — пакетное удаление
+# одним диалогом; он же удаляет файлы, созданные тестами (удаление без диалога невозможно).
+cmd_integration() {
+    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" only="SpacelyIntegrationTests"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -d) device="$2"; shift 2 ;;
+            -o) os="$2"; shift 2 ;;
+            -*) die "неизвестная опция $1" ;;
+            *) only="SpacelyIntegrationTests/${1#SpacelyIntegrationTests/}"; shift ;;
+        esac
+    done
+    cmd_allow_photos -d "$device" -o "$os"
+    local udid
+    udid="$(resolve_udid "$device" "$os")"
+    local log="$LOGS/integration.log"
+    local result="$BUILD_DIR/results/integration.xcresult"
+    rm -rf "$result"
+    echo "Интеграционные тесты ($only) на $device, iOS ${os}…"
+    local status=0
+    xcodebuild test \
+        -workspace "$ROOT/Spacely.xcworkspace" -scheme "$SCHEME" \
+        -destination "platform=iOS Simulator,id=$udid" \
+        -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
+        -skipMacroValidation -quiet -only-testing:"$only" >"$log" 2>&1 || status=$?
+    summary "$result"
+    [[ $status -ne 0 ]] && report "$log"
+    # Чистим галерею даже после упавших тестов.
+    cmd_uitest LibraryDeletionUITests/testBatchDeletionNeedsOneConfirmation -d "$device" -o "$os"
+    [[ $status -eq 0 ]] || die "интеграционные тесты не прошли, полный лог: $log"
+}
+
 cmd_media() {
     [[ $# -ge 1 ]] || die "укажите файлы"
     xcrun simctl addmedia "$(current_udid)" "$@"
@@ -441,6 +479,7 @@ case "$command" in
     test) cmd_test "$@" ;;
     uitest) cmd_uitest "$@" ;;
     calibrate) cmd_calibrate "$@" ;;
+    integration) cmd_integration "$@" ;;
     devices) cmd_devices ;;
     ui) cmd_ui "$@" ;;
     privacy) cmd_privacy "$@" ;;

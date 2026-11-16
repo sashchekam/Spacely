@@ -29,7 +29,18 @@ struct SpacelyApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppView(store: Self.store)
+            #if DEBUG
+                let options = LaunchOptions.current
+                if options.isTestHost {
+                    Color.clear
+                } else if options.deletionCheck {
+                    DeletionCheckView()
+                } else {
+                    AppView(store: Self.store)
+                }
+            #else
+                AppView(store: Self.store)
+            #endif
         }
     }
 }

@@ -11,6 +11,12 @@ struct LaunchOptions {
     var useMocks = false
     /// `-SpacelyLogActions YES` — печатать каждое действие и diff состояния в stdout.
     var logActions = false
+    /// `-SpacelyDeletionCheck YES` — вместо приложения экран проверки пакетного удаления
+    /// (`DeletionCheckView`, UI-тест `LibraryDeletionUITests`). Только Debug.
+    var deletionCheck = false
+    /// Процесс — хост интеграционных тестов (`SpacelyIntegrationTests`): интерфейс и зависимости
+    /// не поднимаются, чтобы сканер не работал параллельно с тестами.
+    var isTestHost = false
 
     static var current: LaunchOptions {
         let defaults = UserDefaults.standard
@@ -25,6 +31,8 @@ struct LaunchOptions {
         #if DEBUG
             options.useMocks = defaults.bool(forKey: "SpacelyMock")
             options.logActions = defaults.bool(forKey: "SpacelyLogActions")
+            options.deletionCheck = defaults.bool(forKey: "SpacelyDeletionCheck")
+            options.isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #endif
         return options
     }
