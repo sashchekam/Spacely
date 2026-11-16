@@ -49,12 +49,19 @@ struct SavingsEstimatorTests {
     }
 
     @Test func estimateNeverExceedsOriginal() throws {
-        // Маленький JPEG, который модель «раздувает», — прогноз ограничен оригиналом.
-        let tiny = MediaItem.samplePhoto(format: .jpeg, width: 4000, height: 3000, fileSize: 100_000)
-        let estimate = try #require(estimator.estimate(for: tiny))
-        #expect(estimate.estimatedSize == tiny.fileSize)
+        // HEIC в более высоком качестве модель «раздувает» — прогноз ограничен оригиналом.
+        let high = SavingsEstimator(settings: CompressionSettings(preset: .highQuality))
+        let heic = MediaItem.samplePhoto(format: .heic)
+        let estimate = try #require(high.estimate(for: heic))
+        #expect(estimate.estimatedSize == heic.fileSize)
         #expect(estimate.savedBytes == 0)
         #expect(!estimate.isWorthCompressing)
+    }
+
+    @Test func jpegSavesMoreThanHEICOfSameSize() throws {
+        let jpeg = try #require(estimator.estimate(for: .samplePhoto(format: .jpeg)))
+        let heic = try #require(estimator.estimate(for: .samplePhoto(format: .heic)))
+        #expect(jpeg.savedFraction > heic.savedFraction)
     }
 
     @Test func notCompressible() {

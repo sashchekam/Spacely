@@ -26,7 +26,8 @@ public struct SavingsEstimate: Hashable, Codable, Sendable {
 
 /// Считает прогноз экономии по метаданным файла — без PhotoKit и без чтения самих файлов.
 ///
-/// Видео: целевой битрейт × длительность. Фото: байт на пиксель по типу снимка × разрешение результата.
+/// Видео: целевой битрейт × длительность. Фото: доля размера оригинала по формату с поправками
+/// на качество и разрешение результата.
 public struct SavingsEstimator: Hashable, Sendable {
     public var settings: CompressionSettings
     public var tuning: CompressionTuning
@@ -45,8 +46,9 @@ public struct SavingsEstimator: Hashable, Sendable {
             guard let target = settings.video.target(for: VideoSource(item), tuning: tuning) else { return nil }
             estimatedSize = target.estimatedFileSize
         case .photo:
-            guard let target = settings.photo.target(for: PhotoSource(item)) else { return nil }
-            estimatedSize = target.estimatedFileSize(tuning: tuning)
+            let source = PhotoSource(item)
+            guard let target = settings.photo.target(for: source) else { return nil }
+            estimatedSize = target.estimatedFileSize(from: source, tuning: tuning)
         }
         return SavingsEstimate(originalSize: item.fileSize, estimatedSize: estimatedSize)
     }

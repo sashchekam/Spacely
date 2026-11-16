@@ -53,10 +53,30 @@ struct PhotoTargetTests {
     @Test func estimateGrowsWithQualityAndResolution() throws {
         let source = PhotoSource(pixelWidth: 4032, pixelHeight: 3024, fileSize: 5_000_000, format: .jpeg)
         let sizes = try CompressionPreset.allCases.map {
-            try #require(PhotoSettings(preset: $0).target(for: source)).estimatedFileSize()
+            try #require(PhotoSettings(preset: $0).target(for: source)).estimatedFileSize(from: source)
         }
         // highQuality > balanced > maximum
         #expect(sizes[0] > sizes[1])
         #expect(sizes[1] > sizes[2])
+    }
+
+    @Test func estimateIsProportionalToOriginalSize() throws {
+        // Размер оригинала отражает сложность снимка: вдвое больший JPEG того же кадра — вдвое больший прогноз.
+        let small = PhotoSource(pixelWidth: 4032, pixelHeight: 3024, fileSize: 2_000_000, format: .jpeg)
+        let large = PhotoSource(pixelWidth: 4032, pixelHeight: 3024, fileSize: 4_000_000, format: .jpeg)
+        let settings = PhotoSettings(preset: .balanced)
+        let smallSize = try #require(settings.target(for: small)).estimatedFileSize(from: small)
+        let largeSize = try #require(settings.target(for: large)).estimatedFileSize(from: large)
+        #expect(abs(largeSize - 2 * smallSize) <= 1)
+    }
+
+    @Test func downscaleShrinksLessThanArea() throws {
+        // 24 Мп → 12 Мп: площадь вдвое меньше, размер — меньше чем вдвое.
+        let source = PhotoSource(pixelWidth: 5712, pixelHeight: 4284, fileSize: 4_000_000, format: .heic)
+        let full = try #require(PhotoSettings(quality: 0.7, maxLongSide: nil).target(for: source))
+        let half = try #require(PhotoSettings(quality: 0.7, maxLongSide: 4032).target(for: source))
+        let ratio = Double(half.estimatedFileSize(from: source)) / Double(full.estimatedFileSize(from: source))
+        #expect(ratio > 0.5)
+        #expect(ratio < 1)
     }
 }

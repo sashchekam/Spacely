@@ -37,6 +37,8 @@ usage() {
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
                                             скриншоты попадают в .build/screenshots/uitest
+  calibrate [photo|video] [-o iOS]          сжать все файлы из Fixtures/ всеми пресетами и сравнить
+                                            с прогнозом сканера; отчёты — .build/calibration/*.md
 
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
@@ -353,6 +355,54 @@ PY
     fi
 }
 
+cmd_calibrate() {
+    local os="$DEFAULT_OS" only=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -o) os="$2"; shift 2 ;;
+            photo) only+=(-only-testing:PhotoCompressorTests/PhotoCalibrationTests); shift ;;
+            video) only+=(-only-testing:VideoCompressorTests/VideoCalibrationTests); shift ;;
+            *) die "неизвестный аргумент $1 (photo, video, -o iOS)" ;;
+        esac
+    done
+    [[ ${#only[@]} -gt 0 ]] || only=(
+        -only-testing:PhotoCompressorTests/PhotoCalibrationTests
+        -only-testing:VideoCompressorTests/VideoCalibrationTests
+    )
+    local fixtures="$ROOT/Fixtures"
+    [[ -d "$fixtures" && -n "$(ls -A "$fixtures" 2>/dev/null)" ]] \
+        || die "положите тестовые медиа в Fixtures/ (4K60, 1080p, HDR, скринкаст, ProRAW, PNG, JPEG)"
+    # Процессы симулятора не читают ~/Desktop (TCC) — работаем с копией.
+    local copy="$SIM_DATA/Fixtures" out="$SIM_DATA/calibration" reports="$BUILD_DIR/calibration"
+    rsync -a --delete "$fixtures/" "$copy/"
+    rm -rf "$out" "$reports"
+    mkdir -p "$out" "$reports"
+    local udid
+    udid="$(resolve_udid "$DEFAULT_DEVICE" "$os")"
+    generate
+    local log="$LOGS/calibrate.log"
+    local result="$BUILD_DIR/results/calibrate.xcresult"
+    rm -rf "$result"
+    echo "Калибровка на $(find "$copy" -type f ! -name '.*' | wc -l | tr -d ' ') файлах (iOS $os)… это долго"
+    # xcodebuild передаёт процессу тестов переменные TEST_RUNNER_* без префикса.
+    if ! TEST_RUNNER_SPACELY_FIXTURES="$copy" TEST_RUNNER_SPACELY_CALIBRATION="$out" xcodebuild test \
+        -workspace "$ROOT/Spacely.xcworkspace" -scheme "$SCHEME" \
+        -destination "platform=iOS Simulator,id=$udid" \
+        -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
+        -skipMacroValidation -quiet "${only[@]}" >"$log" 2>&1; then
+        report "$log"
+        summary "$result"
+        die "калибровка не прошла, полный лог: $log"
+    fi
+    cp "$out"/*.md "$reports"/ 2>/dev/null || die "отчёты не записаны, лог: $log"
+    for file in "$reports"/*.md; do
+        echo
+        cat "$file"
+    done
+    echo
+    echo "Отчёты: $reports"
+}
+
 cmd_devices() {
     xcrun simctl list devices available | grep -E "^--|iPhone|iPad"
 }
@@ -390,6 +440,7 @@ case "$command" in
     log) cmd_log "$@" ;;
     test) cmd_test "$@" ;;
     uitest) cmd_uitest "$@" ;;
+    calibrate) cmd_calibrate "$@" ;;
     devices) cmd_devices ;;
     ui) cmd_ui "$@" ;;
     privacy) cmd_privacy "$@" ;;

@@ -63,10 +63,15 @@ extension PhotoSettings {
 }
 
 extension PhotoTarget {
-    /// Ожидаемый размер HEIC, байт: коэффициент байт на пиксель по типу снимка × число пикселей × поправка на качество.
-    public func estimatedFileSize(tuning: CompressionTuning = .default) -> Int64 {
-        let bytesPerPixel = isScreenshot ? tuning.screenshotBytesPerPixel : tuning.photoBytesPerPixel
+    /// Ожидаемый размер HEIC, байт: размер оригинала × доля по формату × поправки на качество и разрешение.
+    ///
+    /// Может оказаться больше оригинала (HEIC в более высоком качестве) — ограничивает `SavingsEstimate`.
+    public func estimatedFileSize(from source: PhotoSource, tuning: CompressionTuning = .default) -> Int64 {
+        let ratio = tuning.photoSizeRatio[source.format] ?? 1
         let qualityFactor = exp(tuning.qualitySizeExponent * (quality - tuning.referenceQuality))
-        return Int64((Double(pixelWidth * pixelHeight) * bytesPerPixel * qualityFactor).rounded())
+        let sourcePixels = Double(source.pixelWidth * source.pixelHeight)
+        let pixelRatio = sourcePixels > 0 ? Double(pixelWidth * pixelHeight) / sourcePixels : 1
+        let resolutionFactor = pow(min(pixelRatio, 1), tuning.photoResolutionExponent)
+        return Int64((Double(source.fileSize) * ratio * qualityFactor * resolutionFactor).rounded())
     }
 }
