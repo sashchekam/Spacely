@@ -1,0 +1,136 @@
+import Foundation
+import SpacelyCore
+import SwiftData
+
+/// Схема хранилища, версия 1.
+///
+/// Модели плоские, без связей (SwiftData на iOS 17 нестабилен со связями); перечисления хранятся
+/// строками и битовыми масками, чтобы по ним работали предикаты. Модели — внутренние: наружу
+/// хранилища отдают доменные типы из `SpacelyCore`. Изменение моделей — только новой версией схемы
+/// и этапом в `SpacelyMigrationPlan`.
+enum SchemaV1: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
+
+    static var models: [any PersistentModel.Type] {
+        [CachedAsset.self, QueuedBatch.self, QueuedJob.self, HistoryEntry.self]
+    }
+
+    /// Кэш сканера: метаданные файла галереи (`MediaItem`).
+    @Model final class CachedAsset {
+        @Attribute(.unique) var assetID: String
+        var kindRaw: String
+        var photoFormatRaw: String?
+        var pixelWidth: Int
+        var pixelHeight: Int
+        var duration: Double
+        var fileSize: Int64
+        var isFileSizeEstimated: Bool
+        var creationDate: Date?
+        var traitsRaw: Int
+        var updatedAt: Date
+
+        init(assetID: String) {
+            self.assetID = assetID
+            kindRaw = MediaKind.photo.rawValue
+            pixelWidth = 0
+            pixelHeight = 0
+            duration = 0
+            fileSize = 0
+            isFileSizeEstimated = false
+            traitsRaw = 0
+            updatedAt = .now
+        }
+    }
+
+    /// Пачка в очереди сжатия (`CompressionBatch` без задач).
+    @Model final class QueuedBatch {
+        @Attribute(.unique) var batchID: UUID
+        var createdAt: Date
+        /// `CompressionSettings` в JSON.
+        var settingsData: Data
+        var saveModeRaw: String
+
+        init(batchID: UUID, createdAt: Date, settingsData: Data, saveModeRaw: String) {
+            self.batchID = batchID
+            self.createdAt = createdAt
+            self.settingsData = settingsData
+            self.saveModeRaw = saveModeRaw
+        }
+    }
+
+    /// Задача очереди (`CompressionJob`); с пачкой связана через `batchID`.
+    @Model final class QueuedJob {
+        @Attribute(.unique) var jobID: UUID
+        var batchID: UUID
+        var order: Int
+        var assetID: String
+        var kindRaw: String
+        var statusRaw: String
+        var originalSize: Int64
+        var resultSize: Int64?
+        var resultAssetID: String?
+        var failureMessage: String?
+
+        init(jobID: UUID, batchID: UUID, order: Int) {
+            self.jobID = jobID
+            self.batchID = batchID
+            self.order = order
+            assetID = ""
+            kindRaw = MediaKind.photo.rawValue
+            statusRaw = CompressionJob.Status.pending.rawValue
+            originalSize = 0
+        }
+    }
+
+    /// История сжатий (`CompressionRecord`).
+    @Model final class HistoryEntry {
+        @Attribute(.unique) var resultAssetID: String
+        var originalAssetID: String
+        var kindRaw: String
+        var originalSize: Int64
+        var resultSize: Int64
+        var compressedAt: Date
+        var isOriginalDeleted: Bool
+
+        init(resultAssetID: String) {
+            self.resultAssetID = resultAssetID
+            originalAssetID = ""
+            kindRaw = MediaKind.photo.rawValue
+            originalSize = 0
+            resultSize = 0
+            compressedAt = .now
+            isOriginalDeleted = false
+        }
+    }
+}
+
+typealias CachedAsset = SchemaV1.CachedAsset
+typealias QueuedBatch = SchemaV1.QueuedBatch
+typealias QueuedJob = SchemaV1.QueuedJob
+typealias HistoryEntry = SchemaV1.HistoryEntry
+
+enum SpacelyMigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
+    static var stages: [MigrationStage] { [] }
+}
+
+extension ModelContainer {
+    /// Хранилище приложения. Создаётся один раз в `App` и передаётся в хранилища (`ScanCacheStore` и др.).
+    ///
+    /// Не больше одного контейнера на процесс: на iOS 17 новый `@Model`-объект привязывается к схеме
+    /// последнего созданного контейнера, и сохранение в более ранний падает с ошибкой 134020
+    /// («model configuration … is incompatible»). Тесты используют общий контейнер (`TestContainer`).
+    ///
+    /// - Parameter inMemory: `true` — для тестов: данные не пишутся на диск.
+    public static func spacely(inMemory: Bool = false) throws -> ModelContainer {
+        let schema = Schema(versionedSchema: SchemaV1.self)
+        let configuration = ModelConfiguration(
+            "Spacely",
+            schema: schema,
+            isStoredInMemoryOnly: inMemory,
+            cloudKitDatabase: .none
+        )
+        return try ModelContainer(
+            for: schema, migrationPlan: SpacelyMigrationPlan.self, configurations: configuration)
+    }
+}
