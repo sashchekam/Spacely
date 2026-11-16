@@ -1,6 +1,7 @@
 import Foundation
 import Photos
 import SpacelyCore
+import TestSupport
 import Testing
 
 @testable import PhotoLibrary
@@ -193,5 +194,67 @@ struct LibraryAccessTests {
 
     @Test func onlyFullAndLimitedCanRead() {
         #expect(LibraryAccess.allCases.filter(\.canRead) == [.full, .limited])
+    }
+}
+
+/// Загрузчик оригинала без PhotoKit: выбор ресурса и разбор ошибок. Загрузка на настоящей галерее —
+/// `SpacelyIntegrationTests`.
+struct OriginalLoaderTests {
+    @Test func editedPhotoLoadsRenderedVersion() {
+        let types: [PHAssetResourceType] = [.photo, .adjustmentData, .fullSizePhoto]
+        #expect(PhotoKitOriginalLoader.currentPhotoResourceType(among: types) == .fullSizePhoto)
+    }
+
+    @Test func plainPhotoLoadsOriginal() {
+        #expect(PhotoKitOriginalLoader.currentPhotoResourceType(among: [.photo, .pairedVideo]) == .photo)
+        #expect(PhotoKitOriginalLoader.currentPhotoResourceType(among: [.alternatePhoto]) == .alternatePhoto)
+        #expect(PhotoKitOriginalLoader.currentPhotoResourceType(among: [.video]) == nil)
+    }
+
+    @Test func iCloudOnlyOriginalNeedsDownload() {
+        let error = NSError(
+            domain: PHPhotosError.errorDomain, code: PHPhotosError.Code.networkAccessRequired.rawValue)
+        #expect(PhotoKitOriginalLoader.loadError(error) as? LibraryError == .downloadRequired)
+    }
+
+    @Test func cancelledRequestBecomesCancellation() {
+        let photos = NSError(domain: PHPhotosError.errorDomain, code: PHPhotosError.Code.userCancelled.rawValue)
+        let cocoa = NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError)
+        #expect(PhotoKitOriginalLoader.loadError(photos) is CancellationError)
+        #expect(PhotoKitOriginalLoader.loadError(cocoa) is CancellationError)
+    }
+
+    @Test func otherErrorsKeepTheirType() {
+        #expect(PhotoKitOriginalLoader.loadError(LibraryError.assetNotFound) as? LibraryError == .assetNotFound)
+        #expect(
+            PhotoKitOriginalLoader.loadError(CompressionError.unsupportedFormat) as? CompressionError
+                == .unsupportedFormat)
+        let network = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        guard case .loadFailed = PhotoKitOriginalLoader.loadError(network) as? LibraryError else {
+            Issue.record("Ожидалась loadFailed")
+            return
+        }
+    }
+
+    @Test func requestCancelledBeforeStartIsCancelledOnStart() {
+        let cancelled = LockedValues()
+        let request = PhotoKitRequest { cancelled.append(Double($0)) }
+        request.cancel()
+        #expect(cancelled.all.isEmpty)
+        request.started(7)
+        #expect(cancelled.all == [7])
+        request.cancel()
+        #expect(cancelled.all == [7])
+        #expect(request.isCancelled)
+    }
+
+    @Test func requestCancelledAfterStart() {
+        let cancelled = LockedValues()
+        let request = PhotoKitRequest { cancelled.append(Double($0)) }
+        request.started(3)
+        #expect(!request.isCancelled)
+        request.cancel()
+        request.cancel()
+        #expect(cancelled.all == [3])
     }
 }
