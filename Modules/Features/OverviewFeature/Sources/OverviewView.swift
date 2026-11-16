@@ -17,7 +17,9 @@ public struct OverviewView: View {
                     row(category)
                 }
             } header: {
-                Text("Можно освободить ≈ —", bundle: .module)
+                freeableHeader
+            } footer: {
+                scanStatus
             }
 
             Section {
@@ -34,6 +36,7 @@ public struct OverviewView: View {
             }
         }
         .navigationTitle(Text("Spacely", bundle: .module))
+        .task { await store.send(.task).finish() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -50,6 +53,35 @@ public struct OverviewView: View {
         }
     }
 
+    /// «Можно освободить ≈ X». Полноценный экран по макетам — этап 6.
+    private var freeableHeader: some View {
+        Group {
+            if let summary = store.summary {
+                Text(
+                    "Можно освободить ≈ \(summary.selected.savedBytes.formatted(.byteCount(style: .file)))",
+                    bundle: .module)
+            } else {
+                Text("Можно освободить ≈ —", bundle: .module)
+            }
+        }
+        .accessibilityIdentifier("overview.freeable")
+    }
+
+    @ViewBuilder
+    private var scanStatus: some View {
+        if let access = store.access, !access.canRead {
+            Text("Нет доступа к галерее", bundle: .module)
+                .accessibilityIdentifier("overview.noAccess")
+        } else if case .scanning(let processed, let total) = store.scanPhase {
+            ProgressView(value: Double(processed), total: Double(max(total, 1))) {
+                Text("Сканирование: \(processed) из \(total)", bundle: .module)
+            }
+            .accessibilityIdentifier("overview.scanProgress")
+        } else if store.scanPhase == .updating {
+            Text("Обновление…", bundle: .module)
+        }
+    }
+
     private func row(_ category: MediaCategory) -> some View {
         Button {
             store.send(.categoryTapped(category))
@@ -61,6 +93,11 @@ public struct OverviewView: View {
                     Image(systemName: category.systemImage)
                 }
                 Spacer()
+                if let summary = store.summary?[category], summary.selectedCount > 0 {
+                    Text("≈ \(summary.selected.savedBytes.formatted(.byteCount(style: .file)))", bundle: .module)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
                 if store.selection == .category(category) {
                     Image(systemName: "checkmark").foregroundStyle(.tint)
                 }

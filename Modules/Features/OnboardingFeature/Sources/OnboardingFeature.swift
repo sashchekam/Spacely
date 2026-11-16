@@ -11,13 +11,18 @@ public struct OnboardingFeature {
 
     public enum Action: Sendable {
         case continueButtonTapped
+        case authorizationResponse(LibraryAccess)
         case delegate(Delegate)
 
         @CasePathable
         public enum Delegate: Sendable {
-            case finished
+            /// Пользователь ответил на запрос доступа; что показать дальше, решает `AppFeature`
+            /// (экраны для ограниченного доступа и отказа — этап 6).
+            case finished(LibraryAccess)
         }
     }
+
+    @Dependency(\.photoLibrary) var photoLibrary
 
     public init() {}
 
@@ -25,7 +30,11 @@ public struct OnboardingFeature {
         Reduce { _, action in
             switch action {
             case .continueButtonTapped:
-                return .send(.delegate(.finished))
+                return .run { [photoLibrary] send in
+                    await send(.authorizationResponse(photoLibrary.requestAuthorization()))
+                }
+            case .authorizationResponse(let access):
+                return .send(.delegate(.finished(access)))
             case .delegate:
                 return .none
             }

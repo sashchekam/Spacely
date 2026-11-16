@@ -38,6 +38,34 @@ struct AppFeatureTests {
         }
     }
 
+    @Test func finishedOnboardingStartsScanner() async {
+        let store = TestStore(initialState: AppFeature.State(route: .onboarding)) {
+            AppFeature()
+        } withDependencies: {
+            $0.photoLibrary.requestAuthorization = { .full }
+            $0.photoLibrary.authorizationStatus = { .full }
+            $0.libraryScanner.updates = {
+                AsyncStream { continuation in
+                    continuation.yield(LibraryScan(phase: .upToDate, items: []))
+                    continuation.finish()
+                }
+            }
+        }
+
+        await store.send(\.destination.onboarding.continueButtonTapped)
+        await store.receive(\.destination.onboarding.authorizationResponse, .full)
+        await store.receive(\.destination.onboarding.delegate.finished, .full) {
+            $0.destination = nil
+        }
+        await store.receive(\.overview.task) {
+            $0.overview.access = .full
+        }
+        await store.receive(\.overview.scanUpdated) {
+            $0.overview.scanPhase = .upToDate
+            $0.overview.summary = .empty
+        }
+    }
+
     @Test func deepLinkReplacesWholeNavigationState() async {
         let store = TestStore(initialState: AppFeature.State(route: .compressionSetup(.videos))) { AppFeature() }
 

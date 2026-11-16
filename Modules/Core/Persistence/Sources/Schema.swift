@@ -123,6 +123,10 @@ extension ModelContainer {
     ///
     /// - Parameter inMemory: `true` — для тестов: данные не пишутся на диск.
     public static func spacely(inMemory: Bool = false) throws -> ModelContainer {
+        if !inMemory {
+            // Без этого при первом запуске SwiftData пишет в лог ошибку о недоступной папке и создаёт её сам.
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+        }
         let schema = Schema(versionedSchema: SchemaV1.self)
         let configuration = ModelConfiguration(
             "Spacely",

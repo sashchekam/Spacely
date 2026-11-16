@@ -88,7 +88,8 @@ public struct AppFeature {
 
             case .destination(.presented(.onboarding(.delegate(.finished)))):
                 state.destination = nil
-                return .none
+                // Обзор перепроверяет доступ и, если он есть, запускает сканер.
+                return .send(.overview(.task))
 
             case .destination(.presented(.compressionSetup(.delegate(.start)))):
                 state.destination = .compressionRun(CompressionRunFeature.State())

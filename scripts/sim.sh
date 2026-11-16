@@ -50,7 +50,11 @@ usage() {
 Симулятор
   devices                                   доступные симуляторы
   ui      <аргументы simctl ui>             appearance dark | content_size extra-large | …
-  privacy <grant|revoke|reset> [photos]     доступ к галерее (по умолчанию photos)
+  allow-photos [-d …] [-o …]                выдать полный доступ к галерее через системный диалог
+                                            (UI-тест PhotoLibraryUITests) и проверить сканер
+  privacy <grant|revoke|reset> [photos]     TCC-разрешение (по умолчанию photos); grant на PhotoKit
+                                            не действует — используйте allow-photos; reset сбрасывает
+                                            ответ на диалог (в том числе случайный отказ)
   media   <файлы…>                          добавить фото/видео в галерею симулятора
 
 Маршруты: overview, onboarding, browser/<категория>, compare/<категория>?item=<id>,
@@ -362,6 +366,12 @@ cmd_privacy() {
     xcrun simctl privacy "$(current_udid)" "$1" "${2:-photos}" "$BUNDLE_ID"
 }
 
+# `simctl privacy grant photos` пишет разрешение в TCC, но PhotoKit (iOS 17 и 26) его не видит:
+# статус остаётся notDetermined. Поэтому доступ выдаётся как у пользователя — через диалог в UI-тесте.
+cmd_allow_photos() {
+    cmd_uitest PhotoLibraryUITests/testFullAccessScansLibrary "$@"
+}
+
 cmd_media() {
     [[ $# -ge 1 ]] || die "укажите файлы"
     xcrun simctl addmedia "$(current_udid)" "$@"
@@ -383,6 +393,7 @@ case "$command" in
     devices) cmd_devices ;;
     ui) cmd_ui "$@" ;;
     privacy) cmd_privacy "$@" ;;
+    allow-photos) cmd_allow_photos "$@" ;;
     media) cmd_media "$@" ;;
     help | -h | --help) usage ;;
     *) usage; exit 1 ;;
