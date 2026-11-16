@@ -39,6 +39,11 @@ public struct CompressionTuning: Hashable, Sendable {
     public var referenceQuality: Double
     /// Размер HEIC растёт как e^(k · (качество − referenceQuality)).
     public var qualitySizeExponent: Double
+    /// Запасная оценка размера оригинала (KVC `fileSize` недоступен): битрейт видео iPhone в 1080p,
+    /// HEVC, 30 кадр/с, бит/с. Для другого кадра пересчитывается через `bitrateResolutionExponent`.
+    public var fallbackVideoBitrate: Int
+    /// Запасная оценка размера оригинала: байт на пиксель по формату фото.
+    public var fallbackPhotoBytesPerPixel: [PhotoFormat: Double]
 
     public init(
         assumedSourceAudioBitrate: Int = 160_000,
@@ -47,7 +52,13 @@ public struct CompressionTuning: Hashable, Sendable {
         photoBytesPerPixel: Double = 0.12,
         screenshotBytesPerPixel: Double = 0.05,
         referenceQuality: Double = 0.7,
-        qualitySizeExponent: Double = 3
+        qualitySizeExponent: Double = 3,
+        // «Настройки → Камера → Видеозапись»: 1080p30 — 60 МБ, 4K30 — 170 МБ за минуту.
+        fallbackVideoBitrate: Int = 8_000_000,
+        // HEIC 12 Мп ≈ 2,4 МБ, JPEG 12 Мп ≈ 4 МБ, PNG-скриншот ≈ 2 МБ, ProRAW 48 Мп ≈ 75 МБ.
+        fallbackPhotoBytesPerPixel: [PhotoFormat: Double] = [
+            .heic: 0.2, .jpeg: 0.35, .png: 0.6, .raw: 1.6, .gif: 0.5, .other: 0.5,
+        ]
     ) {
         self.assumedSourceAudioBitrate = assumedSourceAudioBitrate
         self.h264BitrateMultiplier = h264BitrateMultiplier
@@ -56,6 +67,8 @@ public struct CompressionTuning: Hashable, Sendable {
         self.screenshotBytesPerPixel = screenshotBytesPerPixel
         self.referenceQuality = referenceQuality
         self.qualitySizeExponent = qualitySizeExponent
+        self.fallbackVideoBitrate = fallbackVideoBitrate
+        self.fallbackPhotoBytesPerPixel = fallbackPhotoBytesPerPixel
     }
 
     public static let `default` = CompressionTuning()
