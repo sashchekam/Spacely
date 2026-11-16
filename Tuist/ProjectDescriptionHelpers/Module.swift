@@ -82,7 +82,9 @@ public enum Module: String, CaseIterable, Sendable {
             [.external(.dependencies), .external(.dependenciesMacros)]
         case .persistence, .photoLibrary, .photoCompressor, .videoCompressor, .libraryWriter:
             [.module(.spacelyCore)]
-        case .libraryScanner, .compressionQueue:
+        case .libraryScanner:
+            [.module(.spacelyCore), .module(.persistence), .module(.photoLibrary)]
+        case .compressionQueue:
             [.module(.spacelyCore), .module(.persistence)]
         case .designSystem:
             []
