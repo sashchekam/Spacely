@@ -35,12 +35,25 @@ scripts/sim.sh run -d "iPad Pro 13-inch (M4)" -r browser/videos --mock     # iPa
 scripts/sim.sh run -o 17.0 -r overview                                     # минимальная iOS (сам возьмёт iPhone 15 Pro)
 scripts/sim.sh ui appearance dark                                          # тёмная тема
 scripts/sim.sh ui content_size accessibility-extra-extra-extra-large       # крупный Dynamic Type
-scripts/sim.sh privacy grant photos                                        # доступ к галерее
+scripts/sim.sh allow-photos                                                # полный доступ к галерее (см. ниже)
 scripts/sim.sh media ~/path/video.mov                                      # добавить медиа в галерею
 scripts/sim.sh devices                                                     # список симуляторов
 ```
 
 После смены устройства через `run` команды `open`, `shot`, `state` работают с ним.
+
+### Настоящая галерея (без `--mock`)
+
+- `simctl privacy grant photos` на PhotoKit не действует: статус остаётся `notDetermined`. Доступ выдаёт
+  `scripts/sim.sh allow-photos [-o 17.0]` — UI-тест проходит онбординг, нажимает «Allow Full Access» в системном
+  диалоге и ждёт сумму на обзоре. Доступ сохраняется: дальше `run -r overview` без `--mock` сканирует галерею.
+- Не оставляй системный диалог доступа висеть: если приложение перезапустить, пока он открыт, iOS 17 засчитает
+  отказ. Сброс — `scripts/sim.sh privacy reset photos`.
+- Лог сканера (длительность сканирования, применённые изменения) пишется в unified log, не в stdout:
+  `xcrun simctl spawn booted log show --last 5m --info --style compact --predicate 'subsystem == "Spacely" AND process == "Spacely"'`.
+- Изменения на лету: `scripts/sim.sh media <файл>` при открытом приложении → сумма на обзоре обновится.
+- Кэш сканера — SwiftData в контейнере приложения:
+  `sqlite3 "$(xcrun simctl get_app_container booted app.spacely.Spacely data)/Library/Application Support/Spacely.store" "select * from ZCACHEDASSET"`.
 Проверяй UI минимум на iPhone и iPad; поведение iOS 17 — на `-o 17.0` / `-o 17.2`.
 
 ## Нажимать кнопки: UI-сценарии
@@ -76,3 +89,19 @@ scripts/sim.sh test -o 17.0         # на iOS 17
 При падении скрипт печатает причины из `.xcresult`. Всё, что касается SwiftData, гоняй и на `-o 17.0`:
 там свои баги (например, второй `ModelContainer` в процессе ломает сохранение в первый — тесты хранилища
 работают на общем контейнере `TestContainer` и идут последовательно).
+
+## Компрессоры и калибровка
+
+Тесты `PhotoCompressor` / `VideoCompressor` работают на синтетических медиа: `MediaFixtures` из `TestSupport`
+генерирует фото (камера / скриншот, P3, ориентация, GPS) и видео (H.264 / HEVC, HDR HLG 10 бит, поворот, звук,
+геометка) во временной папке. HEVC в симуляторе кодируется программно и медленно — скорость сжатия
+меряй только на устройстве.
+
+```bash
+scripts/sim.sh calibrate            # все файлы из Fixtures/ всеми пресетами → .build/calibration/*.md
+scripts/sim.sh calibrate photo      # только фото (быстро); video — только видео
+```
+
+`Fixtures/` (вне git) копируется в `~/Library/Developer/Xcode/DerivedData/Spacely-CLI/Fixtures` — из `~/Desktop`
+симулятор читать не может; путь приходит в тесты через `SPACELY_FIXTURES`. Отчёт сравнивает прогноз сканера
+с фактом и предлагает значения `CompressionTuning` — переноси их в `CompressionTuning.default` вручную.

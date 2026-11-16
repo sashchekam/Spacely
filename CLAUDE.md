@@ -18,7 +18,12 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 
 - скил **simulator** — сборка, запуск на нужном экране, скриншоты, дамп состояния, UI-сценарии, iPhone/iPad, iOS 17/26;
 - скил **new-feature** — чек-лист нового TCA- или Core-модуля;
-- `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`).
+- `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`);
+- `scripts/sim.sh allow-photos` — полный доступ к настоящей галерее симулятора через системный диалог (UI-тест)
+  и сквозная проверка сканера;
+- `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
+  «прогноз сканера против факта» и предлагаемые `CompressionTuning` в `.build/calibration/`;
+- `MediaFixtures` (`TestSupport`) — синтетические фото и видео для тестов компрессоров.
 
 ## Команды
 
@@ -67,12 +72,18 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
 ## Подводные камни (уже проверено)
 
 - Репозиторий в `~/Desktop`: процессы симулятора (xctest, launchd_sim) туда не пускает TCC. Поэтому `sim.sh`
-  кладёт DerivedData и stdout приложения в `~/Library/Developer/Xcode/DerivedData/Spacely-CLI`. Тестовые медиа
-  из `Fixtures/` тесты в симуляторе тоже не прочитают — учесть на этапе 3.
+  кладёт DerivedData и stdout приложения в `~/Library/Developer/Xcode/DerivedData/Spacely-CLI`, а `calibrate`
+  копирует туда `Fixtures/` и передаёт путь тестам через `TEST_RUNNER_SPACELY_FIXTURES`.
+- HEVC в симуляторе кодируется программно (×0,1–0,7 реального времени), H.264 — быстрее реального.
+  Скорость сжатия, Dolby Vision и пространственный звук проверяются только на устройстве.
 - `@Reducer` не компилируется с `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` («circular reference») —
   MainActor по умолчанию включён только в `DesignSystem` и `App`.
 - `simctl openurl` в iOS 26 показывает системный диалог подтверждения — для навигации используй `sim.sh open`.
 - Шаблон Info.plist Tuist ставит `UIRequiredDeviceCapabilities = armv7` — переопределено в `Project.swift`, иначе iOS 26 не запускает приложение.
+- `simctl privacy grant photos` на PhotoKit не действует (статус остаётся `notDetermined`) — доступ выдаёт
+  `scripts/sim.sh allow-photos`. Системный диалог доступа не оставляй открытым: при перезапуске приложения iOS 17
+  засчитает отказ (сброс — `scripts/sim.sh privacy reset photos`).
+- Логи Core-модулей (`os.Logger`, subsystem `Spacely`) идут в unified log, а не в stdout — см. скил simulator.
 - SwiftData на iOS 17: два `ModelContainer` с одной схемой в процессе ломают сохранение в первый (ошибка 134020).
-  В приложении контейнер один (`ModelContainer.spacely()`), тесты хранилища — на общем `TestContainer`
-  внутри `@Suite(.serialized) PersistenceTests`. Всё про SwiftData проверяй и на `scripts/sim.sh test … -o 17.0`.
+  В приложении контейнер один (`ModelContainer.spacely()`, создаётся в `AppDependencies`), тесты — на общем
+  `TestContainer` из `TestSupport` внутри `@Suite(.serialized)`. Всё про SwiftData проверяй и на `scripts/sim.sh test … -o 17.0`.
