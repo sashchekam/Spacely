@@ -1,0 +1,62 @@
+import Foundation
+
+/// Жёсткие правила из спецификации. Калибруемые коэффициенты — в `CompressionTuning`.
+public enum CompressionRules {
+    /// «Крупные видео» — больше 500 МБ (десятичные единицы, как в «Настройки → Хранилище»).
+    public static let largeVideoThreshold: Int64 = 500_000_000
+
+    /// Ожидаемая экономия ниже 20% — метка «Не стоит сжимать», файл не выбирается по умолчанию.
+    public static let minimumWorthwhileSavings = 0.2
+
+    /// Результат должен быть меньше 90% оригинала, иначе он отбрасывается («Уже оптимален»).
+    public static let maximumResultRatio = 0.9
+
+    /// Скриншоты сжимаются с качеством не ниже 0,8 и в исходном разрешении, чтобы текст оставался чётким.
+    public static let screenshotMinimumQuality = 0.8
+
+    /// Правило 90%: оставить ли результат сжатия.
+    public static func isResultAccepted(originalSize: Int64, resultSize: Int64) -> Bool {
+        guard originalSize > 0, resultSize > 0 else { return false }
+        return Double(resultSize) < Double(originalSize) * maximumResultRatio
+    }
+}
+
+/// Коэффициенты, которые уточняются калибровкой на тестовом наборе медиа (этап 3).
+///
+/// Все прогнозы и подбор битрейта читают их отсюда, поэтому калибровка меняет только `default`.
+public struct CompressionTuning: Hashable, Sendable {
+    /// Битрейт звука исходника, если он неизвестен (сканер не читает дорожки), бит/с.
+    public var assumedSourceAudioBitrate: Int
+    /// Во сколько раз H.264 нужен больший битрейт, чем HEVC, при том же качестве.
+    public var h264BitrateMultiplier: Double
+    /// Битрейт ∝ (число пикселей)^k: при уменьшении кадра битрейт падает медленнее площади.
+    public var bitrateResolutionExponent: Double
+    /// Байт на пиксель HEIC при качестве `referenceQuality` для снимков камеры.
+    public var photoBytesPerPixel: Double
+    /// Байт на пиксель HEIC при качестве `referenceQuality` для скриншотов (плоская графика и текст).
+    public var screenshotBytesPerPixel: Double
+    /// Качество HEIC, для которого заданы коэффициенты байт на пиксель.
+    public var referenceQuality: Double
+    /// Размер HEIC растёт как e^(k · (качество − referenceQuality)).
+    public var qualitySizeExponent: Double
+
+    public init(
+        assumedSourceAudioBitrate: Int = 160_000,
+        h264BitrateMultiplier: Double = 1.5,
+        bitrateResolutionExponent: Double = 0.75,
+        photoBytesPerPixel: Double = 0.12,
+        screenshotBytesPerPixel: Double = 0.05,
+        referenceQuality: Double = 0.7,
+        qualitySizeExponent: Double = 3
+    ) {
+        self.assumedSourceAudioBitrate = assumedSourceAudioBitrate
+        self.h264BitrateMultiplier = h264BitrateMultiplier
+        self.bitrateResolutionExponent = bitrateResolutionExponent
+        self.photoBytesPerPixel = photoBytesPerPixel
+        self.screenshotBytesPerPixel = screenshotBytesPerPixel
+        self.referenceQuality = referenceQuality
+        self.qualitySizeExponent = qualitySizeExponent
+    }
+
+    public static let `default` = CompressionTuning()
+}
