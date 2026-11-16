@@ -20,7 +20,7 @@ public enum External: String, Sendable {
     case dependenciesTestSupport = "DependenciesTestSupport"
 }
 
-public enum ModuleDependency: Sendable {
+public enum ModuleDependency: Equatable, Sendable {
     case module(Module)
     case external(External)
 
@@ -94,7 +94,8 @@ public enum Module: String, CaseIterable, Sendable {
             [.module(.spacelyCore), .module(.designSystem), .external(.composableArchitecture)]
                 + Module.allCases.filter { $0.layer == .feature && $0 != .appFeature }.map { .module($0) }
         case .testSupport:
-            [.module(.spacelyCore), .external(.dependencies)]
+            // Persistence — ради общего SwiftData-контейнера тестов (`TestContainer`).
+            [.module(.spacelyCore), .module(.persistence), .external(.dependencies)]
         }
     }
 
@@ -164,17 +165,18 @@ extension Module {
         return targets
     }
 
+    /// Тесты видят сам модуль, его прямые зависимости, `SpacelyCore` и `TestSupport`.
     var testDependencies: [ModuleDependency] {
         var deps: [ModuleDependency] = [.module(self), .module(.testSupport)]
-        if self != .spacelyCore {
-            deps.append(.module(.spacelyCore))
+        for dependency in dependencies + [.module(.spacelyCore)] where dependency != .module(self) {
+            if !deps.contains(dependency) {
+                deps.append(dependency)
+            }
         }
-        if layer == .feature {
+        if layer == .feature, !deps.contains(.external(.composableArchitecture)) {
             deps.append(.external(.composableArchitecture))
-        }
-        if self == .spacelyCore {
-            deps.append(.external(.dependencies))
         }
         return deps
     }
+
 }

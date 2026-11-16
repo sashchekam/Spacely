@@ -133,4 +133,13 @@ extension ModelContainer {
         return try ModelContainer(
             for: schema, migrationPlan: SpacelyMigrationPlan.self, configurations: configuration)
     }
+
+    /// Удаляет все записи всех моделей — для тестов на общем контейнере (`TestContainer` в `TestSupport`).
+    public func removeAllRecords() throws {
+        let context = ModelContext(self)
+        for model in SchemaV1.models {
+            try context.delete(model: model)
+        }
+        try context.save()
+    }
 }
