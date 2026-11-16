@@ -1,5 +1,197 @@
+import Foundation
+import Photos
+import SpacelyCore
 import Testing
 
 @testable import PhotoLibrary
 
-struct PhotoLibraryTests {}
+struct AssetMetadataTests {
+    typealias Resource = AssetMetadata.Resource
+
+    func metadata(
+        _ mediaType: PHAssetMediaType = .image,
+        subtypes: PHAssetMediaSubtype = [],
+        source: PHAssetSourceType = .typeUserLibrary,
+        size: (Int, Int) = (4032, 3024),
+        duration: TimeInterval = 0,
+        resources: [Resource]
+    ) -> AssetMetadata {
+        AssetMetadata(
+            localIdentifier: "asset/L0/001",
+            mediaType: mediaType,
+            mediaSubtypes: subtypes,
+            sourceType: source,
+            pixelWidth: size.0,
+            pixelHeight: size.1,
+            duration: duration,
+            creationDate: Date(timeIntervalSince1970: 1_700_000_000),
+            resources: resources
+        )
+    }
+
+    @Test func heicPhoto() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(resources: [Resource(type: .photo, uniformTypeIdentifier: "public.heic", fileSize: 2_500_000)])
+            )
+        )
+        #expect(item.id == "asset/L0/001")
+        #expect(item.kind == .photo)
+        #expect(item.photoFormat == .heic)
+        #expect(item.fileSize == 2_500_000)
+        #expect(!item.isFileSizeEstimated)
+        #expect(item.duration == 0)
+        #expect(item.traits == [])
+        #expect(item.category == .photos)
+        #expect(item.creationDate == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test func proRAWIsRecognizedByUTI() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    size: (8064, 6048),
+                    resources: [
+                        Resource(type: .photo, uniformTypeIdentifier: "com.adobe.raw-image", fileSize: 75_000_000)
+                    ]
+                ))
+        )
+        #expect(item.photoFormat == .raw)
+        #expect(item.category == .raw)
+    }
+
+    @Test func pngScreenshot() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    subtypes: .photoScreenshot, size: (1179, 2556),
+                    resources: [Resource(type: .photo, uniformTypeIdentifier: "public.png", fileSize: 2_000_000)]
+                ))
+        )
+        #expect(item.traits == .screenshot)
+        #expect(item.category == .screenshots)
+    }
+
+    @Test func editedVideoUsesOriginalResource() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    .video, size: (3840, 2160), duration: 61.5,
+                    resources: [
+                        Resource(
+                            type: .video, uniformTypeIdentifier: "com.apple.quicktime-movie", fileSize: 400_000_000),
+                        Resource(
+                            type: .fullSizeVideo, uniformTypeIdentifier: "com.apple.quicktime-movie",
+                            fileSize: 300_000_000),
+                        Resource(
+                            type: .adjustmentData, uniformTypeIdentifier: "com.apple.photos.adjustment", fileSize: 2_000
+                        ),
+                    ]
+                ))
+        )
+        #expect(item.kind == .video)
+        #expect(item.photoFormat == nil)
+        #expect(item.duration == 61.5)
+        #expect(item.fileSize == 400_000_000)
+        #expect(item.traits == .edited)
+        #expect(item.category == .videos)
+    }
+
+    @Test(arguments: [
+        (PHAssetMediaSubtype.videoHighFrameRate, MediaTraits.slowMotion),
+        (.videoCinematic, .cinematic),
+        (.spatialMedia, .spatial),
+        (.photoLive, .livePhoto),
+    ])
+    func subtypeBecomesTrait(subtype: PHAssetMediaSubtype, trait: MediaTraits) throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    .video, subtypes: subtype, duration: 10,
+                    resources: [
+                        Resource(type: .video, uniformTypeIdentifier: "com.apple.quicktime-movie", fileSize: 10_000_000)
+                    ]
+                ))
+        )
+        #expect(item.traits == trait)
+    }
+
+    /// `photoHDR` — старый режим съёмки «HDR», а не HDR-изображение: признак `hdr` сканер не ставит.
+    @Test func photoHDRSubtypeIsNotHDRTrait() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    subtypes: .photoHDR,
+                    resources: [Resource(type: .photo, uniformTypeIdentifier: "public.jpeg", fileSize: 3_000_000)]
+                ))
+        )
+        #expect(!item.traits.contains(.hdr))
+    }
+
+    @Test func cloudSharedIsSharedAlbum() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    source: .typeCloudShared,
+                    resources: [Resource(type: .photo, uniformTypeIdentifier: "public.jpeg", fileSize: 1_000_000)]
+                ))
+        )
+        #expect(item.traits == .sharedAlbum)
+    }
+
+    @Test func unknownSizeFallsBackToEstimate() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    .video, size: (1920, 1080), duration: 60,
+                    resources: [
+                        Resource(type: .video, uniformTypeIdentifier: "com.apple.quicktime-movie", fileSize: nil)
+                    ]
+                ))
+        )
+        #expect(item.isFileSizeEstimated)
+        #expect(
+            item.fileSize
+                == CompressionTuning.default.estimatedOriginalSize(
+                    kind: .video, photoFormat: nil, pixelWidth: 1920, pixelHeight: 1080, duration: 60))
+    }
+
+    @Test func missingResourcesGiveUnknownFormatAndEstimate() throws {
+        let item = try #require(MediaItem(metadata(resources: [])))
+        #expect(item.photoFormat == .other)
+        #expect(item.isFileSizeEstimated)
+        #expect(item.fileSize > 0)
+    }
+
+    @Test func gifHasNoCategory() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(resources: [
+                    Resource(type: .photo, uniformTypeIdentifier: "com.compuserve.gif", fileSize: 3_000_000)
+                ])
+            ))
+        #expect(item.photoFormat == .gif)
+        #expect(item.category == nil)
+    }
+
+    @Test func audioIsSkipped() {
+        #expect(MediaItem(metadata(.audio, resources: [])) == nil)
+    }
+}
+
+struct LibraryAccessTests {
+    @Test(arguments: [
+        (PHAuthorizationStatus.notDetermined, LibraryAccess.notDetermined),
+        (.authorized, .full),
+        (.limited, .limited),
+        (.denied, .denied),
+        (.restricted, .restricted),
+    ])
+    func mapsAuthorizationStatus(status: PHAuthorizationStatus, access: LibraryAccess) {
+        #expect(LibraryAccess(status) == access)
+    }
+
+    @Test func onlyFullAndLimitedCanRead() {
+        #expect(LibraryAccess.allCases.filter(\.canRead) == [.full, .limited])
+    }
+}
