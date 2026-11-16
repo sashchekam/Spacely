@@ -21,6 +21,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`);
 - `scripts/sim.sh allow-photos` — полный доступ к настоящей галерее симулятора через системный диалог (UI-тест)
   и сквозная проверка сканера;
+- `scripts/sim.sh integration [-o 17.0]` — интеграционные тесты на настоящей галерее (`App/IntegrationTests`, идут
+  в процессе приложения): сам выдаёт доступ, после тестов UI-тест `LibraryDeletionUITests` удаляет созданные файлы
+  одним системным диалогом (отладочный экран `-SpacelyDeletionCheck YES`);
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
   «прогноз сканера против факта» и предлагаемые `CompressionTuning` в `.build/calibration/`;
 - `MediaFixtures` (`TestSupport`) — синтетические фото и видео для тестов компрессоров.
@@ -34,6 +37,7 @@ scripts/sim.sh build                  # сборка + синхронизаци�
 scripts/sim.sh test [Модуль] [-o 17.0]
 scripts/sim.sh run -r browser/videos --mock && scripts/sim.sh shot
 scripts/sim.sh uitest [Класс/метод]
+scripts/sim.sh integration [Suite/тест] [-o 17.0]   # PhotoKit: загрузка оригинала, запись, удаление
 tuist inspect dependencies --only implicit   # неявные импорты между модулями
 swift format -i -r --parallel App Modules    # форматирование (.swift-format)
 ```
@@ -61,7 +65,9 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
 
 - Строки пишутся по-русски прямо в коде: `Text("…", bundle: .module)`, `LocalizedStringResource("…", bundle: .module)`.
   Каталог `Resources/Localizable.xcstrings` модуля заполняет `scripts/sim.sh build`; plural-варианты добавляй в каталог.
-- Тесты — Swift Testing; редьюсеры — через `TestStore`. UI-тесты — XCTest в `App/UITests`.
+- Тесты — Swift Testing; редьюсеры — через `TestStore`. UI-тесты — XCTest в `App/UITests`. Код, которому нужен
+  настоящий PhotoKit, — в `App/IntegrationTests` (`scripts/sim.sh integration`); созданные ассеты регистрируй
+  через `TestLibrary.register`, иначе они останутся в галерее симулятора.
 - У интерактивных элементов — `accessibilityIdentifier("<экран>.<элемент>")`.
 - Размеры — `.formatted(.byteCount(style: .file))`, прогноз всегда со знаком «≈».
 - Расчёты — в `SpacelyCore` на `MediaItem`, без PhotoKit: правила спецификации — `CompressionRules`,
@@ -83,6 +89,13 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
 - `simctl privacy grant photos` на PhotoKit не действует (статус остаётся `notDetermined`) — доступ выдаёт
   `scripts/sim.sh allow-photos`. Системный диалог доступа не оставляй открытым: при перезапуске приложения iOS 17
   засчитает отказ (сброс — `scripts/sim.sh privacy reset photos`).
+- Юнит-тесты модулей идут в отдельном процессе без доступа к галерее — PhotoKit проверяется только в
+  `SpacelyIntegrationTests` (TEST_HOST = приложение). Удаление ассетов всегда показывает системный диалог: в
+  hosted-тесте он повесит `performChanges` — удаление проверяется UI-тестом.
+- Скрытые ассеты PhotoKit не отдаёт вовсе (альбом «Скрытые» заблокирован по умолчанию; iOS 17 и 26), даже с
+  `includeHiddenAssets` — созданный скрытым ассет больше не найти по `localIdentifier`.
+- В таргетах с MainActor по умолчанию (`App`, `DesignSystem`) замыкание `performChanges` наследует MainActor,
+  а PhotoKit вызывает его на своей очереди — падение `dispatch_assert_queue`. Такой код — в `nonisolated`-функциях.
 - Логи Core-модулей (`os.Logger`, subsystem `Spacely`) идут в unified log, а не в stdout — см. скил simulator.
 - SwiftData на iOS 17: два `ModelContainer` с одной схемой в процессе ломают сохранение в первый (ошибка 134020).
   В приложении контейнер один (`ModelContainer.spacely()`, создаётся в `AppDependencies`), тесты — на общем

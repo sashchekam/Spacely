@@ -56,6 +56,21 @@ scripts/sim.sh devices                                                     # с�
   `sqlite3 "$(xcrun simctl get_app_container booted app.spacely.Spacely data)/Library/Application Support/Spacely.store" "select * from ZCACHEDASSET"`.
 Проверяй UI минимум на iPhone и iPad; поведение iOS 17 — на `-o 17.0` / `-o 17.2`.
 
+### Интеграционные тесты на галерее
+
+```bash
+scripts/sim.sh integration                         # iOS 26; -o 17.0 — iOS 17
+scripts/sim.sh integration LibraryIntegrationTests/photoKeepsMetadataFromPhotos()
+```
+
+- Тесты `App/IntegrationTests` (Swift Testing) идут в процессе приложения (TEST_HOST) и видят его доступ к фото.
+  Команда сама: 1) выдаёт доступ (`allow-photos`), 2) гоняет тесты, 3) запускает `LibraryDeletionUITests` — он
+  открывает отладочный экран `-SpacelyDeletionCheck YES`, отклоняет и подтверждает системный диалог удаления и так
+  удаляет всё, что тесты записали через `TestLibrary.register`.
+- Скриншоты диалога удаления — `.build/screenshots/uitest/deletion-*.png`.
+- Альбомы «Spacely Tests A/B» создаются один раз и остаются; скрытые тестовые фото удалить нельзя (PhotoKit их не
+  отдаёт) — по одному копится в «Скрытых» симулятора.
+
 ## Нажимать кнопки: UI-сценарии
 
 Тапов из shell нет — для взаимодействия пиши короткий XCUITest в `App/UITests/` и запускай:

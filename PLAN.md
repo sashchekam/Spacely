@@ -25,7 +25,7 @@
 - **Зависимости между слоями:** клиенты зависимостей (`@DependencyClient`, swift-dependencies) объявлены в `SpacelyCore` вместе с `testValue` и `previewValue`; живые реализации — в Core-модулях, подключаются только в `App` (`AppDependencies`, composition root через `prepareDependencies`).
 - **Навигация:** фичи друг от друга не зависят и сообщают о намерениях `delegate`-действиями; переходы решает модуль `AppFeature`. Одно состояние (`StackState` + `@Presents destination`) рисуется `NavigationStack` в compact width и `NavigationSplitView` в regular.
 - **Маршруты:** `AppRoute` полностью задаёт навигационное состояние; любой экран открывается ссылкой `spacely://…` или аргументом запуска `-SpacelyRoute …` (см. «Разработка с Claude»).
-- **Тесты:** Swift Testing (`import Testing`), редьюсеры — через `TestStore`. UI-тесты — XCTest (`App/UITests`).
+- **Тесты:** Swift Testing (`import Testing`), редьюсеры — через `TestStore`. UI-тесты — XCTest (`App/UITests`). Код на настоящем PhotoKit — интеграционные тесты `App/IntegrationTests` (Swift Testing): таргет с `TEST_HOST` = приложение, поэтому работает с доступом, выданным приложению; Tuist линкует в бандл только `TestSupport`, модули берутся из приложения. В роли хоста приложение не поднимает интерфейс и зависимости (`LaunchOptions.isTestHost`).
 - **Форматирование:** `swift format` из тулчейна Xcode, настройки в `.swift-format`.
 - **Контроль графа:** `tuist graph` и `tuist inspect dependencies --only implicit` — ловят неявные импорты между модулями.
 - **Расчёты — в `SpacelyCore`, без PhotoKit:** сканер превращает `PHAsset` в `MediaItem`, дальше всё считается по нему. Правила спецификации (500 МБ, 20%, 90%, качество скриншотов ≥ 0,8) — в `CompressionRules`; калибруемые коэффициенты — в `CompressionTuning.default`, калибровка этапа 3 меняет только их.
@@ -35,6 +35,9 @@
 - **Компрессоры:** общий протокол `MediaCompressor` в `SpacelyCore` — вход `CompressionInput` (локальный файл, настройки пачки, признаки из галереи), выход `CompressionOutcome` (временный файл в `CompressionWorkspace` или «Уже оптимален»), прогресс 0…1, отмена через отмену задачи (временный файл удаляется). Оба компрессора сами проверяют результат и применяют правило 90%. Клиент зависимости для очереди появится на этапе 5.
 - **Фото:** `CGImageDestinationAddImageFromSource` — метаданные, ICC-профиль, ориентация (пиксели не поворачиваются) и gain map (`kCGImageDestinationPreserveGainMap`, масштабируется вместе с кадром) переносятся из исходника; GPS удаляется через `kCFNull`. Кодирование — на глобальной очереди, не на кооперативном пуле.
 - **Видео:** `AVAssetReader` → `AVAssetWriter` в `.mov`, всё взаимодействие — на одной последовательной очереди. Ридер сразу декодирует в размер результата; частота кадров снижается прореживанием по ячейкам 1/fps (60 → 24 и 59,94 → 30 дают верную среднюю частоту); `preferredTransform` копируется. HDR в HEVC — 10 бит, Main10, цветовые свойства исходника; в H.264 — писатель конвертирует в BT.709. Звук: AAC не выше цели копируется как есть, иначе — AAC до стерео 48 кГц; берётся включённая AAC-дорожка. Метаданные QuickTime копируются, геолокация — если её не просили удалить. Ключевой кадр — не реже раза в 2 с.
+- **Загрузка оригинала** (`PhotoKitOriginalLoader`, протокол `OriginalLoader` в `SpacelyCore`): всегда копия во временной папке, которую очередь удаляет после сжатия. Берётся текущая версия — правки «впекаются». Фото — ресурс (`fullSizePhoto` у отредактированных) через `PHAssetResourceManager.requestData` (есть отмена); видео — `requestAVAsset(.current)` и `copyItem` (на APFS — клон, локальное видео места почти не занимает). `allowsDownload: false` бросает `downloadRequired`, если оригинал только в iCloud: очередь сначала проверяет место с учётом загрузки, затем повторяет с загрузкой.
+- **Запись в галерею** (`PhotoKitLibraryWriter`, протокол `MediaLibraryWriter`): новый ассет и перенос метаданных в одном `performChanges`. Дата и место берутся из «Фото», а не из файла (пользователь мог их поправить); избранное, скрытое, обычные альбомы (`albumRegular` с `canPerform(.addContent)`); имя файла — имя оригинала с новым расширением. Файл результата переезжает в галерею (`shouldMoveFile`). Удаление — один `deleteAssets` на пачку; отказ в диалоге → `LibraryError.deletionDeclined`; если удалять нечего, `performChanges` не вызывается (и диалога нет).
+- **Свободное место:** `CompressionRules.requiredFreeSpace` = прогноз результата + 500 МБ + размер оригинала при загрузке из iCloud; `DiskSpaceProvider.live` читает `volumeAvailableCapacityForImportantUsage` (E174.1 в Privacy Manifest).
 - **SwiftData:** версионированная схема (`SchemaV1` + `SpacelyMigrationPlan`), плоские модели без связей, перечисления хранятся строками / битовыми масками. Модели внутренние, наружу хранилища (`ScanCacheStore`, `QueueStore`, `HistoryStore` — `ModelActor`) отдают доменные типы. Настройки пачки хранятся JSON-ом. **Один `ModelContainer` на процесс** (см. «Технические риски»).
 
 ## Структура репозитория
@@ -57,7 +60,8 @@ Spacely/
 ├── App/
 │   ├── Sources/                    # @main, аргументы запуска, AppDependencies, DebugBridge
 │   ├── Resources/                  # Assets (AccentColor, AppIcon), Localizable.xcstrings, PrivacyInfo.xcprivacy
-│   └── UITests/                    # XCUITest-сценарии со скриншотами
+│   ├── UITests/                    # XCUITest-сценарии со скриншотами
+│   └── IntegrationTests/           # тесты на настоящей галерее в процессе приложения (TEST_HOST)
 ├── Modules/
 │   ├── Core/<Name>/{Sources,Resources?,Tests}
 │   ├── UI/DesignSystem/{Sources,Resources,Tests}
@@ -73,11 +77,11 @@ Spacely/
 | --- | --- | --- | --- |
 | Core | `SpacelyCore` | Доменные типы (медиа, категории), пресеты из спецификации, `CompressionSettings`, `SaveMode`, оценка экономии, клиенты зависимостей с `testValue` / `previewValue` | swift-dependencies |
 | Core | `Persistence` | SwiftData-модели: кэш сканера, очередь, история сжатых `localIdentifier`, статистика | `SpacelyCore` |
-| Core | `PhotoLibrary` | PhotoKit: авторизация, выборки, загрузка из iCloud, `FileSizeProvider` (KVC `fileSize` + запасная оценка) | `SpacelyCore` |
+| Core | `PhotoLibrary` | PhotoKit: авторизация, выборки, загрузка оригинала из iCloud (`PhotoKitOriginalLoader`), `FileSizeProvider` (KVC `fileSize` + запасная оценка) | `SpacelyCore` |
 | Core | `LibraryScanner` | Сканирование с кэшем, инкрементальные обновления, признак «уже сжато» | `SpacelyCore`, `Persistence`, `PhotoLibrary` |
 | Core | `PhotoCompressor` | ImageIO, HEIC, масштаб, EXIF, цветовой профиль | `SpacelyCore` |
 | Core | `VideoCompressor` | `AVAssetReader` + `AVAssetWriter`, HEVC / H.264, HDR, звук | `SpacelyCore` |
-| Core | `LibraryWriter` | Создание ассета, перенос метаданных, пакетное удаление | `SpacelyCore` |
+| Core | `LibraryWriter` | Создание ассета, перенос метаданных, пакетное удаление (`PhotoKitLibraryWriter`) | `SpacelyCore` |
 | Core | `CompressionQueue` | `actor`-очередь, возобновление, фоновая работа, перегрев | `SpacelyCore`, `Persistence` |
 | UI | `DesignSystem` | Акцентный цвет, цифра экономии, индикатор хранилища, карточки категорий, haptics | — |
 | Фича | `OnboardingFeature` | Онбординг, запрос доступа, заглушка при отказе | `DesignSystem`, `SpacelyCore`, TCA |
@@ -124,6 +128,7 @@ Spacely/
 | Скриншот | `scripts/sim.sh shot <имя>` → `.build/screenshots/` |
 | Калибровка прогноза | `scripts/sim.sh calibrate [photo\|video]` → `.build/calibration/*.md` (файлы из `Fixtures/`) |
 | Нажатия и сценарии | XCUITest в `App/UITests` + `scripts/sim.sh uitest`; элементы — по `accessibilityIdentifier("<экран>.<элемент>")` |
+| Настоящая галерея | `scripts/sim.sh integration [-o 17.0]` — доступ через `allow-photos`, тесты `SpacelyIntegrationTests` в процессе приложения, затем `LibraryDeletionUITests` удаляет созданные файлы одним диалогом |
 | iPad / iOS 17 | `-d "iPad Pro 13-inch (M4)"`, `-o 17.0` |
 
 Каждый новый экран получает маршрут, `accessibilityIdentifier` у интерактивных элементов и `previewValue` у новых клиентов.
@@ -175,19 +180,24 @@ Spacely/
 
 ### Этап 4. Запись в библиотеку
 
-- [ ] Проверка свободного места: прогноз + 500 МБ запаса + место под загрузку из iCloud
-- [ ] Загрузка оригинала из iCloud с отдельным прогрессом
-- [ ] Создание ассета через `PHAssetCreationRequest` и перенос метаданных в одном `performChanges`: дата съёмки, геолокация (с учётом настройки «Удалять геолокацию»), избранное, скрытое, обычные альбомы
-- [ ] Пакетное удаление оригиналов одним `deleteAssets`
-- [ ] Интеграционные тесты на перенос каждого поля (симулятор с выданным доступом к фото)
+- [x] Проверка свободного места: прогноз + 500 МБ запаса + место под загрузку из iCloud — `CompressionRules.requiredFreeSpace`, `DiskSpaceProvider` (вызывает очередь, этап 5)
+- [x] Загрузка оригинала из iCloud с отдельным прогрессом — `PhotoKitOriginalLoader` (`OriginalLoader`), отмена через отмену задачи
+- [x] Создание ассета через `PHAssetCreationRequest` и перенос метаданных в одном `performChanges`: дата съёмки, геолокация (с учётом настройки «Удалять геолокацию»), избранное, скрытое, обычные альбомы — `PhotoKitLibraryWriter`, `TransferredMetadata`
+- [x] Пакетное удаление оригиналов одним `deleteAssets`; отказ — `LibraryError.deletionDeclined`
+- [x] Интеграционные тесты на перенос каждого поля (симулятор с выданным доступом к фото) — `SpacelyIntegrationTests` (hosted, `scripts/sim.sh integration`) и UI-тест `LibraryDeletionUITests` на системный диалог удаления
+- [ ] На устройстве: загрузка из iCloud при «Оптимизации хранилища» (прогресс, `downloadRequired`, отмена), клон APFS при копии локального видео (место не удваивается)
 
 **Готово, когда:** тесты подтверждают перенос всех метаданных из таблицы спецификации.
+
+**Проверено 16.11.2026:** 183 юнит-теста на iOS 26.0 и 17.0; 10 интеграционных тестов на настоящей галерее (iOS 26.0 и 17.0): оригинал фото и видео загружается байт в байт, у сжатых фото и видео совпадают дата и место из «Фото» (отличные от GPS в файле), избранное, альбомы, имя `IMG_….HEIC` / `.MOV`; «Удалять геолокацию» убирает место; файл результата переезжает в галерею; без оригинала — `assetNotFound`. UI-тест: отказ в диалоге оставляет все файлы, подтверждение удаляет пачку одним диалогом. Скрытые файлы при заблокированном альбоме «Скрытые» PhotoKit не отдаёт вовсе (iOS 17 и 26) — перенос признака проверен только по правилам, на настоящем ассете — нельзя.
 
 ### Этап 5. Очередь сжатия
 
 - [ ] `CompressionQueue` как `actor`, состояние в SwiftData (`QueueStore`: пачки, задачи, `resetInterruptedJobs`); история — `HistoryStore`
 - [x] Тестам с SwiftData вне `Persistence` нужен общий контейнер: `TestContainer` перенесён в `TestSupport` (сделано на этапе 2)
-- [ ] Клиент зависимости компрессоров в `SpacelyCore` (`MediaCompressorClient` поверх `MediaCompressor`), живая реализация — `PhotoCompressor` + `VideoCompressor` в `AppDependencies`
+- [ ] Клиент зависимости компрессоров в `SpacelyCore` (`MediaCompressorClient` поверх `MediaCompressor`), живая реализация — `PhotoCompressor` + `VideoCompressor` в `AppDependencies`; так же — `OriginalLoader`, `MediaLibraryWriter`, `DiskSpaceProvider`
+- [ ] Порядок обработки файла: `loadOriginal(allowsDownload: false)` → при `downloadRequired` проверка места с загрузкой и повтор с загрузкой → проверка места → сжатие → `save` → удаление копии оригинала и остатка результата; оригинал — в список на удаление («Заменить»)
+- [ ] Live Photo до этапа 7 в очередь не брать (иначе станут статичными: пишется только кадр); замедленное видео — через `VideoCompressor.compress(asset:)` (загрузчик получает `AVComposition` и сейчас бросает `unsupportedFormat`)
 - [ ] Видео — по одному, фото — до 4 параллельно; файлы обрабатываются по одному, без накопления временных файлов; при запуске очередь чистит `CompressionWorkspace.defaultDirectory`
 - [ ] Созданный ассет записывается в `HistoryStore` до того, как сканер увидит его в галерее (или сканер перечитывает историю после пачки) — иначе результат сжатия попадёт в «Можно освободить»
 - [ ] Возобновление после прерывания, баннер «Сжатие прервано: готово N из M»
@@ -255,6 +265,8 @@ Team ID пока нет — на этапах 0–7 это не мешает.
 | История изменений PhotoKit недоступна или токен устарел | Сканирование с нуля с удалением пропавших файлов из кэша; токен сохраняется только после записи кэша |
 | Репозиторий в `~/Desktop`: процессы симулятора не читают его (TCC) | DerivedData и stdout приложения — в `~/Library/Developer/Xcode/DerivedData/Spacely-CLI`; `calibrate` копирует туда `Fixtures/` и передаёт путь через `TEST_RUNNER_SPACELY_FIXTURES` |
 | HEVC в симуляторе кодируется программно (×0,1–0,7 реального времени); Dolby Vision и пространственный звук там не проверить | Функциональные тесты — на коротких синтетических видео; скорость, Dolby Vision 8.4 (метаданные генерирует VideoToolbox при HLG) и звук iPhone 16+ — на устройстве |
+| Скрытые файлы: при заблокированном альбоме «Скрытые» (по умолчанию с iOS 16) PhotoKit не отдаёт их даже с `includeHiddenAssets` (проверено на iOS 17.0 и 26.0) | Сканер их не видит — сжимать нечего; признак «Скрытое» переносится, когда альбом открыт; сохранённый скрытый результат не перепроверяется выборкой |
+| Удаление из галереи всегда требует системного подтверждения — юнит-тест его не нажмёт | Пакетное удаление проверяет UI-тест `LibraryDeletionUITests` через отладочный экран (`-SpacelyDeletionCheck YES`); он же убирает файлы интеграционных тестов (скрытые остаются в «Скрытых» симулятора — по одному за прогон) |
 | Обновления TCA ломают API (например, 2.0) | Версия зафиксирована в `Package.resolved`, обновление — отдельной задачей с прогоном всех тестов |
 
 ## Открытые вопросы
