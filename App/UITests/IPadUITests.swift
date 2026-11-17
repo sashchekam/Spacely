@@ -19,6 +19,8 @@ final class IPadUITests: XCTestCase {
         app.launch()
 
         let compress = app.buttons["browser.compress"]
+        XCTAssertTrue(compress.waitForExistence(timeout: 10))
+        app.buttons["browser.item.preview-video-2"].tap()
         XCTAssertTrue(app.waitUntilEnabled(compress))
         screenshot("ipad-01-browser", of: app)
 

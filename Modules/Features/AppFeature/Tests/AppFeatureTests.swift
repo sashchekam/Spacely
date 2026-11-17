@@ -108,7 +108,6 @@ struct AppFeatureTests {
                 .init(item: small, estimate: SavingsEstimate(originalSize: 200, estimatedSize: 50)),
             ],
             selection: ["big"])
-        browser.isSelectionCustomized = true
         var state = AppFeature.State()
         state.path.append(.mediaBrowser(browser))
         let store = TestStore(initialState: state) { AppFeature() }

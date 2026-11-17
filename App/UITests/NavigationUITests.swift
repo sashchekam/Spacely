@@ -7,8 +7,8 @@ final class NavigationUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// «Освободить место»: обзор → «Видео» → «Сжать» → шторка → прогресс → результат («Заменить»:
-    /// оригиналы удаляются, появляется пояснение про «Недавно удалённые») → «Готово».
+    /// «Освободить место»: обзор → «Видео» → «Выбрать все» → «Сжать» → шторка → прогресс → результат
+    /// («Заменить»: оригиналы удаляются, появляется пояснение про «Недавно удалённые») → «Готово».
     @MainActor
     func testCompressionFlowFromOverview() {
         let app = XCUIApplication.spacely()
@@ -20,9 +20,14 @@ final class NavigationUITests: XCTestCase {
         screenshot("01-overview", of: app)
 
         app.buttons["overview.category.videos"].tap()
+        // Сначала ничего не выбрано — файлы выбирает пользователь.
+        let selectAll = app.buttons["browser.selectAll"]
+        XCTAssertTrue(app.waitUntilEnabled(selectAll))
         let compress = app.buttons["browser.compress"]
+        XCTAssertTrue(compress.exists)
+        XCTAssertFalse(compress.isEnabled)
+        selectAll.tap()
         XCTAssertTrue(app.waitUntilEnabled(compress))
-        XCTAssertTrue(app.buttons["browser.selectAll"].exists)
         screenshot("02-browser", of: app)
 
         compress.tap()
@@ -47,6 +52,38 @@ final class NavigationUITests: XCTestCase {
 
         app.buttons["compressionRun.done"].tap()
         XCTAssertTrue(app.buttons["browser.selectAll"].waitForExistence(timeout: 5))
+    }
+
+    /// Не больше 10 файлов за раз: «Выбрать все» заполняет выбор, касание ещё одного файла — подсказка.
+    @MainActor
+    func testSelectionIsLimitedToTenFiles() {
+        let app = XCUIApplication.spacely(route: "browser/videos")
+        app.launch()
+
+        let summary = app.descendants(matching: .any)["browser.selectionSummary"]
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        waitForLabel(of: summary, beginningWith: "Ничего не выбрано")
+        let first = app.buttons["browser.item.preview-video-1"]
+        first.tap()
+        waitForLabel(of: summary, beginningWith: "Выбрано 1 из 10")
+
+        app.buttons["browser.selectAll"].tap()
+        waitForLabel(of: summary, beginningWith: "Выбрано 10 из 10")
+        XCTAssertEqual(app.buttons["browser.selectAll"].label, "Снять выбор")
+
+        app.buttons["browser.item.preview-video-cinematic"].tap()
+        let hint = NSPredicate(format: "label CONTAINS %@", "больше 10 файлов за раз")
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: hint, object: summary)], timeout: 5),
+            .completed, "Нет подсказки о лимите: \(summary.label)")
+        XCTAssertFalse(app.buttons["browser.item.preview-video-cinematic"].isSelected)
+        screenshot("browser-limit", of: app)
+
+        // Сняли один — можно выбрать другой.
+        first.tap()
+        app.buttons["browser.item.preview-video-cinematic"].tap()
+        waitForLabel(of: summary, beginningWith: "Выбрано 10 из 10")
+        XCTAssertTrue(app.buttons["browser.item.preview-video-cinematic"].isSelected)
     }
 
     @MainActor

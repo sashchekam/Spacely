@@ -35,6 +35,7 @@ public struct OverviewView: View {
         .photosPicker(
             isPresented: $store.isPickerPresented,
             selection: $pickedItems,
+            maxSelectionCount: CompressionRules.maxBatchSize,
             matching: .any(of: [.images, .videos]),
             photoLibrary: .shared()
         )

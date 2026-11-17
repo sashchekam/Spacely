@@ -14,6 +14,10 @@ public enum CompressionRules {
     /// Скриншоты сжимаются с качеством не ниже 0,8 и в исходном разрешении, чтобы текст оставался чётким.
     public static let screenshotMinimumQuality = 0.8
 
+    /// Не больше 10 файлов за раз: столько можно выбрать в списке и в `PhotosPicker`, больше очередь не примет.
+    /// Пачка из 10 крупных видео — уже десятки минут сжатия; следующую можно запустить, когда эта закончится.
+    public static let maxBatchSize = 10
+
     /// Правило 90%: оставить ли результат сжатия.
     public static func isResultAccepted(originalSize: Int64, resultSize: Int64) -> Bool {
         guard originalSize > 0, resultSize > 0 else { return false }

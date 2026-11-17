@@ -150,6 +150,7 @@ public actor CompressionQueue {
         var seen = Set<String>()
         let accepted = items.filter { $0.queueRestriction(settings: settings) == nil && seen.insert($0.id).inserted }
         guard !accepted.isEmpty else { throw CompressionQueueError.nothingToCompress }
+        guard accepted.count <= CompressionRules.maxBatchSize else { throw CompressionQueueError.tooManyFiles }
 
         let newBatch = CompressionBatch(
             id: UUID(),

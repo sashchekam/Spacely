@@ -74,6 +74,44 @@ struct CompressionSetupFeatureTests {
         }
     }
 
+    /// Маршрут `compress/<категория>`: самые крупные рекомендуемые, не больше `CompressionRules.maxBatchSize`.
+    @Test func routeTakesAtMostBatchSizeOfLargestFiles() async {
+        let videos = (1...CompressionRules.maxBatchSize + 2).map {
+            MediaItem.sampleVideo(id: "v\($0)", fileSize: 300_000_000 + Int64($0) * 100_000_000)
+        }
+        let store = TestStore(initialState: CompressionSetupFeature.State(category: .videos)) {
+            CompressionSetupFeature()
+        } withDependencies: {
+            $0.libraryScanner.updates = {
+                AsyncStream { continuation in
+                    continuation.yield(LibraryScan(phase: .upToDate, items: videos))
+                    continuation.finish()
+                }
+            }
+        }
+
+        await store.send(.task)
+        await store.receive(\.itemsLoaded) {
+            $0.items = Array(videos.reversed().prefix(CompressionRules.maxBatchSize))
+        }
+    }
+
+    @Test func tooManyFilesShowsMessage() async {
+        let store = TestStore(initialState: CompressionSetupFeature.State(category: .videos, items: [Self.big])) {
+            CompressionSetupFeature()
+        } withDependencies: {
+            $0.compressionQueue.enqueue = { _, _, _ in throw CompressionQueueError.tooManyFiles }
+        }
+
+        await store.send(.startButtonTapped) {
+            $0.isStarting = true
+        }
+        await store.receive(\.startFailed) {
+            $0.isStarting = false
+            $0.errorMessage = "За раз можно сжать не больше 10 файлов"
+        }
+    }
+
     @Test func nothingToStartWithoutItems() async {
         let store = TestStore(initialState: CompressionSetupFeature.State(category: .videos, items: [])) {
             CompressionSetupFeature()

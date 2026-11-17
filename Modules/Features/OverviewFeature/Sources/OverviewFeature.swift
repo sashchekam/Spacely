@@ -265,7 +265,9 @@ public struct OverviewFeature {
             }
             .cancellable(id: CancelID.queue, cancelInFlight: true),
             .publisher {
-                settings.publisher.dropFirst().removeDuplicates().map { Action.settingsChanged($0) }
+                // Колонки сетки на суммы не влияют — их смена ничего не пересчитывает.
+                settings.publisher.removeDuplicates { $0.ignoringLayout == $1.ignoringLayout }.dropFirst()
+                    .map { Action.settingsChanged($0) }
             }
             .cancellable(id: CancelID.settings, cancelInFlight: true)
         )

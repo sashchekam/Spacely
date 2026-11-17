@@ -14,7 +14,8 @@ public struct CompressionQueueClient: Sendable {
     /// Поставить файлы в очередь и начать сжатие. Файлы, которые очередь не берёт
     /// (`MediaItem.queueRestriction`), пропускаются; возвращается созданная пачка.
     ///
-    /// Бросает `CompressionQueueError.batchInProgress`, если предыдущая пачка не обработана.
+    /// Бросает `CompressionQueueError.batchInProgress`, если предыдущая пачка не обработана, и `.tooManyFiles`,
+    /// если файлов больше `CompressionRules.maxBatchSize`.
     public var enqueue:
         @Sendable (_ items: [MediaItem], _ settings: CompressionSettings, _ saveMode: SaveMode) async throws ->
             CompressionBatch
@@ -77,6 +78,7 @@ private actor PreviewCompressionQueue {
         if let batch = state.batch, !batch.isFinished { throw CompressionQueueError.batchInProgress }
         let accepted = items.filter { $0.queueRestriction(settings: settings) == nil }
         guard !accepted.isEmpty else { throw CompressionQueueError.nothingToCompress }
+        guard accepted.count <= CompressionRules.maxBatchSize else { throw CompressionQueueError.tooManyFiles }
         let batch = CompressionBatch(
             id: UUID(), createdAt: .now, settings: settings, saveMode: saveMode,
             jobs: accepted.map { CompressionJob(id: UUID(), assetID: $0.id, kind: $0.kind, originalSize: $0.fileSize) })

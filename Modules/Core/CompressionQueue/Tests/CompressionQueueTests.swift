@@ -440,6 +440,25 @@ struct CompressionQueueTests {
         }
     }
 
+    /// Не больше `CompressionRules.maxBatchSize` файлов за раз; пропускаемые (GIF) и повторы не считаются.
+    @Test func enqueueRejectsTooManyFiles() async throws {
+        let photos = (1...CompressionRules.maxBatchSize + 1).map { MediaItem.samplePhoto(id: "p\($0)") }
+        let gif = MediaItem.samplePhoto(id: "gif", format: .gif)
+        let media = FakeMedia(photos + [gif])
+        let queue = makeQueue(media)
+
+        await #expect(throws: CompressionQueueError.tooManyFiles) {
+            try await queue.enqueue(photos, settings: CompressionSettings(), saveMode: .copy)
+        }
+        #expect(media.calls.compressions.isEmpty)
+
+        let allowed = Array(photos.prefix(CompressionRules.maxBatchSize))
+        let batch = try await queue.enqueue(
+            allowed + [gif, allowed[0]], settings: CompressionSettings(), saveMode: .copy)
+        #expect(batch.jobs.map(\.assetID) == allowed.map(\.id))
+        _ = try await queue.state(where: Self.finished)
+    }
+
     // MARK: - Live Photo и замедленное видео
 
     @Test func livePhotoIsCompressedAndSavedAsPair() async throws {

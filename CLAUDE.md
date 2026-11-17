@@ -38,9 +38,12 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   (нужны видео в галерее: `scripts/sim.sh media Fixtures/simulator/screencast-*.mov`; без них тест пропускается);
 - `scripts/sim.sh run --mock --access limited|denied|notDetermined` — моки с другим доступом к галерее: баннер
   ограниченного доступа, заглушка отказа, онбординг при первом запуске (`-SpacelyAccess`);
-- UI-сценарии на моках: `NavigationUITests` (основной сценарий целиком, онбординг, доступ, настройки → сумма),
+- UI-сценарии на моках: `NavigationUITests` (основной сценарий целиком, онбординг, доступ, настройки → сумма,
+  лимит 10 файлов в списке),
   `IPadUITests` (альбомная ориентация, шторка в правой колонке; запуск с `-d "iPad Pro 13-inch (M4)"`),
   `ComparisonUITests` (контекстное меню списка → сравнение → разделитель → зум);
+  `BrowserGridUITests` (меню «•••» → «Колонки» → 4 и 5 колонок, iPhone и iPad; пункты меню «•••» ищутся по
+  названию — идентификаторы туда не доходят);
 - сравнение на настоящей галерее: `scripts/sim.sh run -r browser/photos`, `scripts/sim.sh state | grep 'id: "'` —
   `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт

@@ -5,7 +5,8 @@ import SpacelyCore
 /// Шторка настроек сжатия: пресеты, «Дополнительно», «Заменить / Копия», прогноз.
 ///
 /// Файлы приходят из списка категории (выбор пользователя), из ручного выбора (`PhotosPicker`, по
-/// `localIdentifier`) или — для маршрута `compress/<категория>` — выбранные по умолчанию файлы категории.
+/// `localIdentifier`) или — для маршрута `compress/<категория>` — самые крупные рекомендуемые файлы категории
+/// (не больше `CompressionRules.maxBatchSize`).
 /// Настройки по умолчанию — из настроек пользователя; изменения действуют только на эту пачку.
 @Reducer
 public struct CompressionSetupFeature {
@@ -32,7 +33,7 @@ public struct CompressionSetupFeature {
 
         /// - Parameters:
         ///   - category: категория списка, из которого открыта шторка.
-        ///   - items: выбранные файлы; `nil` — выбранные по умолчанию в `category` или `assetIDs`.
+        ///   - items: выбранные файлы; `nil` — рекомендуемые в `category` или `assetIDs`.
         ///   - assetIDs: ручной выбор (`PhotosPicker`).
         public init(category: MediaCategory? = nil, items: [MediaItem]? = nil, assetIDs: [String]? = nil) {
             @Shared(.userSettings)
@@ -177,9 +178,8 @@ public struct CompressionSetupFeature {
                 let settings = userSettings
                 return .run { [libraryScanner] send in
                     for await scan in libraryScanner.updates() {
-                        await send(
-                            .itemsLoaded(scan.items.defaultSelection(in: category, settings: settings), missingCount: 0)
-                        )
+                        let items = scan.items.defaultSelection(in: category, settings: settings)
+                        await send(.itemsLoaded(Array(items.prefix(CompressionRules.maxBatchSize)), missingCount: 0))
                     }
                 }
                 .cancellable(id: CancelID.items, cancelInFlight: true)
@@ -232,6 +232,13 @@ public struct CompressionSetupFeature {
                                 .startFailed(String(localized: "Сначала завершите текущее сжатие", bundle: .module)))
                         } catch CompressionQueueError.nothingToCompress {
                             await send(.startFailed(String(localized: "Эти файлы пока не сжимаются", bundle: .module)))
+                        } catch CompressionQueueError.tooManyFiles {
+                            await send(
+                                .startFailed(
+                                    String(
+                                        localized:
+                                            "За раз можно сжать не больше \(CompressionRules.maxBatchSize) файлов",
+                                        bundle: .module)))
                         } catch {
                             await send(.startFailed(error.localizedDescription))
                         }

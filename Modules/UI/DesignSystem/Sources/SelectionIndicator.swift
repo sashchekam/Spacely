@@ -28,16 +28,22 @@ public struct SelectionIndicator: View {
     }
 }
 
-/// Подпись поверх превью: «1,2 ГБ → ≈ 180 МБ», «Не стоит сжимать».
+/// Подпись поверх превью: «1,2 ГБ → ≈ 180 МБ», «Не стоит сжимать» — или значок, если ячейка узкая.
 public struct ThumbnailBadge: View {
-    private let text: String
+    private let text: Text
 
     public init(_ text: String) {
-        self.text = text
+        self.text = Text(text)
+    }
+
+    /// Значок вместо подписи (узкая ячейка). Описание для VoiceOver даёт сама ячейка.
+    public init(systemImage: String) {
+        // Картинка внутри `Text` — та же высота строки, что у подписи.
+        self.text = Text(Image(systemName: systemImage))
     }
 
     public var body: some View {
-        Text(text)
+        text
             .font(.caption2.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(.white)
@@ -54,6 +60,8 @@ public struct ThumbnailBadge: View {
         SelectionIndicator(isSelected: true)
         SelectionIndicator(isSelected: false)
         ThumbnailBadge("1,2 ГБ → ≈ 180 МБ")
+        ThumbnailBadge("≈ −1 ГБ")
+        ThumbnailBadge(systemImage: "slowmo")
     }
     .padding()
     .background(.gray)

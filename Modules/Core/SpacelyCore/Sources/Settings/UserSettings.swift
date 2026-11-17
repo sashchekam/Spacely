@@ -19,6 +19,8 @@ public struct UserSettings: Codable, Hashable, Sendable {
     public var keepsLivePhotos: Bool
     /// Какие файлы не выбираются автоматически.
     public var exclusions: ExclusionSettings
+    /// Колонки сетки в списке медиа — выбираются прямо в списке.
+    public var browserColumns: GridColumns
 
     public init(
         preset: CompressionPreset = .default,
@@ -26,7 +28,8 @@ public struct UserSettings: Codable, Hashable, Sendable {
         videoCodec: VideoCodec = .hevc,
         removesLocation: Bool = false,
         keepsLivePhotos: Bool = true,
-        exclusions: ExclusionSettings = .default
+        exclusions: ExclusionSettings = .default,
+        browserColumns: GridColumns = .default
     ) {
         self.preset = preset
         self.saveMode = saveMode
@@ -34,6 +37,7 @@ public struct UserSettings: Codable, Hashable, Sendable {
         self.removesLocation = removesLocation
         self.keepsLivePhotos = keepsLivePhotos
         self.exclusions = exclusions
+        self.browserColumns = browserColumns
     }
 
     /// Настройки новой пачки: пресет, кодек и переключатели.
@@ -50,8 +54,16 @@ public struct UserSettings: Codable, Hashable, Sendable {
         SavingsEstimator(settings: compressionSettings)
     }
 
+    /// Настройки без оформления (колонок сетки). Подписчики, которые пересчитывают прогнозы, сравнивают их,
+    /// чтобы смена колонок ничего не пересчитывала.
+    public var ignoringLayout: UserSettings {
+        var settings = self
+        settings.browserColumns = .default
+        return settings
+    }
+
     private enum CodingKeys: String, CodingKey {
-        case preset, saveMode, videoCodec, removesLocation, keepsLivePhotos, exclusions
+        case preset, saveMode, videoCodec, removesLocation, keepsLivePhotos, exclusions, browserColumns
     }
 
     public init(from decoder: any Decoder) throws {
@@ -67,9 +79,22 @@ public struct UserSettings: Codable, Hashable, Sendable {
             videoCodec: value(.videoCodec, defaults.videoCodec),
             removesLocation: value(.removesLocation, defaults.removesLocation),
             keepsLivePhotos: value(.keepsLivePhotos, defaults.keepsLivePhotos),
-            exclusions: value(.exclusions, defaults.exclusions)
+            exclusions: value(.exclusions, defaults.exclusions),
+            browserColumns: value(.browserColumns, defaults.browserColumns)
         )
     }
+}
+
+/// Сколько превью в ряду сетки списка медиа: ровно столько колонок в compact-ширине (iPhone, средняя колонка
+/// iPad); в regular-ширине сетка адаптивная, и значение задаёт размер превью.
+///
+/// `rawValue` хранится в настройках пользователя — не меняй его у существующих значений.
+public enum GridColumns: Int, CaseIterable, Codable, Hashable, Sendable {
+    case three = 3
+    case four = 4
+    case five = 5
+
+    public static let `default`: GridColumns = .three
 }
 
 extension SharedReaderKey where Self == FileStorageKey<UserSettings>.Default {

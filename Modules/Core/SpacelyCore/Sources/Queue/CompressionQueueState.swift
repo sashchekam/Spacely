@@ -94,4 +94,6 @@ public enum CompressionQueueError: Error, Hashable, Sendable {
     case batchInProgress
     /// Среди файлов нет ни одного, который очередь умеет сжимать (`MediaItem.queueRestriction`).
     case nothingToCompress
+    /// Файлов больше `CompressionRules.maxBatchSize`.
+    case tooManyFiles
 }

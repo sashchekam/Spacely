@@ -24,7 +24,6 @@ struct MediaBrowserFeatureTests {
         }
         await store.receive(\.entriesComputed) {
             $0.entries = IdentifiedArray(uniqueElements: Self.expectedEntries())
-            $0.selection = ["big", "small"]
         }
         return store
     }
@@ -36,7 +35,7 @@ struct MediaBrowserFeatureTests {
             MediaBrowserFeature.entries(from: library, category: .videos, settings: settings), by: sort)
     }
 
-    @Test func entriesAreSortedBySavingsAndDefaultSelectionIsRecommended() async {
+    @Test func entriesAreSortedBySavingsAndNothingIsSelected() async {
         let store = await loadedStore()
         let entries = Array(store.state.entries ?? [])
         // Только видео, по экономии; пропущенные — вперемешку с рекомендуемыми.
@@ -44,34 +43,41 @@ struct MediaBrowserFeatureTests {
         #expect(entries.allSatisfy { $0.restriction == nil })
         #expect(entries[1].reasons == [.slowMotion])
         #expect(entries[2].reasons == [.cinematic])
-        #expect(store.state.isAllSelected)
-        #expect(store.state.selectedItems == [Self.big, Self.small])
-        #expect(store.state.recommendedSavings == store.state.selectedEstimate.savedBytes)
+        #expect(store.state.selection.isEmpty)
+        #expect(store.state.selectAllAction == .select(["big", "small"], isAll: true))
+        #expect(store.state.recommendedSavings > 0)
     }
 
     @Test func tapTogglesSelectionAndSkippedFileCanBeSelected() async {
         let store = await loadedStore()
         await store.send(.itemTapped(id: "cine")) {
-            $0.isSelectionCustomized = true
-            $0.selection = ["big", "small", "cine"]
+            $0.selection = ["cine"]
         }
         await store.send(.itemTapped(id: "big")) {
-            $0.selection = ["small", "cine"]
+            $0.selection = ["cine", "big"]
+        }
+        await store.send(.itemTapped(id: "big")) {
+            $0.selection = ["cine"]
         }
         // Замедленное очередь сожмёт с эффектом замедления — его тоже можно выбрать.
         await store.send(.itemTapped(id: "slowmo")) {
-            $0.selection = ["small", "cine", "slowmo"]
+            $0.selection = ["cine", "slowmo"]
         }
     }
 
-    @Test func selectAllTogglesRecommendedFiles() async {
+    /// «Выбрать все» добавляет рекомендуемые к уже выбранным, «Снять выбор» снимает всё.
+    @Test func selectAllAddsRecommendedThenDeselectsEverything() async {
         let store = await loadedStore()
-        await store.send(.selectAllButtonTapped) {
-            $0.isSelectionCustomized = true
-            $0.selection = []
+        await store.send(.itemTapped(id: "cine")) {
+            $0.selection = ["cine"]
         }
         await store.send(.selectAllButtonTapped) {
-            $0.selection = ["big", "small"]
+            $0.selection = ["cine", "big", "small"]
+        }
+        #expect(store.state.selectAllAction == .deselect)
+        #expect(store.state.selectedEstimate.savedBytes > store.state.recommendedSavings)
+        await store.send(.selectAllButtonTapped) {
+            $0.selection = []
         }
     }
 
@@ -81,10 +87,69 @@ struct MediaBrowserFeatureTests {
             $0.filter = .skipped
         }
         #expect(store.state.visibleEntries.map(\.id) == ["slowmo", "cine"])
-        #expect(!store.state.isAllSelected)
         await store.send(.selectAllButtonTapped) {
-            $0.isSelectionCustomized = true
-            $0.selection = ["big", "small", "slowmo", "cine"]
+            $0.selection = ["slowmo", "cine"]
+        }
+    }
+
+    /// Не больше `CompressionRules.maxBatchSize` файлов: «Выбрать 10» добирает лучшие до лимита, касание
+    /// сверх лимита показывает подсказку на 3 с (повторное касание продлевает её).
+    @Test func selectionIsLimitedToBatchSize() async {
+        let limit = CompressionRules.maxBatchSize
+        // v1 — самое крупное, у него и наибольшая экономия.
+        let videos = (1...limit + 2).map {
+            MediaItem.sampleVideo(id: "v\($0)", fileSize: Int64(limit + 3 - $0) * 100_000_000)
+        }
+        let library = videos + [Self.slowMotion]
+        let clock = TestClock()
+        let store = TestStore(initialState: MediaBrowserFeature.State(category: .videos)) {
+            MediaBrowserFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+        }
+        await store.send(.scanUpdated(library)) {
+            $0.items = library
+        }
+        await store.receive(\.entriesComputed) {
+            $0.entries = IdentifiedArray(
+                uniqueElements: MediaBrowserFeature.sorted(
+                    MediaBrowserFeature.entries(from: library, category: .videos, settings: UserSettings()),
+                    by: .savings))
+        }
+
+        // Пропущенный файл выбран вручную — «Выбрать 10» добирает 9 лучших рекомендуемых.
+        await store.send(.itemTapped(id: "slowmo")) {
+            $0.selection = ["slowmo"]
+        }
+        let best = videos.prefix(limit - 1).map(\.id)
+        #expect(store.state.selectAllAction == .select(best, isAll: false))
+        await store.send(.selectAllButtonTapped) {
+            $0.selection = Set(best + ["slowmo"])
+        }
+        #expect(store.state.isSelectionFull)
+        #expect(store.state.selectAllAction == .deselect)
+
+        let extra = videos[limit - 1].id
+        await store.send(.itemTapped(id: extra)) {
+            $0.isLimitHintVisible = true
+            $0.limitHitCount = 1
+        }
+        await clock.advance(by: .seconds(2))
+        await store.send(.itemTapped(id: extra)) {
+            $0.limitHitCount = 2
+        }
+        await clock.advance(by: .seconds(2))
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.limitHintExpired) {
+            $0.isLimitHintVisible = false
+        }
+
+        // Сняли один — можно выбрать другой.
+        await store.send(.itemTapped(id: "slowmo")) {
+            $0.selection = Set(best)
+        }
+        await store.send(.itemTapped(id: extra)) {
+            $0.selection = Set(best + [extra])
         }
     }
 
@@ -99,6 +164,12 @@ struct MediaBrowserFeatureTests {
 
     @Test func compressSendsSelectedItemsInDisplayOrder() async {
         let store = await loadedStore()
+        await store.send(.itemTapped(id: "small")) {
+            $0.selection = ["small"]
+        }
+        await store.send(.itemTapped(id: "big")) {
+            $0.selection = ["small", "big"]
+        }
         await store.send(.compressButtonTapped)
         await store.receive {
             guard case .delegate(.compress(.videos, let items)) = $0 else { return false }
@@ -127,8 +198,30 @@ struct MediaBrowserFeatureTests {
         await store.receive(\.delegate.compare, "A")
     }
 
-    /// Пользователь отключил «Видео с киноэффектом» в настройках — файл становится рекомендуемым и выбирается,
-    /// пока выбор не меняли вручную.
+    /// Файл пропал из галереи — он уходит и из выбора.
+    @Test func deletedFileLeavesSelection() async {
+        let store = await loadedStore()
+        await store.send(.itemTapped(id: "big")) {
+            $0.selection = ["big"]
+        }
+        await store.send(.itemTapped(id: "small")) {
+            $0.selection = ["big", "small"]
+        }
+        let library = Self.library.filter { $0.id != "big" }
+        await store.send(.scanUpdated(library)) {
+            $0.items = library
+        }
+        await store.receive(\.entriesComputed) {
+            $0.entries = IdentifiedArray(
+                uniqueElements: MediaBrowserFeature.sorted(
+                    MediaBrowserFeature.entries(from: library, category: .videos, settings: UserSettings()),
+                    by: .savings))
+            $0.selection = ["small"]
+        }
+    }
+
+    /// Пользователь отключил «Видео с киноэффектом» в настройках — файл становится рекомендуемым,
+    /// а выбор остаётся прежним.
     @Test func settingsChangeRecomputesEntries() async {
         // Своё хранилище настроек: изменение не должно попасть в параллельные тесты.
         let state = withDependencies {
@@ -151,7 +244,9 @@ struct MediaBrowserFeatureTests {
         }
         await store.receive(\.entriesComputed) {
             $0.entries = IdentifiedArray(uniqueElements: Self.expectedEntries())
-            $0.selection = ["big", "small"]
+        }
+        await store.send(.itemTapped(id: "small")) {
+            $0.selection = ["small"]
         }
 
         store.state.$settings.withLock { $0.exclusions.set(.cinematic, active: false) }
@@ -160,7 +255,48 @@ struct MediaBrowserFeatureTests {
         await store.receive(\.settingsChanged)
         await store.receive(\.entriesComputed) {
             $0.entries = IdentifiedArray(uniqueElements: Self.expectedEntries(settings: settings))
-            $0.selection = ["big", "small", "cine"]
+        }
+        #expect(store.state.selectAllAction == .select(["big", "cine"], isAll: true))
+        await task.cancel()
+    }
+
+    /// Колонки сохраняются в настройках пользователя и ничего не пересчитывают: подписка на настройки
+    /// отзывается только на следующую смену исключений.
+    @Test func columnsAreSavedWithoutRecomputingEntries() async {
+        let state = withDependencies {
+            $0.defaultFileStorage = .inMemory
+        } operation: {
+            MediaBrowserFeature.State(category: .videos)
+        }
+        let store = TestStore(initialState: state) {
+            MediaBrowserFeature()
+        } withDependencies: {
+            $0.libraryScanner.updates = {
+                AsyncStream { continuation in
+                    continuation.yield(LibraryScan(phase: .upToDate, items: Self.library))
+                }
+            }
+        }
+        let task = await store.send(.task)
+        await store.receive(\.scanUpdated) {
+            $0.items = Self.library
+        }
+        await store.receive(\.entriesComputed) {
+            $0.entries = IdentifiedArray(uniqueElements: Self.expectedEntries())
+        }
+        #expect(store.state.columns == .three)
+
+        await store.send(.columnsChanged(.five)) {
+            $0.$settings.withLock { $0.browserColumns = .five }
+        }
+        #expect(store.state.columns == .five)
+
+        store.state.$settings.withLock { $0.exclusions.set(.cinematic, active: false) }
+        var settings = UserSettings(browserColumns: .five)
+        settings.exclusions.set(.cinematic, active: false)
+        await store.receive(\.settingsChanged, settings)
+        await store.receive(\.entriesComputed) {
+            $0.entries = IdentifiedArray(uniqueElements: Self.expectedEntries(settings: settings))
         }
         await task.cancel()
     }
