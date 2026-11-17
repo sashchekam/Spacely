@@ -90,6 +90,70 @@ struct AppFeatureTests {
         await busy.send(\.overview.delegate.accessRequired)
     }
 
+    // MARK: - Сплэш
+
+    /// Обзор проверил доступ — сплэш уходит в карточку «Можно освободить», после анимации исчезает.
+    @Test func splashRevealsOverviewOnceAccessIsKnown() async {
+        let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
+            AppFeature()
+        } withDependencies: {
+            $0.launch(access: .full)
+        }
+        store.exhaustivity = .off
+
+        await store.send(\.overview.task) {
+            $0.overview.access = .full
+            $0.splash = .revealing(.overview)
+        }
+        await store.send(.splashFinished) {
+            $0.splash = nil
+        }
+        await store.skipInFlightEffects()
+    }
+
+    /// Первый запуск: пока обзор не попросил онбординг, сплэш ждёт, затем уходит в онбординг.
+    @Test func splashRevealsOnboardingOnFirstLaunch() async {
+        let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
+            AppFeature()
+        } withDependencies: {
+            $0.launch(access: .notDetermined)
+        }
+        store.exhaustivity = .off
+
+        await store.send(\.overview.task) {
+            $0.overview.access = .notDetermined
+        }
+        #expect(store.state.splash == .waiting)
+        await store.receive(\.overview.delegate.accessRequired) {
+            $0.destination = .onboarding(.init())
+            $0.splash = .revealing(.onboarding)
+        }
+        await store.skipInFlightEffects()
+    }
+
+    /// Ссылка при запуске открыла другой экран — сплэш растворяется, а не уходит в карточку обзора.
+    @Test func splashDissolvesWhenLinkOpensAnotherScreen() async {
+        let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
+            AppFeature()
+        } withDependencies: {
+            $0.launch(access: .full)
+        }
+        store.exhaustivity = .off
+
+        await store.send(.deepLink(.route(.settings)))
+        #expect(store.state.splash == .waiting)
+        await store.send(\.overview.task) {
+            $0.splash = .revealing(.other)
+        }
+        await store.skipInFlightEffects()
+    }
+
+    /// Запуск с маршрутом открывает экран сразу, без сплэша.
+    @Test func launchRouteSkipsSplash() {
+        #expect(AppFeature.State(route: .overview).splash == nil)
+        #expect(AppFeature.State().splash == nil)
+    }
+
     @Test func manualSelectionOpensSetupWithPickedFiles() async {
         let store = TestStore(initialState: AppFeature.State()) { AppFeature() }
         await store.send(\.overview.delegate.compress, ["a", "b"]) {
@@ -164,5 +228,15 @@ struct AppFeatureTests {
         #expect(state.detailColumnID == state.path.ids.last)
         #expect(AppFeature.State(route: .browser(.raw)).detailColumnID == nil)
         #expect(AppFeature.State(route: .overview).contentColumnID == nil)
+    }
+}
+
+extension DependencyValues {
+    /// Обзор при запуске: доступ к галерее, объём хранилища, пустые сканер и очередь.
+    fileprivate mutating func launch(access: LibraryAccess) {
+        photoLibrary.authorizationStatus = { access }
+        deviceStorage.current = { DeviceStorage(totalCapacity: 10, availableCapacity: 5) }
+        libraryScanner.updates = { AsyncStream { $0.finish() } }
+        compressionQueue.updates = { AsyncStream { $0.finish() } }
     }
 }

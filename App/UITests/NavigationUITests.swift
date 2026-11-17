@@ -91,15 +91,29 @@ final class NavigationUITests: XCTestCase {
         let app = XCUIApplication.spacely(route: "settings")
         app.launch()
         XCTAssertTrue(app.navigationBars.staticTexts["Настройки"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.launchSplash.exists, "С маршрутом сплэша нет")
         screenshot("settings", of: app)
     }
 
-    /// Первый запуск: доступ ещё не спрашивали — онбординг открывается сам, после ответа — обзор с суммой.
+    /// Обычный запуск: сплэш уходит в карточку «Можно освободить», остаётся обзор.
+    @MainActor
+    func testLaunchSplashGivesWayToOverview() {
+        let app = XCUIApplication.spacely()
+        app.launch()
+        let freeable = app.staticTexts["overview.freeable"]
+        XCTAssertTrue(freeable.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.launchSplash.waitForNonExistence(timeout: 5), "Сплэш не ушёл")
+        XCTAssertTrue(app.buttons["overview.category.videos"].isHittable)
+        screenshot("launch-overview", of: app)
+    }
+
+    /// Первый запуск: доступ ещё не спрашивали — сплэш уходит в онбординг, после ответа — обзор с суммой.
     @MainActor
     func testFirstLaunchShowsOnboarding() {
-        let app = XCUIApplication.spacely(route: "overview", access: "notDetermined")
+        let app = XCUIApplication.spacely(access: "notDetermined")
         app.launch()
         XCTAssertTrue(app.buttons["onboarding.next"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.launchSplash.waitForNonExistence(timeout: 5), "Сплэш не ушёл")
         screenshot("onboarding-1", of: app)
         app.buttons["onboarding.next"].tap()
         screenshot("onboarding-2", of: app)

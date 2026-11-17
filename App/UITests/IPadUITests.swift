@@ -42,6 +42,20 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(compress.waitForExistence(timeout: 5))
     }
 
+    /// Обычный запуск: фон сплэша уходит в «Можно освободить» в боковой панели и пропускает касания к колонкам.
+    @MainActor
+    func testLaunchSplashGivesWayToSidebar() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication.spacely()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["overview.freeable"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.launchSplash.waitForNonExistence(timeout: 5), "Сплэш не ушёл")
+        // Строки боковой панели — ячейки списка с выделением, а не кнопки.
+        app.descendants(matching: .any)["overview.category.videos"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["browser.selectAll"].waitForExistence(timeout: 5))
+        screenshot("ipad-launch", of: app)
+    }
+
     @MainActor
     func testSidebarAndSettings() {
         XCUIDevice.shared.orientation = .landscapeLeft

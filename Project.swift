@@ -14,7 +14,11 @@ let appTarget: Target = .target(
         "ITSAppUsesNonExemptEncryption": false,
         // Шаблон Tuist ставит armv7 — с ним iOS 26 отказывается запускать приложение.
         "UIRequiredDeviceCapabilities": ["arm64"],
-        "UILaunchScreen": [:],
+        // Экран запуска повторяет первый кадр сплэша (`LaunchSplash`): фон и знак без текста.
+        "UILaunchScreen": [
+            "UIColorName": "LaunchBackground",
+            "UIImageName": "LaunchMark",
+        ],
         "NSPhotoLibraryUsageDescription":
             "Spacely находит в галерее тяжёлые видео и фото и показывает, сколько места можно освободить. Файлы обрабатываются только на устройстве.",
         "NSPhotoLibraryAddUsageDescription":

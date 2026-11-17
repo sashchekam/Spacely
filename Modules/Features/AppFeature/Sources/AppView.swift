@@ -12,11 +12,18 @@ import SwiftUI
 /// Корневой экран. Макет выбирается по size class, а не по типу устройства:
 /// iPad в узком окне (Split View, Slide Over) получает стек как на iPhone.
 public struct AppView: View {
-    @Bindable var store: StoreOf<AppFeature>
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
-    @State private var setupDetent = PresentationDetent.large
+    @Bindable
+    var store: StoreOf<AppFeature>
+    @Environment(\.horizontalSizeClass)
+    private var horizontalSizeClass
+    @Environment(\.scenePhase)
+    private var scenePhase
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+    @State
+    private var columnVisibility = NavigationSplitViewVisibility.all
+    @State
+    private var setupDetent = PresentationDetent.large
 
     public init(store: StoreOf<AppFeature>) {
         self.store = store
@@ -25,12 +32,35 @@ public struct AppView: View {
     private var isRegular: Bool { horizontalSizeClass == .regular }
 
     public var body: some View {
-        Group {
-            if isRegular {
-                splitLayout
-            } else {
-                stackLayout
+        LaunchSplash(phase: splashPhase) {
+            store.send(.splashFinished)
+        } content: {
+            ZStack {
+                Group {
+                    if isRegular {
+                        splitLayout
+                    } else {
+                        stackLayout
+                    }
+                }
+                .accessibilityHidden(isOnboardingShown)
+
+                // Онбординг — слоем поверх интерфейса, а не `fullScreenCover`: при первом запуске сплэш уходит
+                // в его иллюстрацию и должен быть над ним, а модальное окно UIKit всегда выше остального.
+                if let onboardingStore {
+                    OnboardingView(store: onboardingStore)
+                        .frame(maxWidth: 600)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .all)
+                        .accessibilityAddTraits(.isModal)
+                        // Появляется под сплэшем или сразу (маршрут), уходит вниз, как модальное окно.
+                        .transition(
+                            .asymmetric(insertion: .identity, removal: reduceMotion ? .opacity : .move(edge: .bottom))
+                        )
+                        .zIndex(1)
+                }
             }
+            .animation(reduceMotion ? .easeOut(duration: 0.25) : .smooth(duration: 0.45), value: isOnboardingShown)
         }
         // Один модификатор на шторку настроек и прогресс: «Сжать» заменяет одну шторку другой, а два отдельных
         // `.sheet` при одновременной смене теряют вторую презентацию.
@@ -46,12 +76,6 @@ public struct AppView: View {
                 EmptyView()
             }
         }
-        .fullScreenCover(
-            item: $store.scope(state: \.destination?.onboarding, action: \.destination.onboarding)
-        ) { store in
-            OnboardingView(store: store)
-                .frame(maxWidth: 600)
-        }
         .onOpenURL { url in
             store.send(.openURL(url))
         }
@@ -60,6 +84,24 @@ public struct AppView: View {
             if newPhase == .active, oldPhase == .background {
                 store.send(.overview(.sceneBecameActive))
             }
+        }
+    }
+
+    private var onboardingStore: StoreOf<OnboardingFeature>? {
+        store.scope(state: \.destination?.onboarding, action: \.destination.onboarding)
+    }
+
+    private var isOnboardingShown: Bool {
+        store.destination?.is(\.onboarding) == true
+    }
+
+    private var splashPhase: LaunchSplashPhase? {
+        switch store.splash {
+        case nil: nil
+        case .waiting: .covering
+        case .revealing(.overview): .revealing(.overviewSummary)
+        case .revealing(.onboarding): .revealing(.onboardingIllustration)
+        case .revealing(.other): .revealing(nil)
         }
     }
 

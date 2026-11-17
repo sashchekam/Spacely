@@ -48,6 +48,12 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
   «прогноз сканера против факта» и предлагаемые `CompressionTuning` в `.build/calibration/`;
+- `scripts/app-icon.sh` — иконка приложения: SVG из макета → три PNG 1024 (светлая, тёмная, тонированная, без
+  альфа-канала) в `AppIcon.appiconset` и знак экрана запуска `LaunchMark` (132 pt, @2x/@3x, прозрачный);
+  геометрия и цвета — в самом скрипте (та же геометрия — `SpacelyMark` в SwiftUI), нужен `rsvg-convert` (librsvg);
+- сплэш при обычном запуске (без `-SpacelyRoute`): `LaunchSplash` в `DesignSystem`, решение «обзор или онбординг» —
+  `AppFeature.State.splash`; разобрать анимацию по кадрам — `xcrun simctl io booted recordVideo` во время запуска,
+  затем `ffmpeg -vf "fps=20,tile=…"` (при двух загруженных симуляторах `booted` берёт любой — лишний выключи);
 - `MediaFixtures` (`TestSupport`) — синтетические фото и видео для тестов компрессоров; `livePhotoIdentifier` у обоих —
   пара Live Photo (`TestLibrary.createAsset(…, pairedVideo:)` в интеграционных тестах делает из неё настоящий Live Photo);
 - фейки очереди (`Modules/Core/CompressionQueue/Tests/QueueFakes.swift`): галерея, компрессор и запись с поведением
@@ -152,6 +158,10 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   применился — пересобери: однажды приложение скопировало бандл модуля до компиляции каталога.
 - Две модальные шторки, которые меняются одним обновлением состояния (настройки → прогресс), показываются одним
   `.sheet` в `AppView` по `destination`.
+- Онбординг — слой `ZStack` в `AppView`, а не `fullScreenCover`: модальное окно UIKit всегда выше остального, и
+  сплэш, уходящий в иллюстрацию онбординга, оказался бы под ним.
+- `.global` SwiftUI на iOS 17 внутри `TabView(.page)` отсчитывается от страницы, а не от окна (иллюстрация онбординга
+  «выше» на ≈ 50 pt); координаты окна для сплэша меряет UIKit-щуп `WindowFrameProbe` (`convert(_:to: nil)`).
 - Миграции SwiftData — только лёгкие: удаление записей в `didMigrate` кастомного этапа на iOS 17 не срабатывает.
   Кэш сканера при изменении формата сбрасывает сам сканер — подними `ChangeTokenStorage.cacheFormatVersion`.
   Миграцию проверяй на хранилище предыдущей версии (собрать его можно скриптом на macOS с копией старой схемы

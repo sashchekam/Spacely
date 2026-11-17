@@ -29,6 +29,7 @@ public struct OnboardingView: View {
 
             PageDots(current: store.page)
                 .padding(.vertical, 20)
+                .launchRevealContent(step: 2)
 
             Group {
                 if store.page == .access {
@@ -54,6 +55,7 @@ public struct OnboardingView: View {
             .disabled(store.isRequestingAccess)
             .keyboardShortcut(.defaultAction)
             .padding(.horizontal, 24)
+            .launchRevealContent(step: 2)
 
             Text("Можно выбрать отдельные фото — тогда приложение увидит только их", bundle: .module)
                 .font(.footnote)
@@ -83,6 +85,7 @@ private struct PageContent: View {
                     .foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.center)
+            .launchRevealContent(step: 1)
             if page != .intro {
                 privacyNote
             }
@@ -129,22 +132,31 @@ private struct PageContent: View {
 }
 
 /// Иллюстрация страницы: символ на круглой подложке акцентного цвета.
+/// При первом запуске фон сплэша сжимается в круг первой страницы.
 private struct Illustration: View {
     let page: OnboardingFeature.Page
     @ScaledMetric(relativeTo: .largeTitle)
     private var size: CGFloat = 168
 
     var body: some View {
-        ZStack {
+        let side = min(size, 220)
+        let circle = ZStack {
             Circle()
                 .fill(.accentSoft)
             Image(systemName: symbol)
-                .font(.system(size: min(size, 220) * 0.38, weight: .medium))
+                .font(.system(size: side * 0.38, weight: .medium))
                 .foregroundStyle(.tint)
                 .symbolRenderingMode(.hierarchical)
+                .launchRevealContent(step: 0)
         }
-        .frame(width: min(size, 220), height: min(size, 220))
+        .frame(width: side, height: side)
         .accessibilityHidden(true)
+
+        if page == .intro {
+            circle.launchRevealTarget(.onboardingIllustration, cornerRadius: side / 2)
+        } else {
+            circle
+        }
     }
 
     private var symbol: String {

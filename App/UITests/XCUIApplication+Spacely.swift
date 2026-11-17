@@ -20,6 +20,12 @@ extension XCUIApplication {
         return app
     }
 
+    /// Сплэш при запуске (`LaunchSplash`): есть, пока не закончится переход к первому экрану.
+    @MainActor
+    var launchSplash: XCUIElement {
+        descendants(matching: .any)["launch.splash"]
+    }
+
     /// Пролистать онбординг до последней страницы и нажать «Разрешить доступ к фото».
     @MainActor
     func completeOnboarding(file: StaticString = #filePath, line: UInt = #line) {

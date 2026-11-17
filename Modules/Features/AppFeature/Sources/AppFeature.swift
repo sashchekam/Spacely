@@ -36,14 +36,35 @@ public struct AppFeature {
     public struct State: Equatable, Sendable {
         public var overview = OverviewFeature.State()
         public var path = StackState<Path.State>()
-        @Presents public var destination: Destination.State?
+        @Presents
+        public var destination: Destination.State?
+        /// Сплэш при запуске; `nil` — его нет: запуск с маршрутом или сплэш уже ушёл.
+        public var splash: Splash?
 
-        public init() {}
+        public init(splash: Splash? = nil) {
+            self.splash = splash
+        }
 
         public init(route: AppRoute) {
             self.init()
             apply(route)
         }
+    }
+
+    /// Сплэш закрывает интерфейс, пока не ясно, какой экран открыть первым, и уходит в него.
+    public enum Splash: Equatable, Sendable {
+        /// Обзор ещё не проверил доступ к галерее.
+        case waiting
+        case revealing(FirstScreen)
+    }
+
+    /// Экран, который открывается из-под сплэша.
+    public enum FirstScreen: Equatable, Sendable {
+        case overview
+        /// Пользователя ещё не спрашивали о доступе к галерее.
+        case onboarding
+        /// Ссылка при запуске открыла другой экран — сплэш просто растворяется.
+        case other
     }
 
     public enum Action: Sendable {
@@ -53,6 +74,8 @@ public struct AppFeature {
         /// Ссылка из `.onOpenURL`.
         case openURL(URL)
         case deepLink(DeepLink)
+        /// Анимация сплэша закончилась.
+        case splashFinished
     }
 
     public init() { }
@@ -116,6 +139,10 @@ public struct AppFeature {
                 state.apply(route)
                 return .none
 
+            case .splashFinished:
+                state.splash = nil
+                return .none
+
             case .deepLink(.dumpState):
                 var dump = ""
                 customDump(state, to: &dump)
@@ -132,6 +159,7 @@ public struct AppFeature {
             // Подсветка в боковой панели всегда следует за открытым экраном.
             state.overview.selection = state.sidebarSelection
             state.syncCompressionSetupWithBrowser()
+            state.revealSplashIfReady()
             return .none
         }
     }
@@ -169,6 +197,17 @@ extension AppFeature.State {
             destination = .compressionRun(CompressionRunFeature.State())
         }
         overview.selection = sidebarSelection
+    }
+
+    /// Сплэш уходит, когда ясно, какой экран под ним: обзор проверил доступ к галерее, а если пользователя ещё
+    /// не спрашивали — открылся онбординг (о нём обзор просит следом за проверкой, тем же действием).
+    mutating func revealSplashIfReady() {
+        guard splash == .waiting, let access = overview.access else { return }
+        if case .onboarding = destination {
+            splash = .revealing(.onboarding)
+        } else if access != .notDetermined {
+            splash = .revealing(path.isEmpty && destination == nil ? .overview : .other)
+        }
     }
 
     /// iPad: шторка сжатия в правой колонке относится к открытому списку — при переходе к другому экрану она

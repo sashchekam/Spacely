@@ -55,21 +55,29 @@ public struct OverviewView: View {
                     NoAccessView(access: access) { store.send(.openSystemSettingsButtonTapped) }
                         .padding(.top, 40)
                 } else {
+                    // При запуске фон сплэша сжимается в карточку «Можно освободить», затем содержимое
+                    // проявляется по очереди.
                     if let queue = store.queue {
                         QueueCard(queue: queue, store: store)
+                            .launchRevealContent(step: 1)
                     }
                     hero
                         .card(padding: 20, cornerRadius: 22)
+                        .launchRevealTarget(.overviewSummary, cornerRadius: 22)
                     if store.access == .limited {
                         limitedAccessBanner
+                            .launchRevealContent(step: 2)
                     }
                     Text("Категории", bundle: .module)
                         .font(.title3.bold())
                         .padding(.top, 12)
                         .accessibilityAddTraits(.isHeader)
+                        .launchRevealContent(step: 2)
                     categoryGrid
+                        .launchRevealContent(step: 2)
                     pickManuallyButton
                         .padding(.top, 12)
+                        .launchRevealContent(step: 3)
                 }
             }
             .padding(.horizontal, 16)
@@ -301,7 +309,9 @@ public struct OverviewView: View {
                     }
                     scanStatus
                 }
+                .launchRevealContent(step: 1)
                 .padding(.vertical, 6)
+                .launchRevealTarget(.overviewSummary, cornerRadius: 12)
                 .selectionDisabled()
 
                 if let queue = store.queue {
@@ -324,6 +334,7 @@ public struct OverviewView: View {
             Section {
                 ForEach(sidebarCategories, id: \.self) { category in
                     sidebarRow(category)
+                        .launchRevealContent(step: 2)
                         .tag(OverviewFeature.Selection.category(category))
                         .accessibilityIdentifier("overview.category.\(category.rawValue)")
                 }
