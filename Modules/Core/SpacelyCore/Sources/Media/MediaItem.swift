@@ -14,10 +14,13 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
     public var pixelHeight: Int
     /// Длительность видео в секундах; у фото — 0.
     public var duration: TimeInterval
-    /// Сколько места занимает файл, байт.
+    /// Сколько места занимает файл, байт: основной ресурс (фото или видео) и парное видео Live Photo.
     ///
-    /// Пока это размер основного ресурса (фото или видео); парное видео Live Photo учитывается на этапе 7.
+    /// Правки в «Фото» не учитываются: отрисованные версии принадлежат «Фото» и после замены исчезнут вместе
+    /// с оригиналом, но их размер публичным API не узнать.
     public var fileSize: Int64
+    /// Парное видео Live Photo, байт; входит в `fileSize`. У остальных файлов — 0.
+    public var pairedVideoSize: Int64
     /// Размер не прочитан, а оценён по длительности, разрешению и типу (запасной путь `FileSizeProvider`).
     public var isFileSizeEstimated: Bool
     public var creationDate: Date?
@@ -31,6 +34,7 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         pixelHeight: Int,
         duration: TimeInterval = 0,
         fileSize: Int64,
+        pairedVideoSize: Int64 = 0,
         isFileSizeEstimated: Bool = false,
         creationDate: Date? = nil,
         traits: MediaTraits = []
@@ -42,6 +46,7 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
         self.pixelHeight = pixelHeight
         self.duration = duration
         self.fileSize = fileSize
+        self.pairedVideoSize = min(max(0, pairedVideoSize), fileSize)
         self.isFileSizeEstimated = isFileSizeEstimated
         self.creationDate = creationDate
         self.traits = traits
@@ -49,6 +54,12 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
 }
 
 extension MediaItem {
+    /// Размер основного ресурса — фото без парного видео Live Photo или видео.
+    public var primaryFileSize: Int64 { fileSize - pairedVideoSize }
+
+    /// Live Photo с парным видео известного размера.
+    public var hasPairedVideo: Bool { pairedVideoSize > 0 }
+
     /// Основная категория на главном экране; `nil` — файл не сжимается (GIF).
     ///
     /// Подкатегория «Крупные видео» сюда не входит — см. `categories`.

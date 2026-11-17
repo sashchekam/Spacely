@@ -27,7 +27,8 @@ public struct SavingsEstimate: Hashable, Codable, Sendable {
 /// Считает прогноз экономии по метаданным файла — без PhotoKit и без чтения самих файлов.
 ///
 /// Видео: целевой битрейт × длительность. Фото: доля размера оригинала по формату с поправками
-/// на качество и разрешение результата.
+/// на качество и разрешение результата. Live Photo: кадр как фото, парное видео — как видео
+/// (`VideoSource(pairedVideoOf:)`); с выключенным «Сохранять Live Photo» видео не сохраняется вовсе.
 public struct SavingsEstimator: Hashable, Sendable {
     public var settings: CompressionSettings
     public var tuning: CompressionTuning
@@ -48,8 +49,15 @@ public struct SavingsEstimator: Hashable, Sendable {
         case .photo:
             let source = PhotoSource(item)
             guard let target = settings.photo.target(for: source) else { return nil }
-            estimatedSize = target.estimatedFileSize(from: source, tuning: tuning)
+            estimatedSize = target.estimatedFileSize(from: source, tuning: tuning) + pairedVideoEstimate(for: item)
         }
         return SavingsEstimate(originalSize: item.fileSize, estimatedSize: estimatedSize)
+    }
+
+    /// Сколько займёт парное видео Live Photo после сжатия; не больше исходного.
+    private func pairedVideoEstimate(for item: MediaItem) -> Int64 {
+        guard settings.keepsLivePhotos, let source = VideoSource(pairedVideoOf: item, tuning: tuning) else { return 0 }
+        guard let target = settings.video.target(for: source, tuning: tuning) else { return item.pairedVideoSize }
+        return min(target.estimatedFileSize, item.pairedVideoSize)
     }
 }

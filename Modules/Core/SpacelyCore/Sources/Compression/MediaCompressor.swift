@@ -22,11 +22,29 @@ public struct CompressionInput: Hashable, Sendable {
     public var settings: CompressionSettings
     /// Признаки из галереи, которых нет в самом файле (скриншот).
     public var traits: MediaTraits
+    /// Видео: как «Фото» собирают его из файла (замедленное видео); `nil` — сжимается сам файл.
+    public var timeline: VideoTimeline?
+    /// `false` — правило 90% применяет вызывающий: компрессор отдаёт результат любого размера.
+    /// Так сжимаются части Live Photo — правило действует для пары целиком.
+    public var appliesSizeRule: Bool
 
-    public init(fileURL: URL, settings: CompressionSettings, traits: MediaTraits = []) {
+    public init(
+        fileURL: URL,
+        settings: CompressionSettings,
+        traits: MediaTraits = [],
+        timeline: VideoTimeline? = nil,
+        appliesSizeRule: Bool = true
+    ) {
         self.fileURL = fileURL
         self.settings = settings
         self.traits = traits
+        self.timeline = timeline
+        self.appliesSizeRule = appliesSizeRule
+    }
+
+    /// Оставить ли результат: правило 90% или его отключение (`appliesSizeRule`).
+    public func accepts(originalSize: Int64, resultSize: Int64) -> Bool {
+        !appliesSizeRule || CompressionRules.isResultAccepted(originalSize: originalSize, resultSize: resultSize)
     }
 }
 
@@ -41,16 +59,23 @@ public enum CompressionOutcome: Hashable, Sendable {
 /// Сжатый файл во временной папке компрессора.
 public struct CompressedFile: Hashable, Sendable {
     public var url: URL
+    /// Парное видео Live Photo — сохраняется в галерею вместе с кадром (`url`).
+    public var pairedVideoURL: URL?
+    /// Размеры — вместе с парным видео.
     public var originalSize: Int64
     public var resultSize: Int64
 
-    public init(url: URL, originalSize: Int64, resultSize: Int64) {
+    public init(url: URL, pairedVideoURL: URL? = nil, originalSize: Int64, resultSize: Int64) {
         self.url = url
+        self.pairedVideoURL = pairedVideoURL
         self.originalSize = originalSize
         self.resultSize = resultSize
     }
 
     public var savedBytes: Int64 { max(0, originalSize - resultSize) }
+
+    /// Все файлы результата: кадр и парное видео.
+    public var fileURLs: [URL] { [url] + (pairedVideoURL.map { [$0] } ?? []) }
 }
 
 /// Почему файл не удалось сжать. Очередь показывает её в списке неудач и продолжает работу.

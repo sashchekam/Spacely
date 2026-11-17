@@ -29,33 +29,57 @@ public struct VideoCompressor: MediaCompressor {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> CompressionOutcome {
         let originalSize = try CompressionWorkspace.fileSize(of: input.fileURL)
+        let file = AVURLAsset(url: input.fileURL)
+        guard let timeline = input.timeline else {
+            return try await compress(
+                asset: file, originalSize: originalSize, settings: input.settings,
+                appliesSizeRule: input.appliesSizeRule, progress: progress)
+        }
+        // Замедленное видео: композиция «Фото» собирается заново из копии файла, метаданные — из файла.
+        let composition = try await Self.composition(from: file, timeline: timeline)
         return try await compress(
-            asset: AVURLAsset(url: input.fileURL), originalSize: originalSize, settings: input.settings,
-            progress: progress)
+            asset: composition, metadataSource: file, originalSize: originalSize, settings: input.settings,
+            appliesSizeRule: input.appliesSizeRule, progress: progress)
     }
 
-    /// Сжать `AVAsset` — например, композицию замедленного видео, которую отдаёт PhotoKit.
+    /// Сжать `AVAsset` — например, композицию замедленного видео.
     ///
-    /// - Parameter originalSize: сколько места занимает оригинал; с ним сравнивается результат (правило 90%).
+    /// - Parameters:
+    ///   - metadataSource: откуда взять метаданные файла (дату, камеру, геолокацию); по умолчанию — `asset`.
+    ///     У композиции своих метаданных нет — их берут из файла, над которым она собрана.
+    ///   - originalSize: сколько места занимает оригинал; с ним сравнивается результат (правило 90%).
+    ///   - appliesSizeRule: `false` — правило 90% применяет вызывающий (часть Live Photo).
     public func compress(
         asset: AVAsset,
+        metadataSource: AVAsset? = nil,
         originalSize: Int64,
         settings: CompressionSettings,
+        appliesSizeRule: Bool = true,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> CompressionOutcome {
         try Task.checkCancellation()
         progress(0)
         let start = ContinuousClock.now
-        let source = try await VideoSourceInfo.load(from: asset, fileSize: originalSize)
+        var source = try await VideoSourceInfo.load(from: asset, fileSize: originalSize)
+        if let metadataSource, metadataSource !== asset,
+            let fileRate = try? await metadataSource.loadTracks(withMediaType: .video).first?.load(.nominalFrameRate),
+            fileRate > 0
+        {
+            // У композиции частота средняя по растянутым участкам (120 кадр/с, замедленные вчетверо, — 48),
+            // а ограничение частоты нужно считать по обычным участкам — по файлу.
+            source.frameRate = max(source.frameRate ?? 0, Double(fileRate))
+        }
         guard let target = settings.video.target(for: source.videoSource, tuning: tuning) else {
             throw CompressionError.unreadableSource
         }
-        let encoding = EncodingSettings(source: source, target: target)
+        // Звук композиции с растянутыми участками нужно декодировать: копия сжатых пакетов не замедлится.
+        let encoding = EncodingSettings(
+            source: source, target: target, allowsAudioPassthrough: !(asset is AVComposition))
         let outputURL = try CompressionWorkspace.makeOutputURL(in: outputDirectory, pathExtension: "mov")
         do {
             let transcoder = try await Transcoder(
-                asset: asset, settings: encoding, outputURL: outputURL, removesLocation: settings.removesLocation,
-                progress: progress)
+                asset: asset, metadataSource: metadataSource ?? asset, settings: encoding, outputURL: outputURL,
+                removesLocation: settings.removesLocation, progress: progress)
             try await transcoder.run()
             try Task.checkCancellation()
             try await Self.verify(outputURL, source: source, target: target)
@@ -63,7 +87,10 @@ public struct VideoCompressor: MediaCompressor {
             let resultSize = try CompressionWorkspace.fileSize(of: outputURL)
             Self.log(source: source, target: target, resultSize: resultSize, elapsed: ContinuousClock.now - start)
             progress(1)
-            guard CompressionRules.isResultAccepted(originalSize: originalSize, resultSize: resultSize) else {
+            let accepted =
+                !appliesSizeRule
+                || CompressionRules.isResultAccepted(originalSize: originalSize, resultSize: resultSize)
+            guard accepted else {
                 CompressionWorkspace.removeItem(at: outputURL)
                 return .alreadyOptimal(originalSize: originalSize, resultSize: resultSize)
             }
@@ -75,6 +102,54 @@ public struct VideoCompressor: MediaCompressor {
             }
             throw error
         }
+    }
+}
+
+// MARK: - Композиция
+
+extension VideoCompressor {
+    /// Собрать композицию по описанию `VideoTimeline` из дорожек файла.
+    static func composition(from file: AVURLAsset, timeline: VideoTimeline) async throws -> AVComposition {
+        let composition = AVMutableComposition()
+        do {
+            for track in timeline.tracks {
+                guard let sourceTrack = try await file.loadTrack(withTrackID: track.sourceTrackID),
+                    let compositionTrack = composition.addMutableTrack(
+                        withMediaType: sourceTrack.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)
+                else { throw CompressionError.unreadableSource }
+                for segment in track.segments {
+                    let target = CMTimeRange(segment.target)
+                    guard let source = segment.source.map(CMTimeRange.init) else {
+                        compositionTrack.insertEmptyTimeRange(target)
+                        continue
+                    }
+                    try compositionTrack.insertTimeRange(source, of: sourceTrack, at: target.start)
+                    if segment.isRetimed {
+                        compositionTrack.scaleTimeRange(
+                            CMTimeRange(start: target.start, duration: source.duration), toDuration: target.duration)
+                    }
+                }
+                compositionTrack.preferredTransform = try await sourceTrack.load(.preferredTransform)
+            }
+        } catch let error as CompressionError {
+            throw error
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            throw CompressionError.unreadableSource
+        }
+        return composition
+    }
+}
+
+extension CMTime {
+    init(_ time: VideoTimeline.Time) {
+        self.init(value: time.value, timescale: time.timescale)
+    }
+}
+
+extension CMTimeRange {
+    init(_ range: VideoTimeline.TimeRange) {
+        self.init(start: CMTime(range.start), duration: CMTime(range.duration))
     }
 }
 

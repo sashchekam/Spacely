@@ -18,6 +18,13 @@ public actor ScanCacheStore: ModelActor {
         try modelContext.fetch(FetchDescriptor<CachedAsset>()).compactMap(\.item)
     }
 
+    /// Файлы с этими `localIdentifier`, которые есть в кэше.
+    public func items(ids: [String]) throws -> [MediaItem] {
+        guard !ids.isEmpty else { return [] }
+        return try modelContext.fetch(FetchDescriptor<CachedAsset>(predicate: #Predicate { ids.contains($0.assetID) }))
+            .compactMap(\.item)
+    }
+
     public func count() throws -> Int {
         try modelContext.fetchCount(FetchDescriptor<CachedAsset>())
     }
@@ -66,6 +73,7 @@ extension CachedAsset {
         pixelHeight = item.pixelHeight
         duration = item.duration
         fileSize = item.fileSize
+        pairedVideoSize = item.pairedVideoSize
         isFileSizeEstimated = item.isFileSizeEstimated
         creationDate = item.creationDate
         traitsRaw = item.traits.rawValue
@@ -82,6 +90,7 @@ extension CachedAsset {
             pixelHeight: pixelHeight,
             duration: duration,
             fileSize: fileSize,
+            pairedVideoSize: pairedVideoSize,
             isFileSizeEstimated: isFileSizeEstimated,
             creationDate: creationDate,
             traits: MediaTraits(rawValue: traitsRaw)

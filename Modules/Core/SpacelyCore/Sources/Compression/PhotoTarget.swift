@@ -16,9 +16,10 @@ public struct PhotoSource: Hashable, Sendable {
         self.isScreenshot = isScreenshot
     }
 
+    /// Кадр файла галереи; парное видео Live Photo сюда не входит.
     public init(_ item: MediaItem) {
         self.init(
-            pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight, fileSize: item.fileSize,
+            pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight, fileSize: item.primaryFileSize,
             format: item.photoFormat ?? .other, isScreenshot: item.traits.contains(.screenshot))
     }
 }

@@ -9,6 +9,8 @@ import os
 /// `PHContentEditingOutput` хранит оригинал и место не освобождает. Метаданные, которых нет в файле
 /// (дата и место съёмки в том виде, как их видит «Фото», избранное, скрытое, альбомы), переносятся
 /// в том же `performChanges`, что и создание. EXIF уже внутри файла — его переносят компрессоры.
+/// Live Photo сохраняется одним ассетом из кадра (`.photo`) и парного видео (`.pairedVideo`): «Фото» собирают
+/// пару по общему идентификатору в метаданных обоих файлов.
 public struct PhotoKitLibraryWriter: MediaLibraryWriter {
     private static let logger = Logger(subsystem: "Spacely", category: "LibraryWriter")
 
@@ -18,20 +20,34 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
         try Task.checkCancellation()
         guard let original = Self.asset(withID: request.originalAssetID) else { throw LibraryError.assetNotFound }
         let metadata = TransferredMetadata(original, removesLocation: request.removesLocation)
-        let filename = ResultFilename.make(
-            originalFilename: Self.originalFilename(of: original), resultExtension: request.fileURL.pathExtension)
         let resourceType: PHAssetResourceType = request.kind == .video ? .video : .photo
-        let fileURL = request.fileURL
+        var resources = [
+            NewResource(
+                type: resourceType, fileURL: request.fileURL,
+                filename: ResultFilename.make(
+                    originalFilename: Self.originalFilename(of: original, type: resourceType),
+                    resultExtension: request.fileURL.pathExtension))
+        ]
+        if let pairedVideoURL = request.pairedVideoURL {
+            resources.append(
+                NewResource(
+                    type: .pairedVideo, fileURL: pairedVideoURL,
+                    filename: ResultFilename.make(
+                        originalFilename: Self.originalFilename(of: original, type: .pairedVideo),
+                        resultExtension: pairedVideoURL.pathExtension)))
+        }
         let createdID = OSAllocatedUnfairLock<String?>(initialState: nil)
 
         do {
-            try await PHPhotoLibrary.shared().performChanges {
+            try await PHPhotoLibrary.shared().performChanges { [resources] in
                 let creation = PHAssetCreationRequest.forAsset()
-                let options = PHAssetResourceCreationOptions()
-                // Файл переезжает в галерею без копии: временный файл исчезает, место не удваивается.
-                options.shouldMoveFile = true
-                options.originalFilename = filename
-                creation.addResource(with: resourceType, fileURL: fileURL, options: options)
+                for resource in resources {
+                    let options = PHAssetResourceCreationOptions()
+                    // Файл переезжает в галерею без копии: временный файл исчезает, место не удваивается.
+                    options.shouldMoveFile = true
+                    options.originalFilename = resource.filename
+                    creation.addResource(with: resource.type, fileURL: resource.fileURL, options: options)
+                }
                 metadata.apply(to: creation)
 
                 guard let placeholder = creation.placeholderForCreatedAsset else { return }
@@ -90,10 +106,16 @@ extension PhotoKitLibraryWriter {
         fetchAssets(withIDs: [id]).firstObject
     }
 
-    /// Имя файла оригинала, как его показывает «Фото» в «Информации» (`IMG_1234.HEIC`).
-    static func originalFilename(of asset: PHAsset) -> String? {
+    /// Имя файла оригинала, как его показывает «Фото» в «Информации» (`IMG_1234.HEIC`); у парного видео
+    /// Live Photo — его собственное (`IMG_1234.MOV`).
+    static func originalFilename(of asset: PHAsset, type: PHAssetResourceType) -> String? {
         let resources = PHAssetResource.assetResources(for: asset)
-        let preferred: [PHAssetResourceType] = asset.mediaType == .video ? [.video] : [.photo, .alternatePhoto]
+        let preferred: [PHAssetResourceType] =
+            switch type {
+            case .video: [.video]
+            case .pairedVideo: [.pairedVideo, .fullSizePairedVideo]
+            default: [.photo, .alternatePhoto]
+            }
         let resource = preferred.lazy.compactMap { type in resources.first { $0.type == type } }.first
         return (resource ?? resources.first)?.originalFilename
     }
@@ -106,4 +128,11 @@ extension PhotoKitLibraryWriter {
             || (nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError)
         return isUserCancelled ? .deletionDeclined : .deletionFailed(error.localizedDescription)
     }
+}
+
+/// Файл нового ассета.
+private struct NewResource: Sendable {
+    var type: PHAssetResourceType
+    var fileURL: URL
+    var filename: String?
 }

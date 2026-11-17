@@ -52,6 +52,8 @@ extension MediaFixtures {
         /// EXIF-ориентация 1…8; пиксели записываются как есть.
         public var orientation: Int
         public var hasLocation: Bool
+        /// Кадр Live Photo: идентификатор пары в `MakerApple` «17» (см. `VideoOptions.livePhotoIdentifier`).
+        public var livePhotoIdentifier: String?
 
         public init(
             width: Int = 2000,
@@ -61,7 +63,8 @@ extension MediaFixtures {
             content: PhotoContent = .camera,
             colorSpace: ColorSpace = .displayP3,
             orientation: Int = 1,
-            hasLocation: Bool = true
+            hasLocation: Bool = true,
+            livePhotoIdentifier: String? = nil
         ) {
             self.width = width
             self.height = height
@@ -71,8 +74,12 @@ extension MediaFixtures {
             self.colorSpace = colorSpace
             self.orientation = orientation
             self.hasLocation = hasLocation
+            self.livePhotoIdentifier = livePhotoIdentifier
         }
     }
+
+    /// Ключ идентификатора пары Live Photo в `kCGImagePropertyMakerAppleDictionary`.
+    public static let livePhotoMakerAppleKey = "17"
 
     /// Координаты, которые фикстуры пишут в GPS / ISO 6709.
     public static let location = (latitude: 55.7558, longitude: 37.6173)
@@ -108,6 +115,9 @@ extension MediaFixtures {
                 kCGImagePropertyGPSLongitude: location.longitude,
                 kCGImagePropertyGPSLongitudeRef: "E",
             ]
+        }
+        if let identifier = options.livePhotoIdentifier {
+            properties[kCGImagePropertyMakerAppleDictionary] = [livePhotoMakerAppleKey: identifier]
         }
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw FixtureError.unsupported("Не записался \(ext)") }
@@ -189,6 +199,9 @@ extension MediaFixtures {
         /// Битрейт AAC, бит/с; `nil` — без звука.
         public var audioBitrate: Int?
         public var hasLocation: Bool
+        /// Видео Live Photo: идентификатор пары (`com.apple.quicktime.content.identifier`) и дорожка
+        /// с моментом кадра (`still-image-time`) посередине.
+        public var livePhotoIdentifier: String?
 
         public init(
             width: Int = 1280,
@@ -200,7 +213,8 @@ extension MediaFixtures {
             isHDR: Bool = false,
             rotation: Int = 0,
             audioBitrate: Int? = 256_000,
-            hasLocation: Bool = true
+            hasLocation: Bool = true,
+            livePhotoIdentifier: String? = nil
         ) {
             self.width = width
             self.height = height
@@ -212,6 +226,7 @@ extension MediaFixtures {
             self.rotation = rotation
             self.audioBitrate = audioBitrate
             self.hasLocation = hasLocation
+            self.livePhotoIdentifier = livePhotoIdentifier
         }
     }
 
@@ -289,24 +304,100 @@ extension MediaFixtures {
             location.value = locationISO6709 as NSString
             metadata.append(location)
         }
+        var stillImageTime: AVAssetWriterInputMetadataAdaptor?
+        if let identifier = options.livePhotoIdentifier {
+            let contentIdentifier = AVMutableMetadataItem()
+            contentIdentifier.identifier = .quickTimeMetadataContentIdentifier
+            contentIdentifier.value = identifier as NSString
+            contentIdentifier.dataType = kCMMetadataBaseDataType_UTF8 as String
+            metadata.append(contentIdentifier)
+            stillImageTime = try LivePhotoTrack.makeAdaptor()
+            if let input = stillImageTime?.assetWriterInput {
+                writer.add(input)
+            }
+        }
         writer.metadata = metadata
 
         guard writer.startWriting() else { throw writer.error ?? FixtureError.unsupported("AVAssetWriter") }
         writer.startSession(atSourceTime: .zero)
 
-        let frames = FrameSource(width: options.width, height: options.height, isTenBit: options.isHDR)
-        let frameCount = Int((Double(options.frameRate) * options.duration).rounded())
-        let tone = AudioTone()
-        let audioChunks =
+        try await FixtureFeeder(
+            writer: writer, videoInput: videoInput, adaptor: adaptor, audioInput: audioInput,
+            stillImageTime: stillImageTime, options: options
+        ).run()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? FixtureError.unsupported("finishWriting") }
+        return url
+    }
+}
+
+/// Подача кадров, звука и момента кадра Live Photo в `AVAssetWriter`: каждая дорожка — через
+/// `requestMediaDataWhenReady` на одной последовательной очереди, как в `Transcoder`.
+///
+/// Писатель сам решает, какой дорожке нужны данные: ради чередования он держит одну неготовой, пока не получит
+/// данные в другую. Цикл, который сам выбирает дорожку по `isReadyForMoreMediaData`, с тремя дорожками
+/// (видео, звук, момент кадра) зависал через раз; на двух — на iOS 17.
+private final class FixtureFeeder: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "Spacely.MediaFixtures.video")
+    private let writer: AVAssetWriter
+    private let videoInput: AVAssetWriterInput
+    private let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    private let audioInput: AVAssetWriterInput?
+    private let stillImageTime: AVAssetWriterInputMetadataAdaptor?
+    private let options: MediaFixtures.VideoOptions
+    private let frames: FrameSource
+    private let tone = AudioTone()
+    private let frameCount: Int
+    private let audioChunks: Int
+
+    // Только на `queue`.
+    private var frameIndex = 0
+    private var chunkIndex = 0
+    private var finished = Set<ObjectIdentifier>()
+    private var continuation: CheckedContinuation<Void, any Error>?
+
+    init(
+        writer: AVAssetWriter,
+        videoInput: AVAssetWriterInput,
+        adaptor: AVAssetWriterInputPixelBufferAdaptor,
+        audioInput: AVAssetWriterInput?,
+        stillImageTime: AVAssetWriterInputMetadataAdaptor?,
+        options: MediaFixtures.VideoOptions
+    ) {
+        self.writer = writer
+        self.videoInput = videoInput
+        self.adaptor = adaptor
+        self.audioInput = audioInput
+        self.stillImageTime = stillImageTime
+        self.options = options
+        frames = FrameSource(width: options.width, height: options.height, isTenBit: options.isHDR)
+        frameCount = Int((Double(options.frameRate) * options.duration).rounded())
+        audioChunks =
             audioInput == nil ? 0 : Int((options.duration * AudioTone.sampleRate).rounded(.up)) / AudioTone.chunk
-        var frameIndex = 0
-        var chunkIndex = 0
-        // Дорожки пишутся по очереди в порядке времени — так AVAssetWriter их и чередует.
-        while frameIndex < frameCount || chunkIndex < audioChunks {
-            let videoTime = Double(frameIndex) / Double(options.frameRate)
-            let audioTime = Double(chunkIndex * AudioTone.chunk) / AudioTone.sampleRate
-            if frameIndex < frameCount, chunkIndex >= audioChunks || videoTime <= audioTime {
-                while !videoInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+    }
+
+    private var inputs: [AVAssetWriterInput] {
+        [videoInput] + [audioInput, stillImageTime?.assetWriterInput].compactMap { $0 }
+    }
+
+    func run() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            queue.async { self.start(continuation) }
+        }
+    }
+
+    private func start(_ continuation: CheckedContinuation<Void, any Error>) {
+        self.continuation = continuation
+        videoInput.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feedVideo() }
+        audioInput?.requestMediaDataWhenReady(on: queue) { [weak self] in self?.feedAudio() }
+        stillImageTime?.assetWriterInput.requestMediaDataWhenReady(on: queue) { [weak self] in
+            self?.feedStillImageTime()
+        }
+    }
+
+    private func feedVideo() {
+        while continuation != nil, frameIndex < frameCount, videoInput.isReadyForMoreMediaData {
+            do {
                 guard let pool = adaptor.pixelBufferPool else { throw writer.error ?? FixtureError.unsupported("pool") }
                 let buffer = try frames.makeBuffer(index: frameIndex, pool: pool, isHDR: options.isHDR)
                 let time = CMTime(value: CMTimeValue(frameIndex), timescale: CMTimeScale(options.frameRate))
@@ -314,18 +405,91 @@ extension MediaFixtures {
                     throw writer.error ?? FixtureError.unsupported("append video")
                 }
                 frameIndex += 1
-            } else if let audioInput {
-                while !audioInput.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+            } catch {
+                fail(error)
+                return
+            }
+        }
+        if frameIndex >= frameCount {
+            finish(videoInput)
+        }
+    }
+
+    private func feedAudio() {
+        guard let audioInput else { return }
+        while continuation != nil, chunkIndex < audioChunks, audioInput.isReadyForMoreMediaData {
+            do {
                 let sample = try tone.makeSampleBuffer(chunk: chunkIndex)
                 guard audioInput.append(sample) else { throw writer.error ?? FixtureError.unsupported("append audio") }
                 chunkIndex += 1
+            } catch {
+                fail(error)
+                return
             }
         }
-        videoInput.markAsFinished()
-        audioInput?.markAsFinished()
-        await writer.finishWriting()
-        guard writer.status == .completed else { throw writer.error ?? FixtureError.unsupported("finishWriting") }
-        return url
+        if chunkIndex >= audioChunks {
+            finish(audioInput)
+        }
+    }
+
+    /// Момент кадра — один отсчёт посередине.
+    private func feedStillImageTime() {
+        guard continuation != nil, let stillImageTime else { return }
+        let input = stillImageTime.assetWriterInput
+        guard !finished.contains(ObjectIdentifier(input)), input.isReadyForMoreMediaData else { return }
+        let timescale = CMTimeScale(options.frameRate)
+        let range = CMTimeRange(
+            start: CMTime(value: CMTimeValue(frameCount / 2), timescale: timescale),
+            duration: CMTime(value: 1, timescale: timescale))
+        guard stillImageTime.append(LivePhotoTrack.group(at: range)) else {
+            fail(writer.error ?? FixtureError.unsupported("append still-image-time"))
+            return
+        }
+        finish(input)
+    }
+
+    private func finish(_ input: AVAssetWriterInput) {
+        guard finished.insert(ObjectIdentifier(input)).inserted else { return }
+        input.markAsFinished()
+        if finished.count == inputs.count {
+            continuation?.resume()
+            continuation = nil
+        }
+    }
+
+    private func fail(_ error: any Error) {
+        writer.cancelWriting()
+        continuation?.resume(throwing: error)
+        continuation = nil
+    }
+}
+
+/// Дорожка метаданных видео Live Photo с моментом кадра.
+enum LivePhotoTrack {
+    static let stillImageTimeKey = "com.apple.quicktime.still-image-time"
+
+    static func makeAdaptor() throws -> AVAssetWriterInputMetadataAdaptor {
+        let specification: [String: Any] = [
+            kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier as String: "mdta/\(stillImageTimeKey)",
+            kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType as String: kCMMetadataBaseDataType_SInt8
+                as String,
+        ]
+        var format: CMFormatDescription?
+        let status = CMMetadataFormatDescriptionCreateWithMetadataSpecifications(
+            allocator: kCFAllocatorDefault, metadataType: kCMMetadataFormatType_Boxed,
+            metadataSpecifications: [specification] as CFArray, formatDescriptionOut: &format)
+        guard status == noErr, let format else { throw FixtureError.unsupported("still-image-time: \(status)") }
+        let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
+        return AVAssetWriterInputMetadataAdaptor(assetWriterInput: input)
+    }
+
+    static func group(at timeRange: CMTimeRange) -> AVTimedMetadataGroup {
+        let item = AVMutableMetadataItem()
+        item.keySpace = .quickTimeMetadata
+        item.key = stillImageTimeKey as NSString
+        item.value = 0 as NSNumber
+        item.dataType = kCMMetadataBaseDataType_SInt8 as String
+        return AVTimedMetadataGroup(items: [item], timeRange: timeRange)
     }
 }
 

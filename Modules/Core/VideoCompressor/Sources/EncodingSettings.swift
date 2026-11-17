@@ -7,6 +7,8 @@ import VideoToolbox
 struct EncodingSettings {
     let source: VideoSourceInfo
     let target: VideoTarget
+    /// `false` — звук всегда перекодируется (композиция с замедленными участками).
+    var allowsAudioPassthrough = true
 
     /// Ключевой кадр не реже чем раз в 2 с — чтобы перемотка в «Фото» оставалась быстрой.
     static let maxKeyFrameInterval: Double = 2
@@ -99,7 +101,8 @@ struct EncodingSettings {
 
     var audio: Audio {
         guard let sourceAudio = source.audio, let bitrate = target.audioBitrate else { return .none }
-        if sourceAudio.isAAC, let sourceBitrate = sourceAudio.bitrate, sourceBitrate <= bitrate {
+        if allowsAudioPassthrough, sourceAudio.isAAC, let sourceBitrate = sourceAudio.bitrate, sourceBitrate <= bitrate
+        {
             return .passthrough
         }
         // AAC-LC: до 48 кГц и, для простоты, не больше стерео (многоканальный звук сводится).

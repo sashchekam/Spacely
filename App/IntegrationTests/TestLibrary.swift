@@ -35,13 +35,24 @@ enum TestLibrary {
 
     /// Создать «оригинал» из файла. Место съёмки в «Фото» может отличаться от GPS в файле —
     /// как после правки в «Информации».
-    static func createAsset(from file: URL, kind: MediaKind, options: AssetOptions) async throws -> String {
+    ///
+    /// - Parameter pairedVideo: видео Live Photo к фото (идентификатор пары — в обоих файлах,
+    ///   см. `livePhotoIdentifier` у фикстур).
+    static func createAsset(
+        from file: URL, kind: MediaKind, pairedVideo: URL? = nil, options: AssetOptions
+    ) async throws -> String {
         let createdID = OSAllocatedUnfairLock<String?>(initialState: nil)
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             let resourceOptions = PHAssetResourceCreationOptions()
             resourceOptions.originalFilename = options.originalFilename
             request.addResource(with: kind == .video ? .video : .photo, fileURL: file, options: resourceOptions)
+            if let pairedVideo {
+                let videoOptions = PHAssetResourceCreationOptions()
+                videoOptions.originalFilename =
+                    (options.originalFilename as NSString).deletingPathExtension + ".MOV"
+                request.addResource(with: .pairedVideo, fileURL: pairedVideo, options: videoOptions)
+            }
             if let date = options.creationDate {
                 request.creationDate = date
             }

@@ -50,7 +50,7 @@ extension AssetMetadata {
     /// Основной ресурс — оригинал фото или видео. Его размер и формат определяют категорию и прогноз.
     ///
     /// У отредактированного ассета есть и оригинал, и отрисованная версия (`fullSize…`); оригинал важнее:
-    /// по нему видно, например, что снимок — ProRAW. Парное видео Live Photo учитывается на этапе 7.
+    /// по нему видно, например, что снимок — ProRAW. Парное видео Live Photo — `pairedVideoResource`.
     var primaryResource: Resource? {
         let preferred: [PHAssetResourceType] =
             switch mediaType {
@@ -63,6 +63,12 @@ extension AssetMetadata {
             }
         }
         return resources.first
+    }
+
+    /// Парное видео Live Photo (оригинал, без правок).
+    var pairedVideoResource: Resource? {
+        guard mediaType == .image else { return nil }
+        return resources.first { $0.type == .pairedVideo }
     }
 
     /// Признаки, которые видны по метаданным. HDR сканер не определяет: для этого нужно читать дорожки
@@ -118,6 +124,9 @@ extension MediaItem {
                 ) ?? 0
         }
 
+        // Размер парного видео без KVC не оценить (длительность Live Photo неизвестна) — тогда он не учитывается.
+        let pairedVideoSize = metadata.pairedVideoResource?.fileSize ?? 0
+
         self.init(
             id: metadata.localIdentifier,
             kind: kind,
@@ -125,7 +134,8 @@ extension MediaItem {
             pixelWidth: metadata.pixelWidth,
             pixelHeight: metadata.pixelHeight,
             duration: duration,
-            fileSize: fileSize,
+            fileSize: fileSize + pairedVideoSize,
+            pairedVideoSize: pairedVideoSize,
             isFileSizeEstimated: isEstimated,
             creationDate: metadata.creationDate,
             traits: metadata.traits

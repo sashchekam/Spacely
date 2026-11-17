@@ -49,6 +49,12 @@ public struct CompressionTuning: Hashable, Sendable {
     public var fallbackVideoBitrate: Int
     /// Запасная оценка размера оригинала: байт на пиксель по формату фото.
     public var fallbackPhotoBytesPerPixel: [PhotoFormat: Double]
+    /// Парное видео Live Photo (сканер знает только его размер): длительность, с.
+    public var livePhotoVideoDuration: Double
+    /// Парное видео Live Photo: длинная сторона кадра, px.
+    public var livePhotoVideoLongSide: Int
+    /// Парное видео Live Photo: частота кадров.
+    public var livePhotoVideoFrameRate: Double
 
     public init(
         assumedSourceAudioBitrate: Int = 160_000,
@@ -67,7 +73,11 @@ public struct CompressionTuning: Hashable, Sendable {
         // HEIC 12 Мп ≈ 2,4 МБ, JPEG 12 Мп ≈ 4 МБ, PNG-скриншот ≈ 2 МБ, ProRAW 48 Мп ≈ 75 МБ.
         fallbackPhotoBytesPerPixel: [PhotoFormat: Double] = [
             .heic: 0.2, .jpeg: 0.35, .png: 0.6, .raw: 1.6, .gif: 0.5, .other: 0.5,
-        ]
+        ],
+        // Live Photo iPhone: ≈3 с, 1440 × 1080 (1920 × 1440 у 48 Мп-камер), 30 кадр/с. До калибровки на устройстве.
+        livePhotoVideoDuration: Double = 3,
+        livePhotoVideoLongSide: Int = 1440,
+        livePhotoVideoFrameRate: Double = 30
     ) {
         self.assumedSourceAudioBitrate = assumedSourceAudioBitrate
         self.h264BitrateMultiplier = h264BitrateMultiplier
@@ -78,6 +88,9 @@ public struct CompressionTuning: Hashable, Sendable {
         self.photoResolutionExponent = photoResolutionExponent
         self.fallbackVideoBitrate = fallbackVideoBitrate
         self.fallbackPhotoBytesPerPixel = fallbackPhotoBytesPerPixel
+        self.livePhotoVideoDuration = livePhotoVideoDuration
+        self.livePhotoVideoLongSide = livePhotoVideoLongSide
+        self.livePhotoVideoFrameRate = livePhotoVideoFrameRate
     }
 
     public static let `default` = CompressionTuning()

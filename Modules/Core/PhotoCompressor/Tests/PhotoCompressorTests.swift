@@ -31,6 +31,23 @@ struct PhotoCompressorTests {
         #expect(result.profileName?.contains("P3") == true)
     }
 
+    @Test("Кадр Live Photo: идентификатор пары (MakerApple «17») переносится; без правила 90% результат есть всегда")
+    func keepsLivePhotoIdentifier() async throws {
+        let identifier = UUID().uuidString
+        let source = try MediaFixtures.photo(
+            .init(type: .heic, quality: 0.5, livePhotoIdentifier: identifier), in: directory)
+        let outcome = try await compressor.compress(
+            CompressionInput(fileURL: source, settings: CompressionSettings(), appliesSizeRule: false),
+            progress: { _ in })
+        guard case .compressed(let file) = outcome else {
+            throw TestFailure("Ожидался сжатый файл, получено \(outcome)")
+        }
+        let result = try #require(CGImageSourceCreateWithURL(file.url as CFURL, nil))
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(result, 0, nil) as? [CFString: Any])
+        let makerApple = properties[kCGImagePropertyMakerAppleDictionary] as? [String: Any]
+        #expect(makerApple?[MediaFixtures.livePhotoMakerAppleKey] as? String == identifier)
+    }
+
     @Test("«Удалять геолокацию» убирает GPS из файла")
     func removesLocation() async throws {
         let source = try MediaFixtures.photo(.init(), in: directory)

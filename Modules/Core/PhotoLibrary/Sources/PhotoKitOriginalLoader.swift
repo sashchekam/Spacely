@@ -9,10 +9,13 @@ import os
 ///
 /// - Фото: ресурс текущей версии (с правками — `fullSizePhoto`) через `PHAssetResourceManager.requestData`,
 ///   данные пишутся в файл по частям.
+///   У Live Photo — и парное видео текущей версии тем же способом.
 /// - Видео: `PHImageManager.requestAVAsset` (текущая версия) и копия файла. На APFS `copyItem` клонирует
 ///   файл, поэтому локальное видео места почти не занимает; из iCloud оно сначала загружается в «Фото».
+///   Замедленное видео «Фото» отдают композицией: копируется её файл, а сама композиция описывается
+///   `VideoTimeline` — компрессор соберёт её заново.
 ///
-/// Отмена задачи отменяет запрос PhotoKit, недописанная копия удаляется.
+/// Отмена задачи отменяет запрос PhotoKit, недописанные копии удаляются.
 public struct PhotoKitOriginalLoader: OriginalLoader {
     public init() {}
 
@@ -20,15 +23,18 @@ public struct PhotoKitOriginalLoader: OriginalLoader {
         of assetID: String,
         into directory: URL,
         allowsDownload: Bool,
+        includesPairedVideo: Bool,
         progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> URL {
+    ) async throws -> LoadedOriginal {
         try Task.checkCancellation()
         guard let asset = Self.asset(withID: assetID) else { throw LibraryError.assetNotFound }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
             switch asset.mediaType {
             case .image:
-                return try await loadPhoto(asset, into: directory, allowsDownload: allowsDownload, progress: progress)
+                return try await loadPhoto(
+                    asset, into: directory, allowsDownload: allowsDownload,
+                    includesPairedVideo: includesPairedVideo, progress: progress)
             case .video:
                 return try await loadVideo(asset, into: directory, allowsDownload: allowsDownload, progress: progress)
             default:
@@ -59,23 +65,64 @@ extension PhotoKitOriginalLoader {
         [.fullSizePhoto, .photo, .alternatePhoto].first(where: types.contains)
     }
 
+    /// Парное видео текущей версии Live Photo: отрисованное с правками, иначе оригинал.
+    ///
+    /// `nil` — это не Live Photo или Live выключен в правке: «Фото» показывают статичный кадр,
+    /// и результат тоже будет статичным.
+    static func currentPairedVideoResourceType(
+        among types: [PHAssetResourceType], playsAsLivePhoto: Bool
+    ) -> PHAssetResourceType? {
+        guard playsAsLivePhoto else { return nil }
+        return [.fullSizePairedVideo, .pairedVideo].first(where: types.contains)
+    }
+
     private func loadPhoto(
         _ asset: PHAsset,
         into directory: URL,
         allowsDownload: Bool,
+        includesPairedVideo: Bool,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> LoadedOriginal {
+        let resources = PHAssetResource.assetResources(for: asset)
+        let types = resources.map(\.type)
+        guard let type = Self.currentPhotoResourceType(among: types),
+            let photo = resources.first(where: { $0.type == type })
+        else { throw LibraryError.loadFailed("У фото нет файла изображения") }
+        let pairedVideo =
+            includesPairedVideo
+            ? Self.currentPairedVideoResourceType(among: types, playsAsLivePhoto: asset.playbackStyle == .livePhoto)
+                .flatMap { videoType in resources.first { $0.type == videoType } }
+            : nil
+
+        // Загрузка из iCloud: кадр — первая половина прогресса, видео — вторая.
+        let photoShare = pairedVideo == nil ? 1.0 : 0.5
+        let photoURL = try await Self.copy(
+            photo, into: directory, allowsDownload: allowsDownload, progress: { progress($0 * photoShare) })
+        guard let pairedVideo else { return LoadedOriginal(fileURL: photoURL) }
+        do {
+            let videoURL = try await Self.copy(
+                pairedVideo, into: directory, allowsDownload: allowsDownload,
+                progress: { progress(photoShare + $0 * (1 - photoShare)) })
+            return LoadedOriginal(fileURL: photoURL, pairedVideoURL: videoURL)
+        } catch {
+            try? FileManager.default.removeItem(at: photoURL)
+            throw error
+        }
+    }
+
+    /// Копия ресурса в `directory` с расширением по его типу.
+    private static func copy(
+        _ resource: PHAssetResource,
+        into directory: URL,
+        allowsDownload: Bool,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
-        let resources = PHAssetResource.assetResources(for: asset)
-        guard let type = Self.currentPhotoResourceType(among: resources.map(\.type)),
-            let resource = resources.first(where: { $0.type == type })
-        else { throw LibraryError.loadFailed("У фото нет файла изображения") }
-
         let pathExtension =
             UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension
             ?? URL(filePath: resource.originalFilename).pathExtension
         let url = directory.appending(path: "\(UUID().uuidString).\(pathExtension)")
         do {
-            try await Self.write(resource, to: url, allowsDownload: allowsDownload, progress: progress)
+            try await write(resource, to: url, allowsDownload: allowsDownload, progress: progress)
             return url
         } catch {
             try? FileManager.default.removeItem(at: url)
@@ -144,7 +191,7 @@ extension PhotoKitOriginalLoader {
         into directory: URL,
         allowsDownload: Bool,
         progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> URL {
+    ) async throws -> LoadedOriginal {
         let manager = PHImageManager.default()
         let options = PHVideoRequestOptions()
         options.version = .current
@@ -154,7 +201,8 @@ extension PhotoKitOriginalLoader {
 
         let request = PhotoKitRequest { manager.cancelImageRequest($0) }
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, any Error>) in
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<LoadedOriginal, any Error>) in
                 let id = manager.requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
                     if request.isCancelled || (info?[PHImageCancelledKey] as? Bool) == true {
                         continuation.resume(throwing: CancellationError())
@@ -164,19 +212,29 @@ extension PhotoKitOriginalLoader {
                         continuation.resume(throwing: Self.videoRequestError(info, allowsDownload: allowsDownload))
                         return
                     }
-                    guard let urlAsset = avAsset as? AVURLAsset else {
-                        // Замедленное видео приходит композицией (AVComposition) с эффектом замедления.
-                        // Сжатие композиций (`VideoCompressor.compress(asset:)`) очередь подключит позже.
+                    let source: URL
+                    let timeline: VideoTimeline?
+                    if let urlAsset = avAsset as? AVURLAsset {
+                        source = urlAsset.url
+                        timeline = nil
+                    } else if let composition = avAsset as? AVComposition,
+                        let described = VideoTimeline.described(composition)
+                    {
+                        // Замедленное видео: композиция над одним файлом с растянутым участком.
+                        source = described.sourceURL
+                        timeline = described.timeline
+                    } else {
                         continuation.resume(throwing: CompressionError.unsupportedFormat)
                         return
                     }
                     // Копируем на глобальной очереди: без клона APFS копия большого видео займёт секунды.
                     // Пока идёт копия, ассет держит доступ песочницы к файлу «Фото».
-                    let source = urlAsset.url
+                    // `AVAsset` неизменяем; держим его только ради доступа к файлу на время копии.
+                    nonisolated(unsafe) let retained = avAsset
                     DispatchQueue.global(qos: .userInitiated).async {
                         let result = Result {
-                            try withExtendedLifetime(urlAsset) {
-                                try Self.copy(source, into: directory)
+                            try withExtendedLifetime(retained) {
+                                LoadedOriginal(fileURL: try Self.copy(source, into: directory), timeline: timeline)
                             }
                         }
                         continuation.resume(with: result)

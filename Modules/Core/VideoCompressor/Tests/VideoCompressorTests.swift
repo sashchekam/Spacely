@@ -31,6 +31,71 @@ struct VideoCompressorTests {
         #expect(result.location == MediaFixtures.locationISO6709)
     }
 
+    @Test("Видео Live Photo: идентификатор пары и дорожка с моментом кадра переносятся")
+    func keepsLivePhotoMetadata() async throws {
+        let identifier = UUID().uuidString
+        let source = try await MediaFixtures.video(
+            .init(duration: 1.5, codec: .h264, livePhotoIdentifier: identifier), in: directory)
+        let sourceIdentifiers = try await Self.metadataTrackIdentifiers(AVURLAsset(url: source))
+        try #require(sourceIdentifiers.contains(LivePhotoMetadata.stillImageTimeIdentifier))
+
+        var settings = CompressionSettings()
+        settings.video.codec = .h264
+        let file = try await compressed(source, settings: settings)
+
+        let result = AVURLAsset(url: file.url)
+        let metadata = try await result.load(.metadata)
+        let contentIdentifier = metadata.first { $0.identifier == .quickTimeMetadataContentIdentifier }
+        #expect(try await contentIdentifier?.load(.stringValue) == identifier)
+        #expect(try await Self.metadataTrackIdentifiers(result).contains(LivePhotoMetadata.stillImageTimeIdentifier))
+    }
+
+    @Test("Обычное видео — без дорожек метаданных")
+    func regularVideoHasNoMetadataTracks() async throws {
+        let source = try await MediaFixtures.video(.init(duration: 0.5, codec: .h264), in: directory)
+        let file = try await compressed(source)
+        #expect(try await AVURLAsset(url: file.url).loadTracks(withMediaType: .metadata).isEmpty)
+    }
+
+    @Test("Замедленное видео: композиция «Фото» собирается из файла, участок растянут, звук перекодирован")
+    func compressesSlowMotionTimeline() async throws {
+        let source = try await MediaFixtures.video(
+            .init(frameRate: 120, duration: 2, codec: .h264, bitrate: 10_000_000, audioBitrate: 96_000),
+            in: directory)
+        let file = AVURLAsset(url: source)
+        let videoID = try #require(try await file.loadTracks(withMediaType: .video).first).trackID
+        let audioID = try #require(try await file.loadTracks(withMediaType: .audio).first).trackID
+        // 0–0,5 с как есть, 0,5–1,5 с замедлены вчетверо (до 4 с), 1,5–2 с как есть: всего 5 с.
+        func range(_ start: Int64, _ duration: Int64) -> VideoTimeline.TimeRange {
+            .init(start: .init(value: start, timescale: 600), duration: .init(value: duration, timescale: 600))
+        }
+        let segments: [VideoTimeline.Segment] = [
+            .init(source: range(0, 300), target: range(0, 300)),
+            .init(source: range(300, 600), target: range(300, 2400)),
+            .init(source: range(900, 300), target: range(2700, 300)),
+        ]
+        let timeline = VideoTimeline(tracks: [
+            .init(sourceTrackID: videoID, segments: segments), .init(sourceTrackID: audioID, segments: segments),
+        ])
+        #expect(timeline.isRetimed)
+
+        var settings = CompressionSettings()
+        settings.video.codec = .h264
+        let outcome = try await compressor.compress(
+            CompressionInput(fileURL: source, settings: settings, timeline: timeline, appliesSizeRule: false),
+            progress: { _ in })
+        guard case .compressed(let compressed) = outcome else {
+            throw TestFailure("Ожидался сжатый файл, получено \(outcome)")
+        }
+        let result = try await VideoProperties(compressed.url)
+        #expect(abs(result.duration - 5) < 0.1)
+        #expect(result.audioCodec == kAudioFormatMPEG4AAC)
+        // Метаданные — из файла: у композиции своих нет.
+        #expect(result.model == MediaFixtures.cameraModel)
+        // Обычные участки — 60 кадр/с (из 120), замедленный — 30: 0,5·60 + 4·30 + 0,5·60 = 180 кадров.
+        #expect((170...190).contains(result.frameCount))
+    }
+
     @Test("Кадр больше рамки пресета уменьшается до 1080p с сохранением пропорций")
     func downscalesToPresetBox() async throws {
         let source = try await MediaFixtures.video(.init(width: 2560, height: 1440, duration: 0.5), in: directory)
@@ -202,7 +267,7 @@ struct VideoCompressorTests {
         weak var released: Transcoder?
         do {
             let transcoder = try await Transcoder(
-                asset: asset, settings: EncodingSettings(source: info, target: target),
+                asset: asset, metadataSource: asset, settings: EncodingSettings(source: info, target: target),
                 outputURL: directory.appending(path: "released.mov"), removesLocation: false, progress: { _ in })
             released = transcoder
             try await transcoder.run()
@@ -213,6 +278,16 @@ struct VideoCompressorTests {
     }
 
     // MARK: - Помощники
+
+    static func metadataTrackIdentifiers(_ asset: AVAsset) async throws -> [String] {
+        var identifiers: [String] = []
+        for track in try await asset.loadTracks(withMediaType: .metadata) {
+            for format in try await track.load(.formatDescriptions) {
+                identifiers += CMMetadataFormatDescriptionGetIdentifiers(format) as? [String] ?? []
+            }
+        }
+        return identifiers
+    }
 
     private func compressed(_ source: URL, settings: CompressionSettings = CompressionSettings()) async throws
         -> CompressedFile

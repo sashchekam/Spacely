@@ -63,7 +63,7 @@ extension PhotoCompressor {
             try verify(outputURL, target: target, removesLocation: input.settings.removesLocation)
 
             let resultSize = try CompressionWorkspace.fileSize(of: outputURL)
-            guard CompressionRules.isResultAccepted(originalSize: originalSize, resultSize: resultSize) else {
+            guard input.accepts(originalSize: originalSize, resultSize: resultSize) else {
                 CompressionWorkspace.removeItem(at: outputURL)
                 return .alreadyOptimal(originalSize: originalSize, resultSize: resultSize)
             }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Photos
 import SpacelyCore
@@ -45,6 +46,23 @@ struct AssetMetadataTests {
         #expect(item.traits == [])
         #expect(item.category == .photos)
         #expect(item.creationDate == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test func livePhotoCountsPairedVideo() throws {
+        let item = try #require(
+            MediaItem(
+                metadata(
+                    subtypes: .photoLive,
+                    resources: [
+                        Resource(type: .photo, uniformTypeIdentifier: "public.heic", fileSize: 2_500_000),
+                        Resource(
+                            type: .pairedVideo, uniformTypeIdentifier: "com.apple.quicktime-movie", fileSize: 3_000_000),
+                    ])))
+        #expect(item.fileSize == 5_500_000)
+        #expect(item.pairedVideoSize == 3_000_000)
+        #expect(item.primaryFileSize == 2_500_000)
+        #expect(item.photoFormat == .heic)
+        #expect(item.traits == .livePhoto)
     }
 
     @Test func proRAWIsRecognizedByUTI() throws {
@@ -256,5 +274,69 @@ struct OriginalLoaderTests {
         request.cancel()
         request.cancel()
         #expect(cancelled.all == [3])
+    }
+}
+
+struct LivePhotoAndSlowMotionLoaderTests {
+    @Test func pairedVideoOfCurrentVersion() {
+        typealias Loader = PhotoKitOriginalLoader
+        #expect(
+            Loader.currentPairedVideoResourceType(among: [.photo, .pairedVideo], playsAsLivePhoto: true) == .pairedVideo
+        )
+        #expect(
+            Loader.currentPairedVideoResourceType(
+                among: [.photo, .pairedVideo, .adjustmentData, .fullSizePhoto, .fullSizePairedVideo],
+                playsAsLivePhoto: true) == .fullSizePairedVideo)
+        // Live выключен в правке — «Фото» показывают статичный кадр.
+        #expect(Loader.currentPairedVideoResourceType(among: [.photo, .pairedVideo], playsAsLivePhoto: false) == nil)
+        #expect(Loader.currentPairedVideoResourceType(among: [.photo], playsAsLivePhoto: true) == nil)
+    }
+
+    @Test func slowMotionCompositionIsDescribed() async throws {
+        let directory = try MediaFixtures.makeDirectory()
+        let source = try await MediaFixtures.video(.init(duration: 1, codec: .h264), in: directory)
+        let file = AVURLAsset(url: source)
+        let composition = AVMutableComposition()
+        for mediaType in [AVMediaType.video, .audio] {
+            let sourceTrack = try #require(try await file.loadTracks(withMediaType: mediaType).first)
+            let track = try #require(
+                composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid))
+            try track.insertTimeRange(
+                CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), of: sourceTrack, at: .zero)
+            // Вторая половина замедлена вчетверо.
+            track.scaleTimeRange(
+                CMTimeRange(start: CMTime(value: 1, timescale: 2), duration: CMTime(value: 1, timescale: 2)),
+                toDuration: CMTime(value: 2, timescale: 1))
+        }
+
+        let described = try #require(VideoTimeline.described(composition))
+        #expect(described.sourceURL.standardizedFileURL == source.standardizedFileURL)
+        #expect(described.timeline.tracks.count == 2)
+        #expect(described.timeline.isRetimed)
+        let video = try #require(described.timeline.tracks.first)
+        let videoTrackID = try await file.loadTracks(withMediaType: .video).first?.trackID
+        #expect(video.sourceTrackID == videoTrackID)
+        #expect(video.segments.map(\.target.duration.seconds) == [0.5, 2])
+    }
+
+    @Test func compositionOfSeveralFilesIsNotDescribed() async throws {
+        let directory = try MediaFixtures.makeDirectory()
+        let composition = AVMutableComposition()
+        let track = try #require(
+            composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid))
+        var end = CMTime.zero
+        for _ in 0..<2 {
+            let source = try await MediaFixtures.video(
+                .init(duration: 0.5, codec: .h264, audioBitrate: nil), in: directory)
+            // Ассет держим, пока дорожка вставляется: дорожка ссылается на него слабо.
+            let file = AVURLAsset(url: source)
+            let sourceTrack = try #require(try await file.loadTracks(withMediaType: .video).first)
+            let range = try await sourceTrack.load(.timeRange)
+            try withExtendedLifetime(file) {
+                try track.insertTimeRange(range, of: sourceTrack, at: end)
+            }
+            end = end + range.duration
+        }
+        #expect(VideoTimeline.described(composition) == nil)
     }
 }

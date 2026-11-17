@@ -39,8 +39,10 @@ final class Transcoder: @unchecked Sendable {
         }
     }
 
+    /// - Parameter metadataSource: откуда взять метаданные файла (у композиции их нет — берутся из её файла).
     init(
         asset: AVAsset,
+        metadataSource: AVAsset,
         settings: EncodingSettings,
         outputURL: URL,
         removesLocation: Bool,
@@ -51,7 +53,8 @@ final class Transcoder: @unchecked Sendable {
         }
         let audioTrack = try await VideoSourceInfo.preferredAudioTrack(of: asset)
         let audioFormat = try await audioTrack?.load(.formatDescriptions).first
-        let metadata = try await asset.load(.metadata)
+        let metadata = try await metadataSource.load(.metadata)
+        let livePhotoTracks = try await LivePhotoMetadata.tracks(of: asset, removesLocation: removesLocation)
 
         let reader: AVAssetReader
         let writer: AVAssetWriter
@@ -99,6 +102,13 @@ final class Transcoder: @unchecked Sendable {
                         output: output, input: AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings),
                         isVideo: false))
             }
+        }
+
+        // Дорожки метаданных Live Photo (момент кадра) — копией, без них «Фото» не соберут пару.
+        for (metadataTrack, format) in livePhotoTracks {
+            let output = AVAssetReaderTrackOutput(track: metadataTrack, outputSettings: nil)
+            let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
+            tracks.append(Track(output: output, input: input, isVideo: false))
         }
 
         for track in tracks {
@@ -233,6 +243,34 @@ final class Transcoder: @unchecked Sendable {
         guard value - reportedProgress >= 0.01 else { return }
         reportedProgress = value
         progress(value)
+    }
+}
+
+/// Метаданные парного видео Live Photo.
+///
+/// «Фото» собирают Live Photo из кадра и видео с общим идентификатором: в кадре — `MakerApple` «17»,
+/// в видео — `com.apple.quicktime.content.identifier` (переносится с остальными метаданными файла)
+/// и дорожка метаданных с моментом кадра `com.apple.quicktime.still-image-time`.
+enum LivePhotoMetadata {
+    static let stillImageTimeIdentifier = "mdta/com.apple.quicktime.still-image-time"
+    static let contentIdentifierKey = "com.apple.quicktime.content.identifier"
+
+    /// Дорожки метаданных, которые нужно скопировать: только у видео Live Photo (есть момент кадра).
+    /// Дорожки с геолокацией пропускаются, если её просили удалить.
+    static func tracks(of asset: AVAsset, removesLocation: Bool) async throws
+        -> [(AVAssetTrack, CMFormatDescription)]
+    {
+        var described: [(track: AVAssetTrack, format: CMFormatDescription, identifiers: [String])] = []
+        for track in try await asset.loadTracks(withMediaType: .metadata) {
+            guard let format = try await track.load(.formatDescriptions).first else { continue }
+            let identifiers = CMMetadataFormatDescriptionGetIdentifiers(format) as? [String] ?? []
+            described.append((track, format, identifiers))
+        }
+        guard described.contains(where: { $0.identifiers.contains(stillImageTimeIdentifier) }) else { return [] }
+        return described.compactMap { entry in
+            let hasLocation = entry.identifiers.contains { $0.localizedCaseInsensitiveContains("location") }
+            return removesLocation && hasLocation ? nil : (entry.track, entry.format)
+        }
     }
 }
 

@@ -2,7 +2,7 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// Схема хранилища, версия 1.
+/// Схема хранилища, версия 1. Не меняется: по ней мигрируют хранилища первых сборок (см. `SchemaV2`).
 ///
 /// Модели плоские, без связей (SwiftData на iOS 17 нестабилен со связями); перечисления хранятся
 /// строками и битовыми масками, чтобы по ним работали предикаты. Модели — внутренние: наружу
@@ -104,14 +104,26 @@ enum SchemaV1: VersionedSchema {
     }
 }
 
-typealias CachedAsset = SchemaV1.CachedAsset
-typealias QueuedBatch = SchemaV1.QueuedBatch
-typealias QueuedJob = SchemaV1.QueuedJob
-typealias HistoryEntry = SchemaV1.HistoryEntry
+typealias CachedAsset = SchemaV2.CachedAsset
+typealias QueuedBatch = SchemaV2.QueuedBatch
+typealias QueuedJob = SchemaV2.QueuedJob
+typealias HistoryEntry = SchemaV2.HistoryEntry
+
+/// Текущая версия схемы.
+typealias CurrentSchema = SchemaV2
 
 enum SpacelyMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var stages: [MigrationStage] { [migrateV1toV2] }
+
+    /// V1 → V2: в кэше сканера появился размер парного видео Live Photo (по умолчанию 0).
+    ///
+    /// Лёгкая миграция: старые записи кэша перезапишет сканер — у него новая версия формата кэша
+    /// (`ChangeTokenStorage.cacheFormatVersion`), и он проходит галерею с нуля. Удаление записей в `didMigrate`
+    /// кастомного этапа на iOS 17 не срабатывает (проверено на симуляторе 17.0).
+    static var migrateV1toV2: MigrationStage {
+        .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)
+    }
 }
 
 extension ModelContainer {
@@ -127,7 +139,7 @@ extension ModelContainer {
             // Без этого при первом запуске SwiftData пишет в лог ошибку о недоступной папке и создаёт её сам.
             try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         }
-        let schema = Schema(versionedSchema: SchemaV1.self)
+        let schema = Schema(versionedSchema: CurrentSchema.self)
         let configuration = ModelConfiguration(
             "Spacely",
             schema: schema,
@@ -141,7 +153,7 @@ extension ModelContainer {
     /// Удаляет все записи всех моделей — для тестов на общем контейнере (`TestContainer` в `TestSupport`).
     public func removeAllRecords() throws {
         let context = ModelContext(self)
-        for model in SchemaV1.models {
+        for model in CurrentSchema.models {
             try context.delete(model: model)
         }
         try context.save()

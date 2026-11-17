@@ -41,6 +41,20 @@ public struct VideoSource: Hashable, Sendable {
             fileSize: item.fileSize, isHDR: item.traits.contains(.hdr))
     }
 
+    /// Парное видео Live Photo. Сканер знает только его размер: длительность, длинная сторона кадра
+    /// и частота — типичные для iPhone (`CompressionTuning`), пропорции — как у кадра.
+    /// `nil` — у файла нет парного видео.
+    public init?(pairedVideoOf item: MediaItem, tuning: CompressionTuning = .default) {
+        guard item.hasPairedVideo, item.pixelWidth > 0, item.pixelHeight > 0 else { return nil }
+        let long = Double(max(item.pixelWidth, item.pixelHeight))
+        let scale = min(1, Double(tuning.livePhotoVideoLongSide) / long)
+        func even(_ value: Int) -> Int { max(2, Int((Double(value) * scale / 2).rounded()) * 2) }
+        self.init(
+            pixelWidth: even(item.pixelWidth), pixelHeight: even(item.pixelHeight),
+            duration: tuning.livePhotoVideoDuration, fileSize: item.pairedVideoSize,
+            frameRate: tuning.livePhotoVideoFrameRate, isHDR: item.traits.contains(.hdr))
+    }
+
     /// Средний битрейт файла целиком, бит/с.
     public var totalBitrate: Int {
         guard duration > 0 else { return 0 }

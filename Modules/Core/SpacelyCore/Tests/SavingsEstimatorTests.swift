@@ -21,6 +21,40 @@ struct SavingsEstimatorTests {
         #expect(!estimate.isWorthCompressing)
     }
 
+    @Test func livePhotoCountsPairedVideo() throws {
+        let live = MediaItem.sampleLivePhoto()
+        let still = try #require(estimator.estimate(for: .samplePhoto()))
+        let pair = try #require(estimator.estimate(for: live))
+        #expect(pair.originalSize == 5_500_000)
+        // Парное видео тоже сжимается: результат пары больше, чем у кадра, но видео в нём меньше исходного.
+        #expect(pair.estimatedSize > still.estimatedSize)
+        #expect(pair.estimatedSize - still.estimatedSize < live.pairedVideoSize)
+
+        // Без «Сохранять Live Photo» видео не сохраняется — его размер целиком уходит в экономию.
+        var settings = CompressionSettings()
+        settings.keepsLivePhotos = false
+        let asStill = try #require(SavingsEstimator(settings: settings).estimate(for: live))
+        #expect(asStill.estimatedSize == still.estimatedSize)
+        #expect(asStill.savedBytes == still.savedBytes + live.pairedVideoSize)
+    }
+
+    @Test func pairedVideoSourceTakesFrameProportions() throws {
+        let source = try #require(VideoSource(pairedVideoOf: .sampleLivePhoto()))
+        #expect(source.pixelWidth == 1440 && source.pixelHeight == 1080)
+        #expect(source.duration == 3)
+        #expect(source.fileSize == 3_000_000)
+        #expect(VideoSource(pairedVideoOf: .samplePhoto()) == nil)
+    }
+
+    @Test func comparisonFragmentSurroundsMoment() {
+        #expect(ComparisonFrames.fragmentStart(around: 30, duration: 60) == 28.5)
+        // У начала и конца видео фрагмент упирается в край.
+        #expect(ComparisonFrames.fragmentStart(around: 0.5, duration: 60) == 0)
+        #expect(ComparisonFrames.fragmentStart(around: 59.5, duration: 60) == 57)
+        // Видео короче фрагмента — с начала.
+        #expect(ComparisonFrames.fragmentStart(around: 1, duration: 2) == 0)
+    }
+
     @Test func proRAWSavesAnOrderOfMagnitude() throws {
         let estimate = try #require(estimator.estimate(for: .sampleProRAW()))
         #expect(estimate.estimatedSize * 10 < estimate.originalSize)

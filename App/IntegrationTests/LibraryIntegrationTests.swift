@@ -48,11 +48,14 @@ struct LibraryIntegrationTests {
         _ originalID: String, kind: MediaKind, settings: CompressionSettings = CompressionSettings()
     ) async throws -> (assetID: String, file: CompressedFile) {
         let original = try await loader.loadOriginal(
-            of: originalID, into: directory.appending(path: "originals"), allowsDownload: false, progress: { _ in })
+            of: originalID, into: directory.appending(path: "originals"), allowsDownload: false,
+            includesPairedVideo: false, progress: { _ in })
         let compressor: any MediaCompressor =
             kind == .video
             ? VideoCompressor(outputDirectory: directory) : PhotoCompressor(outputDirectory: directory)
-        let outcome = try await compressor.compress(CompressionInput(fileURL: original, settings: settings)) { _ in }
+        let outcome = try await compressor.compress(
+            CompressionInput(fileURL: original.fileURL, settings: settings, timeline: original.timeline)
+        ) { _ in }
         guard case .compressed(let file) = outcome else { throw TestFailure("Не сжалось: \(outcome)") }
         let assetID = try await writer.save(
             SaveRequest(
@@ -74,10 +77,13 @@ struct LibraryIntegrationTests {
             from: file, kind: .photo, options: originalOptions(filename: "IMG_0001.JPG"))
 
         let loaded = try await loader.loadOriginal(
-            of: id, into: directory.appending(path: "loaded"), allowsDownload: false, progress: { _ in })
+            of: id, into: directory.appending(path: "loaded"), allowsDownload: false, includesPairedVideo: true,
+            progress: { _ in })
 
-        #expect(loaded.pathExtension == "jpeg")
-        #expect(try Data(contentsOf: loaded) == Data(contentsOf: file))
+        #expect(loaded.fileURL.pathExtension == "jpeg")
+        #expect(try Data(contentsOf: loaded.fileURL) == Data(contentsOf: file))
+        // Не Live Photo — парного видео нет, даже если его просили.
+        #expect(loaded.pairedVideoURL == nil)
     }
 
     @Test func loadsVideoOriginalByteForByte() async throws {
@@ -86,17 +92,48 @@ struct LibraryIntegrationTests {
             from: file, kind: .video, options: originalOptions(filename: "IMG_0002.MOV"))
 
         let loaded = try await loader.loadOriginal(
-            of: id, into: directory.appending(path: "loaded"), allowsDownload: false, progress: { _ in })
+            of: id, into: directory.appending(path: "loaded"), allowsDownload: false, includesPairedVideo: false,
+            progress: { _ in })
 
-        #expect(loaded.pathExtension.lowercased() == "mov")
-        #expect(try Data(contentsOf: loaded) == Data(contentsOf: file))
+        #expect(loaded.fileURL.pathExtension.lowercased() == "mov")
+        #expect(try Data(contentsOf: loaded.fileURL) == Data(contentsOf: file))
+        #expect(loaded.timeline == nil)
+    }
+
+    @Test func loadsLivePhotoWithPairedVideo() async throws {
+        let identifier = UUID().uuidString
+        let photo = try MediaFixtures.photo(.init(livePhotoIdentifier: identifier), in: directory)
+        let video = try await MediaFixtures.video(.init(duration: 2, livePhotoIdentifier: identifier), in: directory)
+        let id = try await TestLibrary.createAsset(
+            from: photo, kind: .photo, pairedVideo: video, options: originalOptions(filename: "IMG_0008.JPG"))
+        let asset = try #require(TestLibrary.asset(id))
+        try #require(asset.mediaSubtypes.contains(.photoLive), "«Фото» не собрали пару в Live Photo")
+
+        let item = try #require(await PhotoKitLibrary().items(for: [id]).first)
+        #expect(item.traits.contains(.livePhoto))
+        let photoSize = try CompressionWorkspace.fileSize(of: photo)
+        let videoSize = try CompressionWorkspace.fileSize(of: video)
+        #expect(item.pairedVideoSize == videoSize)
+        #expect(item.fileSize == photoSize + videoSize)
+
+        let loaded = try await loader.loadOriginal(
+            of: id, into: directory.appending(path: "loaded"), allowsDownload: false, includesPairedVideo: true,
+            progress: { _ in })
+        #expect(try Data(contentsOf: loaded.fileURL) == Data(contentsOf: photo))
+        let pairedVideo = try #require(loaded.pairedVideoURL)
+        #expect(try Data(contentsOf: pairedVideo) == Data(contentsOf: video))
+
+        let still = try await loader.loadOriginal(
+            of: id, into: directory.appending(path: "still"), allowsDownload: false, includesPairedVideo: false,
+            progress: { _ in })
+        #expect(still.pairedVideoURL == nil)
     }
 
     @Test func missingAssetIsReported() async throws {
         await #expect(throws: LibraryError.assetNotFound) {
             try await loader.loadOriginal(
                 of: "00000000-0000-0000-0000-000000000000/L0/001", into: directory, allowsDownload: true,
-                progress: { _ in })
+                includesPairedVideo: false, progress: { _ in })
         }
     }
 
@@ -159,7 +196,8 @@ struct LibraryIntegrationTests {
         guard TestLibrary.asset(original) != nil else {
             await #expect(throws: LibraryError.assetNotFound) {
                 try await loader.loadOriginal(
-                    of: original, into: directory, allowsDownload: false, progress: { _ in })
+                    of: original, into: directory, allowsDownload: false, includesPairedVideo: false,
+                    progress: { _ in })
             }
             return
         }
