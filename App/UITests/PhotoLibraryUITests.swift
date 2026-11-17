@@ -15,7 +15,7 @@ final class PhotoLibraryUITests: XCTestCase {
         let app = XCUIApplication.spacely(route: "onboarding", mock: false)
         app.launch()
 
-        app.buttons["onboarding.continue"].tap()
+        app.completeOnboarding()
         allowFullPhotoAccessIfAsked()
 
         let freeable = app.staticTexts["overview.freeable"]

@@ -31,8 +31,11 @@ usage() {
 Сборка и запуск
   build   [-d устройство] [-o iOS]          tuist generate + сборка; печатает только ошибки;
                                             после сборки обновляет Localizable.xcstrings модулей
-  run     [-d …] [-o …] [-r маршрут] [--mock] [--log-actions] [--no-build] [--show]
-                                            собрать, установить и запустить приложение
+  run     [-d …] [-o …] [-r маршрут] [--mock] [--access limited|denied|notDetermined]
+          [--log-actions] [--no-build] [--show]
+                                            собрать, установить и запустить приложение;
+                                            --access (только с --mock) — доступ к галерее:
+                                            баннер, заглушка или онбординг
   stop                                      завершить приложение
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
@@ -46,7 +49,7 @@ usage() {
 
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
-                                            (с флагами последнего run: --mock, --log-actions)
+                                            (с флагами последнего run: --mock, --access, --log-actions)
   url     <ссылка>                          открыть spacely://… как из другого приложения;
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
@@ -189,13 +192,14 @@ cmd_build() {
 }
 
 cmd_run() {
-    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" do_build=1 show=0
+    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" do_build=1 show=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -d) device="$2"; shift 2 ;;
             -o) os="$2"; shift 2 ;;
             -r) route="$2"; shift 2 ;;
             --mock) mock="YES"; shift ;;
+            --access) access="$2"; shift 2 ;;
             --log-actions) log_actions="YES"; shift ;;
             --no-build) do_build=0; shift ;;
             --show) show=1; shift ;;
@@ -209,20 +213,22 @@ cmd_run() {
     [[ $do_build -eq 1 ]] && build "$udid"
     [[ -d "$APP_PATH" ]] || die "нет собранного приложения: $APP_PATH"
     xcrun simctl install "$udid" "$APP_PATH"
-    echo "$mock $log_actions" >"$LAUNCH_FILE"
-    launch "$udid" "$route" "$mock" "$log_actions"
+    echo "$mock $log_actions $access" >"$LAUNCH_FILE"
+    launch "$udid" "$route" "$mock" "$log_actions" "$access"
     local extras=""
     [[ -n "$route" ]] && extras+=", маршрут $route"
     [[ "$mock" == YES ]] && extras+=", моки"
+    [[ "$access" != "-" ]] && extras+=", доступ $access"
     [[ "$log_actions" == YES ]] && extras+=", лог действий"
     echo "Запущено на $device (iOS $os, $udid)$extras."
     echo "stdout приложения: $APP_LOG"
 }
 
 launch() {
-    local udid="$1" route="$2" mock="$3" log_actions="$4"
+    local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}"
     local args=(-SpacelyMock "$mock" -SpacelyLogActions "$log_actions")
     [[ -n "$route" ]] && args+=(-SpacelyRoute "$route")
+    [[ "$access" != "-" ]] && args+=(-SpacelyAccess "$access")
     xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     rm -f "$APP_LOG"
     local attempt
@@ -243,9 +249,9 @@ cmd_stop() {
 
 cmd_open() {
     [[ $# -ge 1 ]] || die "укажите маршрут, например browser/videos"
-    local route="${1#spacely://}" mock="NO" log_actions="NO"
-    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions <"$LAUNCH_FILE"
-    launch "$(current_udid)" "$route" "$mock" "$log_actions"
+    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-"
+    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access <"$LAUNCH_FILE"
+    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}"
     echo "Открыто: $route"
 }
 
@@ -462,7 +468,16 @@ cmd_integration() {
 
 cmd_media() {
     [[ $# -ge 1 ]] || die "укажите файлы"
-    xcrun simctl addmedia "$(current_udid)" "$@"
+    # Процессы симулятора не читают ~/Desktop (TCC) — файлы импортируются из копии вне репозитория.
+    local staging="$SIM_DATA/media"
+    rm -rf "$staging" && mkdir -p "$staging"
+    local files=() file
+    for file in "$@"; do
+        [[ -f "$file" ]] || die "нет файла: $file"
+        cp "$file" "$staging/" && files+=("$staging/$(basename "$file")")
+    done
+    xcrun simctl addmedia "$(current_udid)" "${files[@]}"
+    rm -rf "$staging"
 }
 
 command="${1:-help}"

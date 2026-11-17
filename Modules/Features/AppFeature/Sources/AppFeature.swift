@@ -65,22 +65,32 @@ public struct AppFeature {
             switch action {
             case .overview(.delegate(let delegate)):
                 switch delegate {
+                case .accessRequired:
+                    // Онбординг — только если сверху ничего не открыто (например, маршрутом при запуске).
+                    if state.destination == nil {
+                        state.destination = .onboarding(OnboardingFeature.State())
+                    }
                 case .openCategory(let category):
+                    state.closeCompressionSetupPanel()
                     state.path = StackState([.mediaBrowser(MediaBrowserFeature.State(category: category))])
                 case .openSettings:
+                    state.closeCompressionSetupPanel()
                     state.path = StackState([.settings(SettingsFeature.State())])
-                case .pickManually:
-                    // Этап 6: сначала PhotosPicker, затем шторка с выбранными файлами.
-                    state.destination = .compressionSetup(CompressionSetupFeature.State(category: nil))
+                case .compress(let assetIDs):
+                    state.destination = .compressionSetup(CompressionSetupFeature.State(assetIDs: assetIDs))
+                case .openCompressionRun:
+                    state.destination = .compressionRun(CompressionRunFeature.State())
                 }
                 return .none
 
             case .path(.element(let id, .mediaBrowser(.delegate(let delegate)))):
                 switch delegate {
-                case .compress(let category):
-                    state.destination = .compressionSetup(CompressionSetupFeature.State(category: category))
+                case .compress(let category, let items):
+                    state.destination = .compressionSetup(
+                        CompressionSetupFeature.State(category: category, items: items))
                 case .compare(let itemID):
-                    // Сравнение заменяет всё, что открыто после списка (на iPad — правая колонка).
+                    // Сравнение заменяет всё, что открыто после списка (на iPad — правая колонка вместо шторки).
+                    state.closeCompressionSetupPanel()
                     state.path.pop(to: id)
                     state.path.append(.comparison(ComparisonFeature.State(itemID: itemID)))
                 }
@@ -88,10 +98,10 @@ public struct AppFeature {
 
             case .destination(.presented(.onboarding(.delegate(.finished)))):
                 state.destination = nil
-                // Обзор перепроверяет доступ и, если он есть, запускает сканер.
-                return .send(.overview(.task))
+                // Обзор перепроверяет доступ и, если он появился, запускает сканер.
+                return .send(.overview(.sceneBecameActive))
 
-            case .destination(.presented(.compressionSetup(.delegate(.start)))):
+            case .destination(.presented(.compressionSetup(.delegate(.started)))):
                 state.destination = .compressionRun(CompressionRunFeature.State())
                 return .none
 
@@ -118,9 +128,10 @@ public struct AppFeature {
         .forEach(\.path, action: \.path)
         .ifLet(\.$destination, action: \.destination)
 
-        // Подсветка в боковой панели всегда следует за открытым экраном.
         Reduce { state, _ in
+            // Подсветка в боковой панели всегда следует за открытым экраном.
             state.overview.selection = state.sidebarSelection
+            state.syncCompressionSetupWithBrowser()
             return .none
         }
     }
@@ -158,6 +169,26 @@ extension AppFeature.State {
             destination = .compressionRun(CompressionRunFeature.State())
         }
         overview.selection = sidebarSelection
+    }
+
+    /// iPad: шторка сжатия в правой колонке относится к открытому списку — при переходе к другому экрану она
+    /// закрывается. На iPhone шторка закрывает весь экран, и такие переходы из-под неё невозможны.
+    mutating func closeCompressionSetupPanel() {
+        if case .compressionSetup = destination {
+            destination = nil
+        }
+    }
+
+    /// iPad: шторка сжатия открыта в правой колонке рядом со списком — её файлы следуют за выбором в списке.
+    /// На iPhone шторка закрывает список, и выбор в нём не меняется.
+    mutating func syncCompressionSetupWithBrowser() {
+        guard case .compressionSetup(var setup) = destination, setup.followsBrowserSelection, !setup.isStarting,
+            case .mediaBrowser(let browser) = path.first, browser.category == setup.category
+        else { return }
+        let items = browser.selectedItems
+        guard setup.items != items else { return }
+        setup.items = items
+        destination = .compressionSetup(setup)
     }
 
     /// Что выделить в боковой панели — определяется первым экраном стека.

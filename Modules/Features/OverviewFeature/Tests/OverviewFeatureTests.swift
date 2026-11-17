@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Foundation
 import SpacelyCore
 import TestSupport
 import Testing
@@ -7,6 +8,17 @@ import Testing
 
 @MainActor
 struct OverviewFeatureTests {
+    nonisolated static let storage = DeviceStorage(totalCapacity: 128_000_000_000, availableCapacity: 16_000_000_000)
+
+    /// Состояние со своим хранилищем настроек: изменения не попадают в параллельные тесты.
+    func isolatedState() -> OverviewFeature.State {
+        withDependencies {
+            $0.defaultFileStorage = .inMemory
+        } operation: {
+            OverviewFeature.State()
+        }
+    }
+
     @Test func categoryTapOpensCategory() async {
         let store = TestStore(initialState: OverviewFeature.State()) { OverviewFeature() }
         await store.send(.categoryTapped(.videos))
@@ -19,12 +31,13 @@ struct OverviewFeatureTests {
         await store.receive(\.delegate.openSettings)
     }
 
-    @Test func scanUpdatesSummary() async {
+    @Test func scanUpdatesSummaryAndStorage() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
             $0.photoLibrary.authorizationStatus = { .limited }
+            $0.deviceStorage.current = { Self.storage }
             $0.libraryScanner.updates = {
                 AsyncStream { continuation in
                     continuation.yield(LibraryScan(phase: .scanning(processed: 1, total: 2), items: [items[0]]))
@@ -32,31 +45,165 @@ struct OverviewFeatureTests {
                     continuation.finish()
                 }
             }
+            $0.compressionQueue.updates = { AsyncStream { $0.finish() } }
         }
+        store.exhaustivity = .off
 
-        await store.send(.task) {
+        let task = await store.send(.task) {
             $0.access = .limited
         }
-        await store.receive(\.scanUpdated) {
-            $0.scanPhase = .scanning(processed: 1, total: 2)
-            $0.summary = LibrarySummary(items: [items[0]])
+        await store.receive(\.storageLoaded) {
+            $0.storage = Self.storage
         }
-        await store.receive(\.scanUpdated) {
+        await store.receive(\.summaryComputed) {
             $0.scanPhase = .upToDate
             $0.summary = LibrarySummary(items: items)
         }
+        await task.cancel()
     }
 
-    @Test(arguments: [LibraryAccess.notDetermined, .denied, .restricted])
+    /// Смена пресета в настройках пересчитывает «Можно освободить» без нового сканирования.
+    @Test func settingsChangeRecomputesSummary() async {
+        let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleProRAW(id: "r1")]
+        let store = TestStore(initialState: isolatedState()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .full }
+            $0.deviceStorage.current = { Self.storage }
+            $0.libraryScanner.updates = {
+                AsyncStream { $0.yield(LibraryScan(phase: .upToDate, items: items)) }
+            }
+            $0.compressionQueue.updates = { AsyncStream { _ in } }
+        }
+        store.exhaustivity = .off
+
+        let task = await store.send(.task)
+        await store.receive(\.summaryComputed) {
+            $0.summary = LibrarySummary(items: items)
+        }
+
+        store.state.$settings.withLock { $0.preset = .maximum }
+        await store.receive(\.settingsChanged)
+        await store.receive(\.summaryComputed) {
+            $0.summary = LibrarySummary(items: items, settings: UserSettings(preset: .maximum))
+        }
+        #expect(
+            store.state.summary!.selected.savedBytes > LibrarySummary(items: items).selected.savedBytes)
+        await task.cancel()
+    }
+
+    @Test func interruptedCompressionShowsBannerAndResumes() async {
+        let jobs = [CompressionJob.Status.completed, .pending].map {
+            CompressionJob(id: UUID(), assetID: UUID().uuidString, kind: .photo, status: $0, originalSize: 1)
+        }
+        let batch = CompressionBatch(
+            id: UUID(), createdAt: .now, settings: CompressionSettings(), saveMode: .replace, jobs: jobs)
+        let resumed = LockIsolated(false)
+        let store = TestStore(initialState: OverviewFeature.State()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .full }
+            $0.deviceStorage.current = { Self.storage }
+            $0.libraryScanner.updates = { AsyncStream { $0.finish() } }
+            $0.compressionQueue.updates = {
+                AsyncStream { continuation in
+                    continuation.yield(.idle)
+                    continuation.yield(CompressionQueueState(status: .paused(.interrupted), batch: batch))
+                    // Прогресс внутри файла меньше процента не меняет сводку — лишних действий нет.
+                    continuation.yield(
+                        CompressionQueueState(
+                            status: .paused(.interrupted), batch: batch, activeJobs: [jobs[1].id: .compressing(0.001)]))
+                    continuation.finish()
+                }
+            }
+            $0.compressionQueue.resume = { resumed.setValue(true) }
+        }
+        store.exhaustivity = .off
+
+        let task = await store.send(.task)
+        await store.receive(\.queueUpdated, nil)
+        await store.receive(\.queueUpdated) {
+            $0.queue = OverviewFeature.QueueSummary(
+                status: .paused(.interrupted), finishedCount: 1, totalCount: 2, fractionCompleted: 0.5)
+        }
+        await store.send(.resumeCompressionButtonTapped)
+        await store.receive(\.delegate.openCompressionRun)
+        #expect(resumed.value)
+        await task.cancel()
+    }
+
+    @Test(arguments: [LibraryAccess.denied, .restricted])
     func withoutAccessScannerIsNotStarted(access: LibraryAccess) async {
         // libraryScanner не подменён: обращение к нему провалит тест.
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
             $0.photoLibrary.authorizationStatus = { access }
+            $0.deviceStorage.current = { Self.storage }
         }
         await store.send(.task) {
             $0.access = access
         }
+        await store.receive(\.storageLoaded) {
+            $0.storage = Self.storage
+        }
+    }
+
+    /// Пользователя ещё не спрашивали о доступе — обзор просит показать онбординг.
+    @Test func undeterminedAccessRequestsOnboarding() async {
+        let store = TestStore(initialState: OverviewFeature.State()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .notDetermined }
+            $0.deviceStorage.current = { Self.storage }
+        }
+        store.exhaustivity = .off
+        await store.send(.task) {
+            $0.access = .notDetermined
+        }
+        await store.receive(\.delegate.accessRequired)
+    }
+
+    /// Доступ расширили в «Настройках» (ограниченный → полный): сканер собирает кэш заново.
+    @Test func widenedAccessRescansLibrary() async {
+        let rescanned = LockIsolated(false)
+        var state = OverviewFeature.State(access: .limited)
+        state.storage = Self.storage
+        let store = TestStore(initialState: state) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .full }
+            $0.deviceStorage.current = { Self.storage }
+            $0.libraryScanner.rescan = { rescanned.setValue(true) }
+        }
+        await store.send(.sceneBecameActive) {
+            $0.access = .full
+        }
+        await store.receive(\.storageLoaded)
+        #expect(rescanned.value)
+    }
+
+    @Test func manualSelectionRequestsCompression() async {
+        let store = TestStore(initialState: OverviewFeature.State()) { OverviewFeature() }
+        await store.send(.pickManuallyButtonTapped) {
+            $0.isPickerPresented = true
+        }
+        await store.send(.manualSelectionPicked(["a", "b"])) {
+            $0.isPickerPresented = false
+        }
+        await store.receive(\.delegate.compress, ["a", "b"])
+    }
+
+    @Test func openSettingsOpensSystemSettings() async {
+        let opened = LockIsolated<URL?>(nil)
+        let store = TestStore(initialState: OverviewFeature.State()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.openURL = OpenURLEffect {
+                opened.setValue($0); return true
+            }
+        }
+        await store.send(.openSystemSettingsButtonTapped)
+        #expect(opened.value == OverviewFeature.systemSettingsURL)
     }
 }

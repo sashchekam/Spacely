@@ -14,32 +14,37 @@ import SwiftUI
 public struct AppView: View {
     @Bindable var store: StoreOf<AppFeature>
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    /// По умолчанию iPad в портрете показывает только правую колонку — просим все три.
+    @Environment(\.scenePhase) private var scenePhase
     @State private var columnVisibility = NavigationSplitViewVisibility.all
+    @State private var setupDetent = PresentationDetent.large
 
     public init(store: StoreOf<AppFeature>) {
         self.store = store
     }
 
+    private var isRegular: Bool { horizontalSizeClass == .regular }
+
     public var body: some View {
         Group {
-            if horizontalSizeClass == .regular {
+            if isRegular {
                 splitLayout
             } else {
                 stackLayout
             }
         }
-        .sheet(
-            item: $store.scope(state: \.destination?.compressionSetup, action: \.destination.compressionSetup)
-        ) { store in
-            CompressionSetupView(store: store)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(
-            item: $store.scope(state: \.destination?.compressionRun, action: \.destination.compressionRun)
-        ) { store in
-            CompressionRunView(store: store)
-                .interactiveDismissDisabled()
+        // Один модификатор на шторку настроек и прогресс: «Сжать» заменяет одну шторку другой, а два отдельных
+        // `.sheet` при одновременной смене теряют вторую презентацию.
+        .sheet(item: sheetBinding) { store in
+            switch store.case {
+            case .compressionSetup(let store):
+                CompressionSetupView(store: store)
+                    .presentationDetents([.medium, .large], selection: $setupDetent)
+            case .compressionRun(let store):
+                CompressionRunView(store: store)
+                    .interactiveDismissDisabled()
+            case .onboarding:
+                EmptyView()
+            }
         }
         .fullScreenCover(
             item: $store.scope(state: \.destination?.onboarding, action: \.destination.onboarding)
@@ -49,6 +54,30 @@ public struct AppView: View {
         }
         .onOpenURL { url in
             store.send(.openURL(url))
+        }
+        .onChange(of: scenePhase) { oldPhase, newPhase in
+            // Доступ к фото могли изменить в «Настройках», пока приложение было свёрнуто.
+            if newPhase == .active, oldPhase == .background {
+                store.send(.overview(.sceneBecameActive))
+            }
+        }
+    }
+
+    /// Модальные окна, кроме онбординга. iPad (regular): шторка сжатия живёт в правой колонке, а не в окне.
+    private var sheetBinding: Binding<StoreOf<AppFeature.Destination>?> {
+        let destination = $store.scope(state: \.destination, action: \.destination)
+        let isRegular = isRegular
+        return Binding {
+            guard let store = destination.wrappedValue else { return nil }
+            switch store.state {
+            case .compressionRun: return store
+            case .compressionSetup: return isRegular ? nil : store
+            case .onboarding: return nil
+            }
+        } set: { newValue in
+            if newValue == nil {
+                destination.wrappedValue = nil
+            }
         }
     }
 
@@ -66,26 +95,50 @@ public struct AppView: View {
 
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            OverviewView(store: store.scope(state: \.overview, action: \.overview))
+            OverviewView(store: store.scope(state: \.overview, action: \.overview), layout: .sidebar)
+                .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
         } content: {
-            if let id = store.contentColumnID,
-                let child = store.scope(state: \.path[id: id], action: \.path[id: id])
-            {
-                PathView(store: child)
-            } else {
-                PlaceholderScreen(
-                    LocalizedStringResource("Выберите категорию", bundle: .module), systemImage: "square.grid.2x2")
+            Group {
+                if let id = store.contentColumnID,
+                    let child = store.scope(state: \.path[id: id], action: \.path[id: id])
+                {
+                    PathView(store: child)
+                } else {
+                    ContentUnavailableView {
+                        Label {
+                            Text("Выберите категорию", bundle: .module)
+                        } icon: {
+                            Image(systemName: "square.grid.2x2")
+                        }
+                    }
+                }
             }
+            .environment(\.isCompressionPanelVisible, store.destination?.is(\.compressionSetup) == true)
+            .navigationSplitViewColumnWidth(min: 320, ideal: 460, max: 640)
         } detail: {
-            if let id = store.detailColumnID,
+            if let setup = store.scope(state: \.destination?.compressionSetup, action: \.destination.compressionSetup) {
+                CompressionSetupView(store: setup)
+            } else if let id = store.detailColumnID,
                 let child = store.scope(state: \.path[id: id], action: \.path[id: id])
             {
                 PathView(store: child)
             } else {
-                PlaceholderScreen(LocalizedStringResource("Выберите файл", bundle: .module), systemImage: "photo")
+                ContentUnavailableView {
+                    Label {
+                        Text("Выберите файлы и нажмите «Сжать»", bundle: .module)
+                    } icon: {
+                        Image(systemName: "rectangle.compress.vertical")
+                    }
+                }
             }
         }
         .navigationSplitViewStyle(.balanced)
+        // В портрете трём колонкам тесно: боковая панель прячется и открывается кнопкой.
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width >= 1100
+        } action: { isWide in
+            columnVisibility = isWide ? .all : .doubleColumn
+        }
     }
 }
 
@@ -106,7 +159,12 @@ private struct PathView: View {
 }
 
 #Preview("Обзор") {
-    AppView(store: Store(initialState: AppFeature.State()) { AppFeature() })
+    AppView(
+        store: Store(initialState: AppFeature.State()) {
+            AppFeature()
+        } withDependencies: {
+            $0.context = .preview
+        })
 }
 
 #Preview("Сравнение") {

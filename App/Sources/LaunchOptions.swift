@@ -1,5 +1,6 @@
 import AppFeature
 import Foundation
+import SpacelyCore
 
 /// Аргументы запуска для разработки. Передаются так:
 /// `xcrun simctl launch booted app.spacely.Spacely -SpacelyRoute browser/videos -SpacelyMock YES`
@@ -9,6 +10,9 @@ struct LaunchOptions {
     var route: AppRoute?
     /// `-SpacelyMock YES` — фейковые данные вместо PhotoKit (`previewValue` всех зависимостей).
     var useMocks = false
+    /// `-SpacelyAccess limited` — доступ к галерее в режиме моков: `notDetermined` (онбординг), `limited`
+    /// (баннер), `denied` (заглушка). Без аргумента — полный доступ.
+    var mockAccess: LibraryAccess?
     /// `-SpacelyLogActions YES` — печатать каждое действие и diff состояния в stdout.
     var logActions = false
     /// `-SpacelyDeletionCheck YES` — вместо приложения экран проверки пакетного удаления
@@ -30,6 +34,7 @@ struct LaunchOptions {
         }
         #if DEBUG
             options.useMocks = defaults.bool(forKey: "SpacelyMock")
+            options.mockAccess = defaults.string(forKey: "SpacelyAccess").flatMap(LibraryAccess.init(rawValue:))
             options.logActions = defaults.bool(forKey: "SpacelyLogActions")
             options.deletionCheck = defaults.bool(forKey: "SpacelyDeletionCheck")
             options.isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
