@@ -215,6 +215,25 @@ struct OverviewFeatureTests {
         }
     }
 
+    /// «Выбрать вручную», открытое ссылкой при запуске (быстрое действие на иконке), без доступа закрывается.
+    @Test func pickerOpenedByLinkClosesWithoutAccess() async {
+        var state = OverviewFeature.State()
+        state.isPickerPresented = true
+        let store = TestStore(initialState: state) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .denied }
+            $0.deviceStorage.current = { Self.storage }
+        }
+        await store.send(.task) {
+            $0.access = .denied
+            $0.isPickerPresented = false
+        }
+        await store.receive(\.storageLoaded) {
+            $0.storage = Self.storage
+        }
+    }
+
     /// Пользователя ещё не спрашивали о доступе — обзор просит показать онбординг.
     @Test func undeterminedAccessRequestsOnboarding() async {
         let store = TestStore(initialState: OverviewFeature.State()) {

@@ -171,12 +171,18 @@ extension AppFeature.Destination.State: Equatable, Sendable { }
 extension AppFeature.Destination.Action: Sendable { }
 
 extension AppFeature.State {
-    /// Приводит навигацию к маршруту целиком: стек и модальный экран.
+    /// Приводит навигацию к маршруту целиком: стек, модальный экран и выбор файлов вручную.
     mutating func apply(_ route: AppRoute) {
+        let onboarding = destination?.onboarding
         destination = nil
+        overview.isPickerPresented = false
         switch route {
         case .overview:
             path = StackState()
+        case .manualSelection:
+            path = StackState()
+            // Без доступа выбирать не из чего. При запуске доступ ещё не проверен — это сделает обзор (`task`).
+            overview.isPickerPresented = overview.access?.canRead ?? true
         case .onboarding:
             path = StackState()
             destination = .onboarding(OnboardingFeature.State())
@@ -195,6 +201,11 @@ extension AppFeature.State {
         case .compressionRun:
             path = StackState()
             destination = .compressionRun(CompressionRunFeature.State())
+        }
+        // Пока пользователя не спросили о доступе к галерее, онбординг остаётся поверх любого экрана (ссылка, быстрое
+        // действие на иконке): без доступа экраны пусты, а сам обзор просит онбординг только при запуске.
+        if overview.access == .notDetermined, destination == nil {
+            destination = .onboarding(onboarding ?? OnboardingFeature.State())
         }
         overview.selection = sidebarSelection
     }

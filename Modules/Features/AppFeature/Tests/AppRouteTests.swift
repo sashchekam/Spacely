@@ -7,6 +7,7 @@ import Testing
 struct AppRouteTests {
     @Test(arguments: [
         AppRoute.overview,
+        .manualSelection,
         .onboarding,
         .browser(.videos),
         .browser(.largeVideos),

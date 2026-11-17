@@ -32,19 +32,4 @@ final class PhotoLibraryUITests: XCTestCase {
             XCTFail("Сканер не посчитал сумму за 60 с: \(freeable.exists ? freeable.label : "суммы нет")")
         }
     }
-
-    /// Нажимает «Полный доступ» в системном диалоге; если доступ уже выдан, диалога нет.
-    @MainActor
-    private func allowFullPhotoAccessIfAsked() {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alert = springboard.alerts.firstMatch
-        guard alert.waitForExistence(timeout: 5) else { return }
-        // Подпись зависит от версии iOS и языка симулятора.
-        let fullAccess = alert.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] 'Full' OR label CONTAINS[c] 'полный' OR label CONTAINS[c] 'всем'")
-        ).firstMatch
-        XCTAssertTrue(
-            fullAccess.exists, "Нет кнопки полного доступа: \(alert.buttons.allElementsBoundByIndex.map(\.label))")
-        fullAccess.tap()
-    }
 }

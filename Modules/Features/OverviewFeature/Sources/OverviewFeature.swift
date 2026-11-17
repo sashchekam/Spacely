@@ -172,6 +172,10 @@ public struct OverviewFeature {
             case .task:
                 let access = photoLibrary.authorizationStatus()
                 state.access = access
+                if !access.canRead {
+                    // Выбор файлов, открытый ссылкой при запуске, без доступа к галерее бесполезен.
+                    state.isPickerPresented = false
+                }
                 var effects: [Effect<Action>] = [loadStorage()]
                 if access == .notDetermined {
                     effects.append(.send(.delegate(.accessRequired)))
@@ -185,6 +189,9 @@ public struct OverviewFeature {
                 let previous = state.access
                 let access = photoLibrary.authorizationStatus()
                 state.access = access
+                if !access.canRead {
+                    state.isPickerPresented = false
+                }
                 var effects: [Effect<Action>] = [loadStorage()]
                 if access != previous, access.canRead {
                     if previous?.canRead == true {

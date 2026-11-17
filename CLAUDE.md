@@ -44,6 +44,10 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   `ComparisonUITests` (контекстное меню списка → сравнение → разделитель → зум);
   `BrowserGridUITests` (меню «•••» → «Колонки» → 4 и 5 колонок, iPhone и iPad; пункты меню «•••» ищутся по
   названию — идентификаторы туда не доходят);
+- быстрые действия на иконке (`UIApplicationShortcutItems` в `Project.swift`, тип — ссылка `AppRoute`, обработка —
+  `App/Sources/QuickActions.swift`): `QuickActionsUITests` жмёт иконку в SpringBoard — запуск с иконки (без аргументов,
+  то есть настоящая галерея: сам проходит онбординг и выдаёт доступ) и действие в работающем приложении. Тест нажимает
+  «Домой» — не гоняй параллельно другие UI-тесты на том же симуляторе;
 - сравнение на настоящей галерее: `scripts/sim.sh run -r browser/photos`, `scripts/sim.sh state | grep 'id: "'` —
   `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
@@ -130,6 +134,9 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
 - `@Reducer` не компилируется с `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` («circular reference») —
   MainActor по умолчанию включён только в `DesignSystem` и `App`.
 - `simctl openurl` в iOS 26 показывает системный диалог подтверждения — для навигации используй `sim.sh open`.
+- iOS 26: пока открыто меню быстрых действий SpringBoard (Liquid Glass), XCTest перед каждым действием ждёт его
+  затихания 60 с — открывай меню в тестах как можно реже; пункт меню находится по названию, а его `identifier` —
+  тип действия (ссылка `AppRoute`).
 - Шаблон Info.plist Tuist ставит `UIRequiredDeviceCapabilities = armv7` — переопределено в `Project.swift`, иначе iOS 26 не запускает приложение.
 - `simctl privacy grant photos` на PhotoKit не действует (статус остаётся `notDetermined`) — доступ выдаёт
   `scripts/sim.sh allow-photos`. Системный диалог доступа не оставляй открытым: при перезапуске приложения iOS 17

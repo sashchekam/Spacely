@@ -9,6 +9,7 @@ import SpacelyCore
 /// | Ссылка | Экран |
 /// | --- | --- |
 /// | `spacely://overview` | Обзор |
+/// | `spacely://pick` | Обзор и выбор файлов вручную (`PhotosPicker`) |
 /// | `spacely://onboarding` | Онбординг |
 /// | `spacely://browser/videos` | Список категории (`videos`, `large-videos`, `raw`, `screenshots`, `photos`) |
 /// | `spacely://compare/videos?item=<localIdentifier>` | Сравнение до/после поверх списка категории |
@@ -16,8 +17,12 @@ import SpacelyCore
 /// | `spacely://compress` | Шторка сжатия для ручного выбора |
 /// | `spacely://compress/videos` | Шторка сжатия поверх списка категории |
 /// | `spacely://progress` | Прогресс и результат сжатия |
+///
+/// Быстрые действия на иконке приложения (`UIApplicationShortcutItems` в `Project.swift`) — тоже ссылки.
 public enum AppRoute: Equatable, Sendable {
     case overview
+    /// «Выбрать вручную» на обзоре: `PhotosPicker`, если есть доступ к галерее.
+    case manualSelection
     case onboarding
     case browser(MediaCategory)
     case comparison(MediaCategory, itemID: String)
@@ -35,6 +40,8 @@ public enum AppRoute: Equatable, Sendable {
         switch (head, tail.count) {
         case ("overview", 0):
             self = .overview
+        case ("pick", 0):
+            self = .manualSelection
         case ("onboarding", 0):
             self = .onboarding
         case ("browser", 1):
@@ -65,6 +72,8 @@ public enum AppRoute: Equatable, Sendable {
         switch self {
         case .overview:
             components.host = "overview"
+        case .manualSelection:
+            components.host = "pick"
         case .onboarding:
             components.host = "onboarding"
         case .browser(let category):

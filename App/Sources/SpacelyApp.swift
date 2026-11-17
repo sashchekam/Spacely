@@ -4,6 +4,10 @@ import SwiftUI
 
 @main
 struct SpacelyApp: App {
+    /// Быстрые действия на иконке (`QuickActions`).
+    @UIApplicationDelegateAdaptor
+    private var appDelegate: AppDelegate
+
     @MainActor
     static let store: StoreOf<AppFeature> = {
         #if DEBUG

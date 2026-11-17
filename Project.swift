@@ -1,6 +1,23 @@
 import ProjectDescription
 import ProjectDescriptionHelpers
 
+/// Быстрые действия на иконке (долгое нажатие) — главное с обзора: категории и «Выбрать вручную». Тип действия —
+/// ссылка `AppRoute`, её открывает `QuickActions` в приложении. Система показывает не больше четырёх.
+let quickActions: [Plist.Value] = [
+    quickAction("Сжать видео", symbol: "video", route: "browser/videos"),
+    quickAction("Сжать скриншоты", symbol: "camera.viewfinder", route: "browser/screenshots"),
+    quickAction("Сжать фото", symbol: "photo", route: "browser/photos"),
+    quickAction("Выбрать вручную", symbol: "plus", route: "pick"),
+]
+
+func quickAction(_ title: String, symbol: String, route: String) -> Plist.Value {
+    .dictionary([
+        "UIApplicationShortcutItemType": .string("\(Constants.urlScheme)://\(route)"),
+        "UIApplicationShortcutItemTitle": .string(title),
+        "UIApplicationShortcutItemIconSymbolName": .string(symbol),
+    ])
+}
+
 let appTarget: Target = .target(
     name: Constants.appName,
     destinations: Constants.destinations,
@@ -32,6 +49,7 @@ let appTarget: Target = .target(
                 "CFBundleURLSchemes": [.string(Constants.urlScheme)],
             ]
         ],
+        "UIApplicationShortcutItems": .array(quickActions),
     ]),
     sources: ["App/Sources/**"],
     resources: ["App/Resources/**"],

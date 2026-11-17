@@ -148,6 +148,45 @@ struct AppFeatureTests {
         await store.skipInFlightEffects()
     }
 
+    /// «Выбрать вручную» с иконки: обзор с `PhotosPicker` вместо открытых экранов; ссылка на другой экран его закрывает.
+    @Test func manualSelectionRouteOpensPicker() async {
+        let store = TestStore(initialState: AppFeature.State(route: .compressionRun)) { AppFeature() }
+
+        await store.send(.deepLink(.route(.manualSelection))) {
+            $0.destination = nil
+            $0.overview.isPickerPresented = true
+        }
+        await store.send(.deepLink(.route(.browser(.videos)))) {
+            $0.overview.isPickerPresented = false
+            $0.path[id: 0] = .mediaBrowser(.init(category: .videos))
+            $0.overview.selection = .category(.videos)
+        }
+    }
+
+    /// Без доступа к галерее выбирать не из чего — `PhotosPicker` не открывается.
+    @Test func manualSelectionRouteWithoutAccessKeepsOverview() async {
+        var state = AppFeature.State()
+        state.overview.access = .denied
+        let store = TestStore(initialState: state) { AppFeature() }
+
+        await store.send(.deepLink(.route(.manualSelection)))
+    }
+
+    /// Пока пользователя не спросили о доступе, ссылка (быстрое действие на иконке) не закрывает онбординг —
+    /// экран открывается под ним, страница онбординга остаётся той же.
+    @Test func linkKeepsOnboardingUntilAccessIsAnswered() async {
+        var state = AppFeature.State()
+        state.overview.access = .notDetermined
+        state.destination = .onboarding(.init(page: .privacy))
+        let store = TestStore(initialState: state) { AppFeature() }
+
+        await store.send(.deepLink(.route(.manualSelection)))
+        await store.send(.deepLink(.route(.browser(.videos)))) {
+            $0.path[id: 0] = .mediaBrowser(.init(category: .videos))
+            $0.overview.selection = .category(.videos)
+        }
+    }
+
     /// Запуск с маршрутом открывает экран сразу, без сплэша.
     @Test func launchRouteSkipsSplash() {
         #expect(AppFeature.State(route: .overview).splash == nil)

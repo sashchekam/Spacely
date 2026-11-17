@@ -19,8 +19,9 @@ scripts/sim.sh state                              # дамп AppFeature.State (c
 ```
 
 - Маршруты — `AppRoute` в `Modules/Features/AppFeature/Sources/AppRoute.swift`:
-  `overview`, `onboarding`, `browser/<категория>`, `compare/<категория>?item=<id>`, `settings`,
-  `compress`, `compress/<категория>`, `progress`. Категории: `videos`, `large-videos`, `raw`, `screenshots`, `photos`.
+  `overview`, `pick` (обзор + `PhotosPicker`), `onboarding`, `browser/<категория>`, `compare/<категория>?item=<id>`,
+  `settings`, `compress`, `compress/<категория>`, `progress`. Категории: `videos`, `large-videos`, `raw`, `screenshots`,
+  `photos`. Быстрые действия на иконке — те же ссылки (`UIApplicationShortcutItems` в `Project.swift`).
 - Сравнение: с `--mock` — `compare/videos?item=preview-video-1` (id моков — `preview-…`, `MediaItem.previewLibrary`);
   на настоящей галерее id берётся из `scripts/sim.sh state | grep 'id: "'` после `run -r browser/photos`.
   Кадры живого сравнения сжимаются в симуляторе программным HEVC — видео-фрагмент готов за несколько секунд.
