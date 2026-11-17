@@ -9,6 +9,9 @@ public struct PhotoLibraryClient: Sendable {
     public var authorizationStatus: @Sendable () -> LibraryAccess = { .notDetermined }
     /// Системный запрос доступа; если пользователя уже спрашивали, сразу возвращает текущий статус.
     public var requestAuthorization: @Sendable () async -> LibraryAccess = { .notDetermined }
+    /// Ограниченный доступ: системный экран выбора файлов, которые видит приложение.
+    /// Сканер узнаёт об изменении выбора сам (`PHPhotoLibraryChangeObserver`).
+    public var presentLimitedLibraryPicker: @Sendable () async -> Void
 }
 
 extension PhotoLibraryClient: TestDependencyKey {
@@ -16,7 +19,8 @@ extension PhotoLibraryClient: TestDependencyKey {
 
     public static let previewValue = PhotoLibraryClient(
         authorizationStatus: { .full },
-        requestAuthorization: { .full }
+        requestAuthorization: { .full },
+        presentLimitedLibraryPicker: {}
     )
 }
 

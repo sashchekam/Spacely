@@ -56,6 +56,37 @@ public struct ExclusionSettings: Codable, Hashable, Sendable {
 
     public static let `default` = ExclusionSettings()
 
+    /// Включена ли причина — для переключателей в настройках.
+    public func isActive(_ reason: ExclusionReason) -> Bool {
+        activeReasons.contains(reason)
+    }
+
+    public mutating func set(_ reason: ExclusionReason, active: Bool) {
+        if active {
+            activeReasons.insert(reason)
+        } else {
+            activeReasons.remove(reason)
+        }
+    }
+
+    // В настройках хранятся отключённые причины: новая причина в следующей версии будет включена
+    // по умолчанию, а неизвестная (удалённая) — пропущена при чтении.
+    private enum CodingKeys: String, CodingKey {
+        case disabledReasons = "disabled"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let disabled = try container.decodeIfPresent([String].self, forKey: .disabledReasons) ?? []
+        self.init(activeReasons: Set(ExclusionReason.allCases).subtracting(disabled.compactMap(ExclusionReason.init)))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        let disabled = ExclusionReason.allCases.filter { !activeReasons.contains($0) }.map(\.rawValue)
+        try container.encode(disabled, forKey: .disabledReasons)
+    }
+
     /// Выбирается ли файл автоматически («Можно освободить», «Выбрать все»).
     public func isSelectedByDefault(_ item: MediaItem, estimate: SavingsEstimate) -> Bool {
         ExclusionReason.reasons(for: item, estimate: estimate).isDisjoint(with: activeReasons)

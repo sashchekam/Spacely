@@ -26,15 +26,22 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
     }
 
     /// Пресет, которому соответствуют параметры видео и фото; `nil` — «Свои» (изменены в «Дополнительно»).
+    ///
+    /// Кодек в пресет не входит: это отдельный выбор (HEVC или H.264 для совместимости), который сохраняется
+    /// при смене пресета и задаётся по умолчанию в настройках.
     public var preset: CompressionPreset? {
         CompressionPreset.allCases.first {
-            video == VideoSettings(preset: $0) && photo == PhotoSettings(preset: $0)
+            var presetVideo = VideoSettings(preset: $0)
+            presetVideo.codec = video.codec
+            return video == presetVideo && photo == PhotoSettings(preset: $0)
         }
     }
 
-    /// Выбрать пресет: заменяет параметры видео и фото, остальные настройки не трогает.
+    /// Выбрать пресет: заменяет параметры видео и фото, кроме кодека; остальные настройки не трогает.
     public mutating func apply(_ preset: CompressionPreset) {
+        let codec = video.codec
         video = VideoSettings(preset: preset)
+        video.codec = codec
         photo = PhotoSettings(preset: preset)
     }
 }
@@ -53,8 +60,8 @@ public enum SaveMode: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var title: LocalizedStringResource {
         switch self {
-        case .replace: LocalizedStringResource("Заменить", bundle: .module)
-        case .copy: LocalizedStringResource("Копия", bundle: .module)
+        case .replace: LocalizedStringResource("Заменить оригиналы", bundle: .module)
+        case .copy: LocalizedStringResource("Сохранить копии", bundle: .module)
         }
     }
 }

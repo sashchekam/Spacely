@@ -48,11 +48,22 @@ struct CompressionSettingsTests {
 
     @Test func advancedChangeMakesCustomSettings() {
         var settings = CompressionSettings(preset: .balanced)
-        settings.video.codec = .h264
+        settings.video.resolution = .hd
         #expect(settings.preset == nil)
 
         settings.apply(.maximum)
         #expect(settings.preset == .maximum)
+    }
+
+    /// Кодек — отдельный выбор: с H.264 пресет узнаётся, и при смене пресета кодек сохраняется.
+    @Test func codecIsIndependentOfPreset() {
+        var settings = CompressionSettings(preset: .balanced)
+        settings.video.codec = .h264
+        #expect(settings.preset == .balanced)
+
+        settings.apply(.maximum)
+        #expect(settings.preset == .maximum)
+        #expect(settings.video.codec == .h264)
     }
 
     @Test func applyingPresetKeepsOtherOptions() {

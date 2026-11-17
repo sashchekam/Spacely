@@ -10,7 +10,7 @@ extension MediaItem {
         var day = 0
         func add(
             _ id: String, _ kind: MediaKind, _ size: (Int, Int), format: PhotoFormat? = nil,
-            duration: TimeInterval = 0, bytes: Int64, traits: MediaTraits = []
+            duration: TimeInterval = 0, bytes: Int64, pairedVideo: Int64 = 0, traits: MediaTraits = []
         ) {
             day += 1
             items.append(
@@ -21,7 +21,8 @@ extension MediaItem {
                     pixelWidth: size.0,
                     pixelHeight: size.1,
                     duration: duration,
-                    fileSize: bytes,
+                    fileSize: bytes + pairedVideo,
+                    pairedVideoSize: pairedVideo,
                     // Первый файл — 15.11.2026, каждый следующий — на день старше.
                     creationDate: Date(timeIntervalSince1970: 1_794_787_200 - Double(day) * 86_400),
                     traits: traits
@@ -57,12 +58,14 @@ extension MediaItem {
                 traits: .screenshot)
         }
 
-        // Фото: JPEG и HEIC 48 Мп сжимаются хорошо, лёгкие HEIC 12 Мп — «Не стоит сжимать».
+        // Фото: JPEG и HEIC 48 Мп (Live Photo с видео ≈4 МБ) сжимаются хорошо, лёгкие HEIC 12 Мп — «Не стоит сжимать».
         for index in 1...6 {
             add("photo-jpeg-\(index)", .photo, (4032, 3024), format: .jpeg, bytes: Int64(3_800_000 + index * 200_000))
         }
         for index in 1...4 {
-            add("photo-48mp-\(index)", .photo, (8064, 6048), format: .heic, bytes: 12_000_000, traits: .livePhoto)
+            add(
+                "photo-48mp-\(index)", .photo, (8064, 6048), format: .heic, bytes: 12_000_000, pairedVideo: 4_000_000,
+                traits: .livePhoto)
         }
         for index in 1...6 {
             add("photo-heic-\(index)", .photo, (4032, 3024), format: .heic, bytes: 1_600_000)
