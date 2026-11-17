@@ -6,10 +6,20 @@ import SwiftData
 public actor HistoryStore: ModelActor {
     public nonisolated let modelContainer: ModelContainer
     public nonisolated let modelExecutor: any ModelExecutor
+    private nonisolated let broadcaster = ChangeBroadcaster()
 
+    /// Один экземпляр на процесс: сканер узнаёт о новых записях очереди через `changes()`.
     public init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
         modelExecutor = DefaultSerialModelExecutor(modelContext: ModelContext(modelContainer))
+    }
+
+    /// Сигнал после каждого изменения истории этим экземпляром хранилища.
+    ///
+    /// Сканер по нему перечитывает `compressedAssetIDs()`: файл, только что созданный очередью,
+    /// помечается «Уже сжато» и не попадает в «Можно освободить».
+    public nonisolated func changes() -> AsyncStream<Void> {
+        broadcaster.stream()
     }
 
     /// Добавляет запись или обновляет существующую (по `resultAssetID`).
@@ -24,11 +34,21 @@ public actor HistoryStore: ModelActor {
         }
         entry.update(from: record)
         try modelContext.save()
+        broadcaster.send()
     }
 
     /// Записи от новых к старым.
     public func records() throws -> [CompressionRecord] {
         let descriptor = FetchDescriptor<HistoryEntry>(sortBy: [SortDescriptor(\.compressedAt, order: .reverse)])
+        return try modelContext.fetch(descriptor).compactMap(\.record)
+    }
+
+    /// Записи по оригиналам, сжатым не раньше `date`, — очередь по ним узнаёт файлы, которые успели
+    /// сохраниться в галерею перед выгрузкой приложения из памяти.
+    public func records(originalAssetIDs ids: [String], since date: Date) throws -> [CompressionRecord] {
+        guard !ids.isEmpty else { return [] }
+        let descriptor = FetchDescriptor<HistoryEntry>(
+            predicate: #Predicate { ids.contains($0.originalAssetID) && $0.compressedAt >= date })
         return try modelContext.fetch(descriptor).compactMap(\.record)
     }
 
@@ -48,6 +68,7 @@ public actor HistoryStore: ModelActor {
             entry.isOriginalDeleted = true
         }
         try modelContext.save()
+        broadcaster.send()
     }
 
     /// «Сэкономлено за всё время»: только файлы, оригиналы которых удалены.

@@ -1,0 +1,19 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Готово %lld из %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Готово %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Сжатие фото и видео" : {
+
+    }
+  },
+  "version" : "1.0"
+}

@@ -10,7 +10,9 @@ import os
 ///   галерею — по истории изменений с прошлого раза или, если её не прочитать, сканированием с нуля.
 /// - Дальше сканер следит за галереей, пока жив процесс, и на каждое изменение перечитывает только
 ///   затронутые файлы.
-/// - Признак `compressedBySpacely` берётся из истории сжатий при каждой публикации и в кэш не пишется.
+/// - Признак `compressedBySpacely` берётся из истории сжатий и в кэш не пишется. История перечитывается
+///   при каждом её изменении (`HistoryStore.changes()`): файл, только что созданный очередью, сразу
+///   помечается и не попадает в «Можно освободить».
 ///
 /// Суммы экономии сканер не считает: они зависят от настроек пользователя (`LibrarySummary`).
 public actor LibraryScanner {
@@ -29,6 +31,8 @@ public actor LibraryScanner {
     private var phase: LibraryScan.Phase?
     private var subscribers: [UUID: AsyncStream<LibraryScan>.Continuation] = [:]
     private var task: Task<Void, Never>?
+    /// Слушает изменения истории сжатий, пока жив сканер.
+    private var historyTask: Task<Void, Never>?
 
     /// - Parameter batchSize: сколько файлов читается и сохраняется за раз; после каждой пачки
     ///   публикуется прогресс.
@@ -86,6 +90,7 @@ public actor LibraryScanner {
         if let scan = snapshot() {
             continuation.yield(scan)
         }
+        observeHistoryIfNeeded()
         startIfNeeded()
     }
 
@@ -112,6 +117,28 @@ public actor LibraryScanner {
             return marked
         }
         return LibraryScan(phase: phase, items: items)
+    }
+
+    // MARK: - История сжатий
+
+    private func observeHistoryIfNeeded() {
+        guard historyTask == nil else { return }
+        let changes = history.changes()
+        historyTask = Task { [weak self] in
+            for await _ in changes {
+                await self?.historyDidChange()
+            }
+        }
+    }
+
+    /// Очередь записала сжатый файл (или удалила оригиналы): перечитать историю и опубликовать заново.
+    private func historyDidChange() async {
+        let ids = await loadCompressedIDs()
+        guard ids != compressedIDs else { return }
+        compressedIDs = ids
+        if let phase {
+            publish(phase)
+        }
     }
 
     // MARK: - Работа

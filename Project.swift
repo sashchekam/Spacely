@@ -76,6 +76,8 @@ let integrationTestsTarget: Target = .target(
         .target(name: Module.libraryWriter.name),
         .target(name: Module.photoCompressor.name),
         .target(name: Module.videoCompressor.name),
+        .target(name: Module.persistence.name),
+        .target(name: Module.compressionQueue.name),
         .target(name: Module.testSupport.name),
     ]
 )

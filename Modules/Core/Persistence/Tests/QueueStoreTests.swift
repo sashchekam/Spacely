@@ -80,6 +80,15 @@ extension PersistenceTests {
             #expect(try await store.batch(id: newer.id) == nil)
         }
 
+        @Test func latestBatchIncludesFinished() async throws {
+            #expect(try await store.latestBatch() == nil)
+            let older = makeBatch(createdAt: .init(timeIntervalSince1970: 1_000), statuses: [.pending])
+            let finished = makeBatch(createdAt: .init(timeIntervalSince1970: 2_000), statuses: [.completed, .failed])
+            try await store.save(older)
+            try await store.save(finished)
+            #expect(try await store.latestBatch() == finished)
+        }
+
         @Test func interruptedJobsStartOver() async throws {
             let batch = makeBatch(statuses: [.completed, .running, .pending])
             try await store.save(batch)

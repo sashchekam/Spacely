@@ -12,14 +12,17 @@ extension LibraryScannerClient {
         )
     }
 
-    /// Сканер галереи PhotoKit: кэш и история — в `modelContainer` (он один на процесс,
-    /// см. `ModelContainer.spacely`), токен изменений — в `UserDefaults`.
-    public static func live(modelContainer: ModelContainer) -> Self {
+    /// Сканер галереи PhotoKit: кэш — в `modelContainer` (он один на процесс, см. `ModelContainer.spacely`),
+    /// токен изменений — в `UserDefaults`.
+    ///
+    /// - Parameter history: тот же экземпляр, в который пишет очередь сжатия, — иначе сканер не узнает
+    ///   о новых сжатых файлах до следующего изменения галереи.
+    public static func live(modelContainer: ModelContainer, history: HistoryStore) -> Self {
         live(
             scanner: LibraryScanner(
                 source: PhotoKitLibrary(),
                 cache: ScanCacheStore(modelContainer: modelContainer),
-                history: HistoryStore(modelContainer: modelContainer),
+                history: history,
                 tokens: .userDefaults()
             ))
     }

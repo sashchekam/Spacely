@@ -18,6 +18,8 @@ public enum External: String, Sendable {
     case dependencies = "Dependencies"
     case dependenciesMacros = "DependenciesMacros"
     case dependenciesTestSupport = "DependenciesTestSupport"
+    /// swift-sharing (приходит вместе с TCA): `@Shared` для настроек пользователя.
+    case sharing = "Sharing"
 }
 
 public enum ModuleDependency: Equatable, Sendable {
@@ -79,7 +81,7 @@ public enum Module: String, CaseIterable, Sendable {
     public var dependencies: [ModuleDependency] {
         switch self {
         case .spacelyCore:
-            [.external(.dependencies), .external(.dependenciesMacros)]
+            [.external(.dependencies), .external(.dependenciesMacros), .external(.sharing)]
         case .persistence, .photoLibrary, .photoCompressor, .videoCompressor, .libraryWriter:
             [.module(.spacelyCore)]
         case .libraryScanner:
@@ -105,7 +107,8 @@ public enum Module: String, CaseIterable, Sendable {
     public var hasResources: Bool {
         switch layer {
         case .ui, .feature: true
-        case .core: self == .spacelyCore
+        // CompressionQueue — подписи системного индикатора фоновой задачи.
+        case .core: self == .spacelyCore || self == .compressionQueue
         case .testing: false
         }
     }

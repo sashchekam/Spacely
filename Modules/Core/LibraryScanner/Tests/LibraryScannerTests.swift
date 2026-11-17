@@ -200,6 +200,27 @@ struct LibraryScannerTests {
         library.terminateObservers()
     }
 
+    @Test func newHistoryRecordMarksFileWithoutLibraryChange() async throws {
+        let library = FakeLibrary(Self.library)
+        let scanner = makeScanner(library)
+        var updates = scanner.updates().makeAsyncIterator()
+        let before = try #require(await updates.next(phase: .upToDate))
+        #expect(!before.items.contains { $0.traits.contains(.compressedBySpacely) })
+
+        // Очередь записала результат в историю раньше, чем сканер увидел изменение галереи.
+        try await history.record(
+            CompressionRecord(
+                originalAssetID: "v2", resultAssetID: "p1", kind: .photo,
+                originalSize: 2_500_000, resultSize: 600_000, compressedAt: .now))
+        let after = try #require(
+            await updates.next { $0.items.contains { $0.traits.contains(.compressedBySpacely) } })
+
+        #expect(after.phase == .upToDate)
+        #expect(after.items.filter { $0.traits.contains(.compressedBySpacely) }.map(\.id) == ["p1"])
+        #expect(library.calls.allAssetIDs == 1)
+        library.terminateObservers()
+    }
+
     @Test func withoutAccessNothingIsRead() async throws {
         let library = FakeLibrary(Self.library, canRead: false)
         let scanner = makeScanner(library)

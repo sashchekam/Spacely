@@ -35,6 +35,14 @@ public actor QueueStore: ModelActor {
         return try modelContext.fetch(descriptor).first.map(makeBatch)
     }
 
+    /// Последняя пачка, завершённая или нет. Очередь хранит одну пачку: завершённая остаётся до закрытия
+    /// экрана результата — после перезапуска из неё можно удалить оригиналы.
+    public func latestBatch() throws -> CompressionBatch? {
+        var descriptor = FetchDescriptor<QueuedBatch>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return try modelContext.fetch(descriptor).first.map(makeBatch)
+    }
+
     /// Последняя незавершённая пачка — для баннера «Сжатие прервано: готово N из M».
     public func unfinishedBatch() throws -> CompressionBatch? {
         let unfinished = CompressionJob.Status.allCases.filter { !$0.isFinished }.map(\.rawValue)

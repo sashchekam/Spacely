@@ -2,7 +2,7 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Сканер галереи. Живая реализация — `LibraryScannerClient.live(modelContainer:)` в модуле `LibraryScanner`.
+/// Сканер галереи. Живая реализация — `LibraryScannerClient.live(modelContainer:history:)` в модуле `LibraryScanner`.
 @DependencyClient
 public struct LibraryScannerClient: Sendable {
     /// Текущее состояние сканера и все следующие изменения.

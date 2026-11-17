@@ -27,6 +27,13 @@ extension PersistenceTests {
             #expect(items == [photo, video])
         }
 
+        @Test func itemsByIDs() async throws {
+            try await store.upsert([.sampleVideo(id: "v1"), .samplePhoto(id: "p1"), .sampleScreenshot(id: "s1")])
+            let found = try await store.items(ids: ["s1", "v1", "missing"])
+            #expect(Set(found.map(\.id)) == ["s1", "v1"])
+            #expect(try await store.items(ids: []).isEmpty)
+        }
+
         @Test func upsertUpdatesExisting() async throws {
             try await store.upsert([.sampleVideo(id: "v1", fileSize: 400_000_000)])
             var changed = MediaItem.sampleVideo(id: "v1", fileSize: 900_000_000, traits: .edited)

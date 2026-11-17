@@ -27,6 +27,25 @@ extension PersistenceTests {
             )
         }
 
+        @Test func changesSignalAfterRecordAndDeletion() async throws {
+            var changes = store.changes().makeAsyncIterator()
+            try await store.record(makeRecord(1))
+            #expect(await changes.next() != nil)
+            try await store.markOriginalsDeleted(originalAssetIDs: ["original-1"])
+            #expect(await changes.next() != nil)
+        }
+
+        @Test func recordsByOriginalSinceDate() async throws {
+            for index in 1...3 {
+                try await store.record(makeRecord(index))
+            }
+            let since = Date(timeIntervalSince1970: 1_700_000_002)
+            let found = try await store.records(
+                originalAssetIDs: ["original-1", "original-2", "original-9"], since: since)
+            #expect(found.map(\.resultAssetID) == ["result-2"])
+            #expect(try await store.records(originalAssetIDs: [], since: .distantPast).isEmpty)
+        }
+
         @Test func recordsAreNewestFirst() async throws {
             for index in 1...3 {
                 try await store.record(makeRecord(index))
