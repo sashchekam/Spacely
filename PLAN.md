@@ -282,13 +282,13 @@ Spacely/
 
 ## Подпись и Team ID
 
-Team ID пока нет — на этапах 0–7 это не мешает.
+Для своего устройства в `Signing.local.xcconfig` задана Personal Team. Платного Team ID пока нет — на этапах 0–7 это не мешает.
 
 - **Симулятор** — подпись не нужна.
 - **Своё устройство** — можно использовать Personal Team (бесплатный Apple ID в Xcode); профиль действует 7 дней.
 - **TestFlight и App Store** — нужен платный Apple Developer Program.
 
-`DEVELOPMENT_TEAM` задаётся в `Configurations/Signing.local.xcconfig` (вне git), который подключается из `Base.xcconfig` через необязательный `#include?`. Без этого файла проект генерируется и собирается для симулятора.
+`DEVELOPMENT_TEAM` задаётся в `Configurations/Signing.local.xcconfig` (вне git), который подключается из `Base.xcconfig` через необязательный `#include?`. Без этого файла проект генерируется и собирается для симулятора. Команду, выбранную во вкладке Signing в Xcode, `tuist generate` сбрасывает — менять её нужно в этом файле.
 
 ## Технические риски
 
