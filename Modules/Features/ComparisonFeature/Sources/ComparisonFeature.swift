@@ -23,7 +23,8 @@ public struct ComparisonFeature {
         public var position = 0.5
         /// Выбранный момент видео, с. Кадр пересчитывается, когда пользователь отпускает шкалу.
         public var time: TimeInterval = 0
-        @Shared(.userSettings) public var settings
+        @Shared(.userSettings)
+        public var settings
 
         public init(itemID: String, item: MediaItem? = nil) {
             self.itemID = itemID
@@ -73,10 +74,12 @@ public struct ComparisonFeature {
         case frames
     }
 
-    @Dependency(\.libraryScanner) var libraryScanner
-    @Dependency(\.comparison) var comparison
+    @Dependency(\.libraryScanner)
+    var libraryScanner
+    @Dependency(\.comparison)
+    var comparison
 
-    public init() {}
+    public init() { }
 
     public var body: some ReducerOf<Self> {
         BindingReducer()

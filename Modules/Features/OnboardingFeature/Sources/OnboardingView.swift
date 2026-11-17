@@ -3,8 +3,10 @@ import DesignSystem
 import SwiftUI
 
 public struct OnboardingView: View {
-    @Bindable var store: StoreOf<OnboardingFeature>
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable
+    var store: StoreOf<OnboardingFeature>
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
 
     public init(store: StoreOf<OnboardingFeature>) {
         self.store = store
@@ -129,7 +131,8 @@ private struct PageContent: View {
 /// Иллюстрация страницы: символ на круглой подложке акцентного цвета.
 private struct Illustration: View {
     let page: OnboardingFeature.Page
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 168
+    @ScaledMetric(relativeTo: .largeTitle)
+    private var size: CGFloat = 168
 
     var body: some View {
         ZStack {

@@ -42,10 +42,10 @@ extension CompressionQueueClient: TestDependencyKey {
         return CompressionQueueClient(
             updates: { queue.updates() },
             enqueue: { try await queue.enqueue($0, settings: $1, saveMode: $2) },
-            resume: {},
+            resume: { },
             cancel: { await queue.cancel() },
             retryFailed: { await queue.retryFailed() },
-            deleteOriginals: {},
+            deleteOriginals: { },
             close: { await queue.close() }
         )
     }()

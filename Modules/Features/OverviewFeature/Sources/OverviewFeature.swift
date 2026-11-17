@@ -26,8 +26,10 @@ public struct OverviewFeature {
         /// Открыт `PhotosPicker` («Выбрать вручную»).
         public var isPickerPresented = false
         /// Файлы последнего сканирования — для пересчёта сумм при смене настроек.
-        @ObservationStateIgnored public var items: [MediaItem] = []
-        @Shared(.userSettings) public var settings
+        @ObservationStateIgnored
+        public var items: [MediaItem] = []
+        @Shared(.userSettings)
+        public var settings
 
         public init(
             selection: Selection? = nil,
@@ -121,13 +123,18 @@ public struct OverviewFeature {
         }
     }
 
-    @Dependency(\.photoLibrary) var photoLibrary
-    @Dependency(\.libraryScanner) var libraryScanner
-    @Dependency(\.compressionQueue) var compressionQueue
-    @Dependency(\.deviceStorage) var deviceStorage
-    @Dependency(\.openURL) var openURL
+    @Dependency(\.photoLibrary)
+    var photoLibrary
+    @Dependency(\.libraryScanner)
+    var libraryScanner
+    @Dependency(\.compressionQueue)
+    var compressionQueue
+    @Dependency(\.deviceStorage)
+    var deviceStorage
+    @Dependency(\.openURL)
+    var openURL
 
-    public init() {}
+    public init() { }
 
     private enum CancelID {
         case scan

@@ -4,8 +4,10 @@ import SwiftUI
 public struct ProgressRing<Label: View>: View {
     private let progress: Double
     private let label: Label
-    @ScaledMetric(relativeTo: .largeTitle) private var diameter: CGFloat = 208
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle)
+    private var diameter: CGFloat = 208
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
 
     public init(progress: Double, @ViewBuilder label: () -> Label) {
         self.progress = min(1, max(0, progress))

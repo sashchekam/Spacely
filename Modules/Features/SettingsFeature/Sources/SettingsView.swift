@@ -4,7 +4,8 @@ import SpacelyCore
 import SwiftUI
 
 public struct SettingsView: View {
-    @Bindable var store: StoreOf<SettingsFeature>
+    @Bindable
+    var store: StoreOf<SettingsFeature>
 
     public init(store: StoreOf<SettingsFeature>) {
         self.store = store

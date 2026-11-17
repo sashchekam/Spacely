@@ -43,7 +43,7 @@ extension InfoBanner where Actions == EmptyView {
 
 #Preview {
     InfoBanner(message: Text("Разрешите полный доступ, чтобы найти всё, что можно сжать")) {
-        Button("Открыть настройки") {}
+        Button("Открыть настройки") { }
     }
     .padding()
 }

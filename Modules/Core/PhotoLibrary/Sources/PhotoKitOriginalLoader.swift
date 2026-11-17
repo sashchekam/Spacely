@@ -17,7 +17,7 @@ import os
 ///
 /// Отмена задачи отменяет запрос PhotoKit, недописанные копии удаляются.
 public struct PhotoKitOriginalLoader: OriginalLoader {
-    public init() {}
+    public init() { }
 
     public func loadOriginal(
         of assetID: String,

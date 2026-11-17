@@ -130,9 +130,9 @@ struct CompressionQueueIntegrationTests {
 
 /// Без фоновой задачи и автоблокировки: тесты идут в процессе приложения.
 private struct SilentActivity: QueueActivity {
-    func begin(onExpiration: @escaping @Sendable () -> Void) {}
-    func update(completed: Int, total: Int, fraction: Double) {}
-    func end() {}
+    func begin(onExpiration: @escaping @Sendable () -> Void) { }
+    func update(completed: Int, total: Int, fraction: Double) { }
+    func end() { }
     func foregroundEvents() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 

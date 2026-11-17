@@ -2,4 +2,4 @@ import Testing
 
 @testable import DesignSystem
 
-struct DesignSystemTests {}
+struct DesignSystemTests { }

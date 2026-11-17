@@ -16,8 +16,10 @@
         static let integrationTestAssetsKey = "SpacelyIntegrationTestAssetIDs"
         static let sampleCount = 3
 
-        @State private var ids: [String] = []
-        @State private var status = "Подготовка…"
+        @State
+        private var ids: [String] = []
+        @State
+        private var status = "Подготовка…"
 
         var body: some View {
             VStack(spacing: 24) {

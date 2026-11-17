@@ -38,9 +38,10 @@ public struct OnboardingFeature {
         }
     }
 
-    @Dependency(\.photoLibrary) var photoLibrary
+    @Dependency(\.photoLibrary)
+    var photoLibrary
 
-    public init() {}
+    public init() { }
 
     public var body: some ReducerOf<Self> {
         BindingReducer()

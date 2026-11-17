@@ -11,12 +11,14 @@ public struct SettingsFeature {
     public struct State: Equatable, Sendable {
         /// Редактируемая копия: элементы управления привязаны к ней, каждое изменение уходит в `userSettings`.
         public var settings: UserSettings
-        @Shared(.userSettings) public var userSettings
+        @Shared(.userSettings)
+        public var userSettings
         /// `nil` — ещё не загружена.
         public var statistics: CompressionStatistics?
 
         public init(statistics: CompressionStatistics? = nil) {
-            @Shared(.userSettings) var userSettings
+            @Shared(.userSettings)
+            var userSettings
             self.settings = userSettings
             self.statistics = statistics
         }
@@ -29,9 +31,10 @@ public struct SettingsFeature {
         case statisticsLoaded(CompressionStatistics)
     }
 
-    @Dependency(\.compressionHistory) var compressionHistory
+    @Dependency(\.compressionHistory)
+    var compressionHistory
 
-    public init() {}
+    public init() { }
 
     public var body: some ReducerOf<Self> {
         BindingReducer()

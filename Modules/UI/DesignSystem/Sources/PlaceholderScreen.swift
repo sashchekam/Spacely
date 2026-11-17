@@ -34,6 +34,6 @@ public struct PlaceholderScreen<Actions: View>: View {
 
 #Preview {
     PlaceholderScreen("Настройки", systemImage: "gear") {
-        Button("Действие") {}
+        Button("Действие") { }
     }
 }

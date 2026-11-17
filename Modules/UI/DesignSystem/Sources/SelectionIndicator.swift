@@ -3,7 +3,8 @@ import SwiftUI
 /// Кружок выбора на превью: акцентный с галочкой или пустой с белой обводкой.
 public struct SelectionIndicator: View {
     private let isSelected: Bool
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 24
+    @ScaledMetric(relativeTo: .body)
+    private var size: CGFloat = 24
 
     public init(isSelected: Bool) {
         self.isSelected = isSelected

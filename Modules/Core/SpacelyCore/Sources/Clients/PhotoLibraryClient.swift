@@ -20,7 +20,7 @@ extension PhotoLibraryClient: TestDependencyKey {
     public static let previewValue = PhotoLibraryClient(
         authorizationStatus: { .full },
         requestAuthorization: { .full },
-        presentLimitedLibraryPicker: {}
+        presentLimitedLibraryPicker: { }
     )
 }
 

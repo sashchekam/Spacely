@@ -83,15 +83,19 @@ public struct CompressionRunFeature {
         case doneButtonTapped
     }
 
-    @Dependency(\.compressionQueue) var compressionQueue
-    @Dependency(\.dismiss) var dismiss
-    @Dependency(\.date.now) var now
-    @Dependency(\.openURL) var openURL
+    @Dependency(\.compressionQueue)
+    var compressionQueue
+    @Dependency(\.dismiss)
+    var dismiss
+    @Dependency(\.date.now)
+    var now
+    @Dependency(\.openURL)
+    var openURL
 
     /// Открывает приложение «Фото».
     static let photosURL = URL(string: "photos-redirect://")!
 
-    public init() {}
+    public init() { }
 
     private enum CancelID {
         case updates

@@ -23,7 +23,8 @@ description: Add a new module to Spacely — a TCA feature screen (reducer + vie
    - отрисовка в `PathView` или модификатор `.sheet/.fullScreenCover` в `AppView`;
    - маршрут в `AppRoute` + `State.apply(_:)` + тесты (см. скил `simulator`, раздел «Добавить маршрут»).
 4. **Проверка:** `scripts/sim.sh test <Name>Feature`, `scripts/sim.sh test AppFeature`,
-   `scripts/sim.sh run -r <маршрут> --mock` + `shot` на iPhone и iPad, `tuist inspect dependencies --only implicit`.
+   `scripts/sim.sh run -r <маршрут> --mock` + `shot` на iPhone и iPad, `tuist inspect dependencies --only implicit`,
+   в конце — `scripts/lint.sh --fix`.
 
 ### Правила TCA в проекте
 
@@ -31,7 +32,7 @@ description: Add a new module to Spacely — a TCA feature screen (reducer + vie
 - Закрытие себя — `@Dependency(\.dismiss)`; в эффектах захватывай явно: `.run { [dismiss] _ in await dismiss() }`
   (редьюсеры публичные и не `Sendable`, захват `self` не компилируется в Swift 6).
 - `StackState` не поддерживает литерал массива: `StackState([.screen(…)])`.
-- Соответствия `Path.State`/`Destination.State` делай расширениями (`extension AppFeature.Path.State: Equatable, Sendable {}`),
+- Соответствия `Path.State`/`Destination.State` делай расширениями (`extension AppFeature.Path.State: Equatable, Sendable { }`),
   `@Reducer(state: .equatable)` устарел.
 - Не включай `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` в TCA-модулях: `@Reducer` перестаёт компилироваться.
 - Сервисы — только через клиентов из `SpacelyCore` (`@DependencyClient`), с `testValue` и `previewValue`;

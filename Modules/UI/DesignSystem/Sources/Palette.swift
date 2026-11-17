@@ -31,5 +31,6 @@ extension View {
 extension EnvironmentValues {
     /// iPad: рядом со списком в правой колонке открыта шторка сжатия со своей кнопкой «Сжать» —
     /// списку не нужна вторая кнопка и сочетание ↩.
-    @Entry public var isCompressionPanelVisible = false
+    @Entry
+    public var isCompressionPanelVisible = false
 }

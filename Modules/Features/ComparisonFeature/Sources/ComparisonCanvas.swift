@@ -9,16 +9,23 @@ import SwiftUI
 struct ComparisonCanvas: View {
     let original: CGImage
     let compressed: CGImage
-    @Binding var position: Double
+    @Binding
+    var position: Double
     let originalLabel: String
     let compressedLabel: String
 
-    @Environment(\.displayScale) private var displayScale
-    @State private var scale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var baseScale: CGFloat = 1
-    @State private var baseOffset: CGSize = .zero
-    @State private var dragMode: DragMode?
+    @Environment(\.displayScale)
+    private var displayScale
+    @State
+    private var scale: CGFloat = 1
+    @State
+    private var offset: CGSize = .zero
+    @State
+    private var baseScale: CGFloat = 1
+    @State
+    private var baseOffset: CGSize = .zero
+    @State
+    private var dragMode: DragMode?
 
     private enum DragMode {
         case divider, pan

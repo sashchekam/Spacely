@@ -6,7 +6,8 @@ import UIKit
 public struct MediaThumbnail: View {
     private let id: String
     private let load: @Sendable () async -> CGImage?
-    @State private var image: CGImage?
+    @State
+    private var image: CGImage?
 
     /// - Parameters:
     ///   - id: идентификатор файла; при смене превью загружается заново.

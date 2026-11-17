@@ -6,7 +6,8 @@ import SwiftUI
 /// Сравнение до/после по макету: тёмный экран, кадры с разделителем, у видео — шкала момента,
 /// ниже — параметры оригинала и результата.
 public struct ComparisonView: View {
-    @Bindable var store: StoreOf<ComparisonFeature>
+    @Bindable
+    var store: StoreOf<ComparisonFeature>
 
     public init(store: StoreOf<ComparisonFeature>) {
         self.store = store

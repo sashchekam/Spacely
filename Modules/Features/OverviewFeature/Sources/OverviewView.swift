@@ -12,9 +12,11 @@ public struct OverviewView: View {
         case sidebar
     }
 
-    @Bindable var store: StoreOf<OverviewFeature>
+    @Bindable
+    var store: StoreOf<OverviewFeature>
     private let layout: Layout
-    @State private var pickedItems: [PhotosPickerItem] = []
+    @State
+    private var pickedItems: [PhotosPickerItem] = []
 
     public init(store: StoreOf<OverviewFeature>, layout: Layout = .standalone) {
         self.store = store
@@ -178,7 +180,8 @@ public struct OverviewView: View {
         }
     }
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize)
+    private var dynamicTypeSize
 
     private var categoryGrid: some View {
         let columns = Array(

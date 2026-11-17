@@ -14,7 +14,7 @@ import os
 public struct PhotoKitLibraryWriter: MediaLibraryWriter {
     private static let logger = Logger(subsystem: "Spacely", category: "LibraryWriter")
 
-    public init() {}
+    public init() { }
 
     public func save(_ request: SaveRequest) async throws -> String {
         try Task.checkCancellation()

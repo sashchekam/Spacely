@@ -6,6 +6,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 
 Язык общения, комментариев, документации и интерфейса — русский.
 
+**В конце работы — `scripts/lint.sh`** (или сразу `scripts/lint.sh --fix`): работа не закончена, пока линтер
+находит нарушения. Stop-хук `.claude/hooks/lint-on-stop.sh` проверяет это сам и возвращает работу с выводом линтера.
+
 ## Инструменты Claude
 
 По ходу разработки не стесняйся настраивать Claude Code под проект: создавать и улучшать скилы
@@ -19,6 +22,12 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - скил **simulator** — сборка, запуск на нужном экране, скриншоты, дамп состояния, UI-сценарии, iPhone/iPad, iOS 17/26;
 - скил **new-feature** — чек-лист нового TCA- или Core-модуля;
 - `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`);
+- `scripts/lint.sh [--fix] [--all | файл…]` — линтер: SwiftLint с правилами проекта из `.swiftlint.yml`, по умолчанию
+  проверяет Swift-файлы, изменённые относительно HEAD, и новые. `--fix` сначала форматирует (swift-format) и чинит
+  правила-регулярки, которые SwiftLint сам не исправляет (`scripts/lint-autofix.py` по JSON-отчёту). Новое
+  правило — в `.swiftlint.yml`; если его можно исправить механически — научи `lint-autofix.py`;
+- Stop-хук `.claude/hooks/lint-on-stop.sh` (`.claude/settings.json`) — не даёт закончить работу, пока
+  `scripts/lint.sh` находит нарушения; если сам линтер не запускается — после второй попытки только предупреждает;
 - `scripts/sim.sh allow-photos` — полный доступ к настоящей галерее симулятора через системный диалог (UI-тест)
   и сквозная проверка сканера;
 - `scripts/sim.sh integration [-o 17.0]` — интеграционные тесты на настоящей галерее (`App/IntegrationTests`, идут
@@ -52,8 +61,11 @@ scripts/sim.sh run -r browser/videos --mock && scripts/sim.sh shot
 scripts/sim.sh uitest [Класс/метод]
 scripts/sim.sh integration [Suite/тест] [-o 17.0]   # PhotoKit: загрузка оригинала, запись, удаление
 tuist inspect dependencies --only implicit   # неявные импорты между модулями
-swift format -i -r --parallel App Modules    # форматирование (.swift-format)
+scripts/lint.sh [--all]               # линтер: изменённые файлы или весь проект
+scripts/lint.sh --fix [--all]         # форматирование (swift-format) + автоисправление, затем проверка
 ```
+
+`swift format -i` напрямую не запускай — он схлопывает `{ }` в `{}`; форматируй через `scripts/lint.sh --fix`.
 
 Сгенерированные `*.xcodeproj` / `*.xcworkspace` не правь руками — источник правды в манифестах Tuist.
 
@@ -83,6 +95,9 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
   настоящий PhotoKit, — в `App/IntegrationTests` (`scripts/sim.sh integration`); созданные ассеты регистрируй
   через `TestLibrary.register`, иначе они останутся в галерее симулятора.
 - У интерактивных элементов — `accessibilityIdentifier("<экран>.<элемент>")`.
+- Стиль, который проверяет линтер: пустые фигурные скобки — с пробелом (`init() { }`, `Button("…") { }`);
+  обёртка свойства и любой другой атрибут свойства (`@State`, `@Dependency`, `@Attribute(.unique)`, `@MainActor`) —
+  на строке над `var`/`let`. Атрибуты функций и типов (`@Test func`, `@Model final class`) правило не трогает.
 - Размеры — `.formatted(.byteCount(style: .file))`, прогноз всегда со знаком «≈».
 - Расчёты — в `SpacelyCore` на `MediaItem`, без PhotoKit: правила спецификации — `CompressionRules`,
   калибруемые коэффициенты — `CompressionTuning.default`. Сравнивай с примером из спецификации тестом.

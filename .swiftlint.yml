@@ -1,0 +1,41 @@
+# SwiftLint — линтер Spacely. Запуск: scripts/lint.sh (проверка), scripts/lint.sh --fix (исправление).
+# Форматирует swift-format (.swift-format), но он схлопывает «{ }» в «{}», поэтому форматируй через
+# scripts/lint.sh --fix — после swift-format он возвращает пробел.
+
+included:
+  - App
+  - Modules
+  - Tuist
+  - Project.swift
+  - Tuist.swift
+excluded:
+  - Tuist/.build
+  - Derived
+
+# Пока только правила проекта. Встроенное правило SwiftLint — добавь его имя в этот список.
+# Новое правило-регулярку, которое можно исправить автоматически, научи чинить scripts/lint-autofix.py.
+only_rules:
+  - custom_rules
+
+custom_rules:
+  # func f() { }, init() { }, Button("…") { }, struct Tests { }
+  empty_braces_spacing:
+    name: "Пустые фигурные скобки"
+    regex: '\{\}'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Пустые фигурные скобки пишутся с пробелом: «{ }»"
+    severity: error
+
+  # Обёртка свойства (и любой другой атрибут свойства: @Attribute, @ObservationStateIgnored, @MainActor…)
+  # стоит на строке над var/let:
+  #     @Shared(.userSettings)
+  #     var settings
+  # Аргументы атрибута — до трёх уровней скобок. Строки внутри аргументов («@AppStorage("key")»)
+  # не дают исключить из правила match kind «string», поэтому исключены только комментарии, а атрибут
+  # должен начинать строку или идти после «{» / «;» — так «@» внутри строковых литералов не ловится.
+  property_wrapper_on_own_line:
+    name: "Обёртка свойства на отдельной строке"
+    regex: '(?<=^[ \t]{0,200}|[{;][ \t]{0,20})@[A-Za-z_][A-Za-z0-9_.]*(?:\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))?(?:[ \t]+@[A-Za-z_][A-Za-z0-9_.]*(?:\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\))?)*[ \t]+(?:(?:public|private|fileprivate|internal|package|open)(?:\(set\))?[ \t]+|(?:static|class|final|lazy|weak|override|dynamic|optional)[ \t]+|unowned(?:\((?:safe|unsafe)\))?[ \t]+|nonisolated(?:\(unsafe\))?[ \t]+)*(?:var|let)\b'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field]
+    message: "Обёртка свойства пишется на строке над объявлением: «@State» ⏎ «var x»"
+    severity: error

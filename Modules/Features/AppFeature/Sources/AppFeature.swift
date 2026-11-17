@@ -55,7 +55,7 @@ public struct AppFeature {
         case deepLink(DeepLink)
     }
 
-    public init() {}
+    public init() { }
 
     public var body: some ReducerOf<Self> {
         Scope(state: \.overview, action: \.overview) {
@@ -137,10 +137,10 @@ public struct AppFeature {
     }
 }
 
-extension AppFeature.Path.State: Equatable, Sendable {}
-extension AppFeature.Path.Action: Sendable {}
-extension AppFeature.Destination.State: Equatable, Sendable {}
-extension AppFeature.Destination.Action: Sendable {}
+extension AppFeature.Path.State: Equatable, Sendable { }
+extension AppFeature.Path.Action: Sendable { }
+extension AppFeature.Destination.State: Equatable, Sendable { }
+extension AppFeature.Destination.Action: Sendable { }
 
 extension AppFeature.State {
     /// Приводит навигацию к маршруту целиком: стек и модальный экран.

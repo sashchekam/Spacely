@@ -14,7 +14,8 @@ enum SchemaV2: VersionedSchema {
 
     /// Кэш сканера: метаданные файла галереи (`MediaItem`).
     @Model final class CachedAsset {
-        @Attribute(.unique) var assetID: String
+        @Attribute(.unique)
+        var assetID: String
         var kindRaw: String
         var photoFormatRaw: String?
         var pixelWidth: Int
@@ -45,7 +46,8 @@ enum SchemaV2: VersionedSchema {
 
     /// Пачка в очереди сжатия (`CompressionBatch` без задач).
     @Model final class QueuedBatch {
-        @Attribute(.unique) var batchID: UUID
+        @Attribute(.unique)
+        var batchID: UUID
         var createdAt: Date
         /// `CompressionSettings` в JSON.
         var settingsData: Data
@@ -61,7 +63,8 @@ enum SchemaV2: VersionedSchema {
 
     /// Задача очереди (`CompressionJob`); с пачкой связана через `batchID`.
     @Model final class QueuedJob {
-        @Attribute(.unique) var jobID: UUID
+        @Attribute(.unique)
+        var jobID: UUID
         var batchID: UUID
         var order: Int
         var assetID: String
@@ -85,7 +88,8 @@ enum SchemaV2: VersionedSchema {
 
     /// История сжатий (`CompressionRecord`).
     @Model final class HistoryEntry {
-        @Attribute(.unique) var resultAssetID: String
+        @Attribute(.unique)
+        var resultAssetID: String
         var originalAssetID: String
         var kindRaw: String
         var originalSize: Int64

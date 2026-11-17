@@ -704,7 +704,7 @@ private enum JobResult: Sendable {
     case waitingForSpace
 }
 
-private struct SpaceShortage: Error {}
+private struct SpaceShortage: Error { }
 
 struct ProgressEvent: Sendable {
     var jobID: CompressionJob.ID

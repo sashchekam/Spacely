@@ -6,7 +6,8 @@ import SwiftUI
 /// Прогресс (кольцо, оставшееся время, файлы в работе) и результат («Сэкономлено X», неудачи,
 /// удаление оригиналов, «Недавно удалённые»). iPhone — полноэкранная шторка, iPad — form sheet.
 public struct CompressionRunView: View {
-    @Bindable var store: StoreOf<CompressionRunFeature>
+    @Bindable
+    var store: StoreOf<CompressionRunFeature>
 
     public init(store: StoreOf<CompressionRunFeature>) {
         self.store = store
@@ -49,8 +50,10 @@ public struct CompressionRunView: View {
 // MARK: - Прогресс
 
 private struct ProgressContent: View {
-    @Bindable var store: StoreOf<CompressionRunFeature>
-    @Dependency(\.thumbnails) private var thumbnails
+    @Bindable
+    var store: StoreOf<CompressionRunFeature>
+    @Dependency(\.thumbnails)
+    private var thumbnails
 
     var body: some View {
         ScrollView {
@@ -305,9 +308,12 @@ extension JobActivity {
 
 private struct ResultContent: View {
     let store: StoreOf<CompressionRunFeature>
-    @Dependency(\.thumbnails) private var thumbnails
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
+    @Dependency(\.thumbnails)
+    private var thumbnails
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+    @State
+    private var appeared = false
 
     var body: some View {
         ScrollView {

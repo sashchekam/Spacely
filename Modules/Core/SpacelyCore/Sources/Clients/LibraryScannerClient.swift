@@ -39,7 +39,7 @@ extension LibraryScannerClient: TestDependencyKey {
                 continuation.onTermination = { _ in task.cancel() }
             }
         },
-        rescan: {}
+        rescan: { }
     )
 }
 

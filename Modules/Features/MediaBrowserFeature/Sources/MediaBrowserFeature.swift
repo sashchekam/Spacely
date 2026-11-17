@@ -19,9 +19,11 @@ public struct MediaBrowserFeature {
         public var isSelectionCustomized = false
         public var sort: Sort = .savings
         public var filter: Filter = .all
-        @Shared(.userSettings) public var settings
+        @Shared(.userSettings)
+        public var settings
         /// Файлы последнего сканирования — для пересчёта при смене настроек.
-        @ObservationStateIgnored public var items: [MediaItem] = []
+        @ObservationStateIgnored
+        public var items: [MediaItem] = []
 
         public init(category: MediaCategory, entries: [Entry]? = nil, selection: Set<MediaItem.ID> = []) {
             self.category = category
@@ -168,7 +170,7 @@ public struct MediaBrowserFeature {
 
     @Dependency(\.libraryScanner) var libraryScanner
 
-    public init() {}
+    public init() { }
 
     private enum CancelID {
         case scan

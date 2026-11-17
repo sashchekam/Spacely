@@ -14,7 +14,7 @@ public final class LockedValues: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [Double] = []
 
-    public init() {}
+    public init() { }
 
     public func append(_ value: Double) {
         lock.withLock { values.append(value) }

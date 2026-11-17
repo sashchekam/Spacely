@@ -6,7 +6,8 @@ import SwiftUI
 /// Шторка настроек сжатия по макету: пресеты с прогнозом, «Дополнительно», «Заменить / Копия», прогноз, «Сжать».
 /// На iPad открывается в правой колонке рядом со списком.
 public struct CompressionSetupView: View {
-    @Bindable var store: StoreOf<CompressionSetupFeature>
+    @Bindable
+    var store: StoreOf<CompressionSetupFeature>
 
     public init(store: StoreOf<CompressionSetupFeature>) {
         self.store = store
@@ -384,7 +385,8 @@ public struct CompressionSetupView: View {
 
 /// «Дополнительно»: кодек, разрешение, битрейт, частота кадров, звук, качество фото — с живым прогнозом.
 private struct AdvancedSettingsView: View {
-    @Bindable var store: StoreOf<CompressionSetupFeature>
+    @Bindable
+    var store: StoreOf<CompressionSetupFeature>
 
     var body: some View {
         Form {

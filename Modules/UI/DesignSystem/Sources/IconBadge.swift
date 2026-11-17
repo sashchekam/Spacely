@@ -3,7 +3,8 @@ import SwiftUI
 /// SF Symbol на мягкой подложке акцентного цвета — иконка карточки или баннера.
 public struct IconBadge: View {
     private let systemImage: String
-    @ScaledMetric private var size: CGFloat
+    @ScaledMetric
+    private var size: CGFloat
 
     public init(systemImage: String, size: CGFloat = 36) {
         self.systemImage = systemImage

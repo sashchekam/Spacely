@@ -35,7 +35,8 @@ public struct CompressionSetupFeature {
         ///   - items: выбранные файлы; `nil` — выбранные по умолчанию в `category` или `assetIDs`.
         ///   - assetIDs: ручной выбор (`PhotosPicker`).
         public init(category: MediaCategory? = nil, items: [MediaItem]? = nil, assetIDs: [String]? = nil) {
-            @Shared(.userSettings) var userSettings
+            @Shared(.userSettings)
+            var userSettings
             self.category = category
             self.items = items
             self.requestedIDs = assetIDs
@@ -132,11 +133,14 @@ public struct CompressionSetupFeature {
         }
     }
 
-    @Dependency(\.dismiss) var dismiss
-    @Dependency(\.libraryScanner) var libraryScanner
-    @Dependency(\.compressionQueue) var compressionQueue
+    @Dependency(\.dismiss)
+    var dismiss
+    @Dependency(\.libraryScanner)
+    var libraryScanner
+    @Dependency(\.compressionQueue)
+    var compressionQueue
 
-    public init() {}
+    public init() { }
 
     private enum CancelID {
         case items
@@ -168,7 +172,8 @@ public struct CompressionSetupFeature {
                     state.items = []
                     return .none
                 }
-                @Shared(.userSettings) var userSettings
+                @Shared(.userSettings)
+                var userSettings
                 let settings = userSettings
                 return .run { [libraryScanner] send in
                     for await scan in libraryScanner.updates() {
@@ -194,7 +199,8 @@ public struct CompressionSetupFeature {
                 return .none
 
             case .resetAdvancedButtonTapped:
-                @Shared(.userSettings) var userSettings
+                @Shared(.userSettings)
+                var userSettings
                 let preset = state.settings.preset ?? userSettings.preset
                 var settings = userSettings.compressionSettings
                 settings.apply(preset)

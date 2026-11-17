@@ -14,8 +14,10 @@ public struct SavingsAmount: View {
 
     private let bytes: Int64?
     private let style: Style
-    @ScaledMetric private var size: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric
+    private var size: CGFloat
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
 
     /// - Parameter bytes: `nil` — значения ещё нет, показывается «—».
     public init(_ bytes: Int64?, style: Style = .hero) {

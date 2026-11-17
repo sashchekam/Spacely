@@ -4,11 +4,16 @@ import SpacelyCore
 import SwiftUI
 
 public struct MediaBrowserView: View {
-    @Bindable var store: StoreOf<MediaBrowserFeature>
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.isCompressionPanelVisible) private var isCompressionPanelVisible
-    @Dependency(\.thumbnails) private var thumbnails
+    @Bindable
+    var store: StoreOf<MediaBrowserFeature>
+    @Environment(\.horizontalSizeClass)
+    private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize)
+    private var dynamicTypeSize
+    @Environment(\.isCompressionPanelVisible)
+    private var isCompressionPanelVisible
+    @Dependency(\.thumbnails)
+    private var thumbnails
 
     public init(store: StoreOf<MediaBrowserFeature>) {
         self.store = store
@@ -358,7 +363,8 @@ public struct MediaBrowserView: View {
 
 /// Нижняя панель: на iOS 26 — системная (с эффектом края прокрутки), раньше — на материале панели.
 private struct BottomBar<Bar: View>: ViewModifier {
-    @ViewBuilder let bar: () -> Bar
+    @ViewBuilder
+    let bar: () -> Bar
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
