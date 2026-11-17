@@ -62,6 +62,72 @@ struct OverviewFeatureTests {
         await task.cancel()
     }
 
+    /// Первое сканирование: «Анализируем галерею» до конца, суммы по неполным данным не считаются —
+    /// «Можно освободить» и категории появляются один раз, а не растут с каждой пачкой.
+    @Test func firstScanShowsAnalysisUntilScanFinishes() async {
+        let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
+        var state = isolatedState()
+        state.access = .full
+        let store = TestStore(initialState: state) { OverviewFeature() }
+        #expect(store.state.isAnalyzingLibrary)
+
+        await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 0, total: 2), items: []))) {
+            $0.scanPhase = .scanning(processed: 0, total: 2)
+        }
+        await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 1, total: 2), items: [items[0]]))) {
+            $0.scanPhase = .scanning(processed: 1, total: 2)
+            $0.items = [items[0]]
+        }
+        // Настройки сменили посреди анализа — считать всё ещё нечего.
+        await store.send(.settingsChanged(UserSettings(preset: .maximum)))
+        #expect(store.state.isAnalyzingLibrary)
+
+        await store.send(.scanUpdated(LibraryScan(phase: .upToDate, items: items))) {
+            $0.scanPhase = .upToDate
+            $0.items = items
+        }
+        await store.receive(\.summaryComputed) {
+            $0.summary = LibrarySummary(items: items)
+        }
+        #expect(!store.state.isAnalyzingLibrary)
+    }
+
+    /// Кэш сброшен (доступ сменился) и сканер начал с нуля: суммы старого набора файлов уходят, снова анализ.
+    @Test func scanFromEmptyCacheShowsAnalysisAgain() async {
+        let items: [MediaItem] = [.sampleVideo(id: "v1")]
+        let store = TestStore(
+            initialState: OverviewFeature.State(
+                access: .full, scanPhase: .upToDate, summary: LibrarySummary(items: items))
+        ) {
+            OverviewFeature()
+        }
+        await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 0, total: 3), items: []))) {
+            $0.scanPhase = .scanning(processed: 0, total: 3)
+            $0.summary = nil
+        }
+        #expect(store.state.isAnalyzingLibrary)
+    }
+
+    /// Устаревший токен: сканер проходит галерею с нуля, но кэш на экране — суммы остаются и пересчитываются.
+    @Test func scanOverCachedDataKeepsSummary() async {
+        let cached: [MediaItem] = [.sampleVideo(id: "v1")]
+        let items = cached + [.sampleScreenshot(id: "s1")]
+        let store = TestStore(
+            initialState: OverviewFeature.State(
+                access: .full, scanPhase: .updating, summary: LibrarySummary(items: cached))
+        ) {
+            OverviewFeature()
+        }
+        await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 1, total: 2), items: items))) {
+            $0.scanPhase = .scanning(processed: 1, total: 2)
+            $0.items = items
+        }
+        await store.receive(\.summaryComputed) {
+            $0.summary = LibrarySummary(items: items)
+        }
+        #expect(!store.state.isAnalyzingLibrary)
+    }
+
     /// Смена пресета в настройках пересчитывает «Можно освободить» без нового сканирования.
     @Test func settingsChangeRecomputesSummary() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleProRAW(id: "r1")]

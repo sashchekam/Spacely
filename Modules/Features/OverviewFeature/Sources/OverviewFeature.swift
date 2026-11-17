@@ -49,6 +49,22 @@ public struct OverviewFeature {
 
         /// Карточки категорий: «Крупные видео» показываются отдельно, только если такие есть.
         public static let mainCategories: [MediaCategory] = [.videos, .raw, .screenshots, .photos]
+
+        /// «Анализируем галерею»: доступ есть, а сумм ещё нет — сканер читает кэш или проходит галерею с нуля
+        /// (первый запуск, пересканирование после смены доступа). Суммы и категории появляются разом, когда
+        /// сканер закончил, а не растут на глазах.
+        public var isAnalyzingLibrary: Bool {
+            access?.canRead == true && summary == nil
+        }
+
+        /// Сканер проходит галерею с нуля, а готовых сумм нет: `items` неполные, считать по ним суммы рано.
+        var isScanningWithoutSummary: Bool {
+            guard summary == nil else { return false }
+            switch scanPhase {
+            case nil, .scanning: return true
+            case .updating, .upToDate: return false
+            }
+        }
     }
 
     /// Очередь сжатия коротко: без списка задач, чтобы обзор не перерисовывался на каждый процент.
@@ -183,9 +199,17 @@ public struct OverviewFeature {
             case .scanUpdated(let scan):
                 state.scanPhase = scan.phase
                 state.items = scan.items
+                if case .scanning = scan.phase, state.summary == nil || scan.items.isEmpty {
+                    // Сканирование с нуля без готовых сумм (пустой кэш сброшен после смены доступа — тоже): обзор
+                    // показывает анализ галереи до конца, а не суммы, которые растут с каждой пачкой.
+                    state.summary = nil
+                    return .cancel(id: CancelID.summary)
+                }
                 return computeSummary(items: scan.items, settings: state.settings)
 
             case .settingsChanged(let settings):
+                // Во время анализа суммы не считаются — их посчитает конец сканирования с новыми настройками.
+                guard !state.isScanningWithoutSummary else { return .none }
                 return computeSummary(items: state.items, settings: settings)
 
             case .summaryComputed(let summary):

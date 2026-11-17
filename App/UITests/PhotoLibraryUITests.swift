@@ -18,10 +18,10 @@ final class PhotoLibraryUITests: XCTestCase {
         app.completeOnboarding()
         allowFullPhotoAccessIfAsked()
 
+        // Пока сканер читает галерею, на месте суммы — «Анализируем галерею» (`overview.analysis`); сумма
+        // появляется, когда он закончил.
         let freeable = app.staticTexts["overview.freeable"]
-        XCTAssertTrue(freeable.waitForExistence(timeout: 10))
-        // «Можно освободить ≈ —» сменяется суммой, когда сканер прочитал галерею.
-        let counted = NSPredicate(format: "NOT (label CONTAINS '—')")
+        let counted = NSPredicate(format: "exists == true AND NOT (label CONTAINS '—')")
         let result = XCTWaiter().wait(
             for: [XCTNSPredicateExpectation(predicate: counted, object: freeable)], timeout: 60)
         screenshot("overview-live", of: app)
@@ -29,7 +29,7 @@ final class PhotoLibraryUITests: XCTestCase {
             XCTAssertFalse(
                 app.staticTexts["overview.noAccess"].exists,
                 "Доступ к галерее запрещён раньше — сбросьте его: scripts/sim.sh privacy reset photos")
-            XCTFail("Сканер не посчитал сумму за 60 с: \(freeable.label)")
+            XCTFail("Сканер не посчитал сумму за 60 с: \(freeable.exists ? freeable.label : "суммы нет")")
         }
     }
 

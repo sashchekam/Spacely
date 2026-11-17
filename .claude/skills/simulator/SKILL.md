@@ -92,6 +92,10 @@ scripts/sim.sh uitest NavigationUITests/testCompressionFlowFromOverview
   Онбординг: `app.completeOnboarding()`.
 - iPad в альбомной ориентации: `XCUIDevice.shared.orientation = .landscapeLeft` до `launch()` (пример —
   `IPadUITests`); скриншоты в альбомной ориентации XCUITest обрезает — смотри результат проверок, а не картинку.
+  Если картинка всё же нужна: UI-тест поворачивает iPad, запускает приложение и держит экран (`Thread.sleep`), а
+  снимок делает `xcrun simctl io <udid> screenshot` (он портретный — повернуть: `ffmpeg -vf transpose=2`).
+- Состояние, которое на моках проходит за секунду (анализ галереи при первом запуске), удобнее снимать, временно
+  замедлив `previewValue` клиента. Верни его до того, как запускать UI-тесты: они ждут данные моков 5–10 с.
 - Фейковая очередь сжимает файл ~1 с, каждый пятый — с ошибкой; оригиналы «удаляются» без диалога.
 - Элементы ищутся по `accessibilityIdentifier` в формате `<экран>.<элемент>` (`browser.compress`,
   `overview.category.videos`). Добавляй идентификаторы всем интерактивным элементам новых экранов.

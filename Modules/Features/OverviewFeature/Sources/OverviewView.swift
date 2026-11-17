@@ -61,7 +61,8 @@ public struct OverviewView: View {
                         QueueCard(queue: queue, store: store)
                             .launchRevealContent(step: 1)
                     }
-                    hero
+                    summaryCard
+                        .launchRevealContent(step: 1)
                         .card(padding: 20, cornerRadius: 22)
                         .launchRevealTarget(.overviewSummary, cornerRadius: 22)
                     if store.access == .limited {
@@ -82,6 +83,8 @@ public struct OverviewView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            // Конец анализа — одно плавное изменение: карточка меняет размер, суммы и категории проявляются.
+            .animation(.smooth(duration: 0.5), value: store.isAnalyzingLibrary)
         }
         .background(.screenBackground)
         .toolbar {
@@ -96,6 +99,20 @@ public struct OverviewView: View {
                     }
                 }
                 .accessibilityIdentifier("overview.settings")
+            }
+        }
+    }
+
+    /// Пока сумм нет — анализ галереи, затем «Можно освободить». Одна карточка: в неё при запуске уходит сплэш.
+    private var summaryCard: some View {
+        // ZStack: на время перехода обе версии лежат друг на друге, а не одна под другой.
+        ZStack(alignment: .topLeading) {
+            if store.isAnalyzingLibrary {
+                LibraryAnalysisView(phase: store.scanPhase)
+                    .transition(.loadedContentOut)
+            } else {
+                hero
+                    .transition(.loadedContentIn)
             }
         }
     }
@@ -151,6 +168,8 @@ public struct OverviewView: View {
         Text("Свободно \(storage.availableCapacity.formatted(.byteCount(style: .file)))", bundle: .module)
     }
 
+    /// Пересканирование при готовых суммах (кэш устарел): суммы остаются на экране, под ними прогресс.
+    /// Без сумм — `LibraryAnalysisView`.
     @ViewBuilder
     private var scanStatus: some View {
         if case .scanning(let processed, let total) = store.scanPhase {
@@ -162,11 +181,6 @@ public struct OverviewView: View {
             }
             .padding(.top, 10)
             .accessibilityIdentifier("overview.scanProgress")
-        } else if store.scanPhase == nil, store.access?.canRead == true {
-            Text("Ищем, что сжать…", bundle: .module)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.top, 10)
         }
     }
 
@@ -206,7 +220,8 @@ public struct OverviewView: View {
                             title: Text(category.title),
                             systemImage: category.systemImage,
                             amount: amount(for: category),
-                            detail: detail(for: category)
+                            detail: detail(for: category),
+                            isLoading: store.isAnalyzingLibrary
                         )
                     }
                     .buttonStyle(.plain)
@@ -288,27 +303,16 @@ public struct OverviewView: View {
     private var sidebar: some View {
         List(selection: sidebarSelection) {
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Можно освободить", bundle: .module)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    freeableAmount
-                    if let storage = store.storage {
-                        StorageBar(
-                            total: storage.totalCapacity, used: storage.usedCapacity,
-                            freeable: store.summary?.selected.savedBytes ?? 0
-                        )
-                        .padding(.top, 8)
-                        Text(
-                            "Занято \(storage.usedCapacity.formatted(.byteCount(style: .file))) · свободно \(storage.availableCapacity.formatted(.byteCount(style: .file)))",
-                            bundle: .module
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                ZStack(alignment: .topLeading) {
+                    if store.isAnalyzingLibrary {
+                        LibraryAnalysisView(phase: store.scanPhase, style: .sidebar)
+                            .transition(.loadedContentOut)
+                    } else {
+                        sidebarSummary
+                            .transition(.loadedContentIn)
                     }
-                    scanStatus
                 }
+                .animation(.smooth(duration: 0.5), value: store.isAnalyzingLibrary)
                 .launchRevealContent(step: 1)
                 .padding(.vertical, 6)
                 .launchRevealTarget(.overviewSummary, cornerRadius: 12)
@@ -368,6 +372,30 @@ public struct OverviewView: View {
         .listStyle(.sidebar)
     }
 
+    private var sidebarSummary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Можно освободить", bundle: .module)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            freeableAmount
+            if let storage = store.storage {
+                StorageBar(
+                    total: storage.totalCapacity, used: storage.usedCapacity,
+                    freeable: store.summary?.selected.savedBytes ?? 0
+                )
+                .padding(.top, 8)
+                Text(
+                    "Занято \(storage.usedCapacity.formatted(.byteCount(style: .file))) · свободно \(storage.availableCapacity.formatted(.byteCount(style: .file)))",
+                    bundle: .module
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+            scanStatus
+        }
+    }
+
     private var sidebarCategories: [MediaCategory] {
         var categories = OverviewFeature.State.mainCategories
         if let large = store.summary?[.largeVideos], large.itemCount > 0 {
@@ -378,7 +406,12 @@ public struct OverviewView: View {
 
     private func sidebarRow(_ category: MediaCategory) -> some View {
         LabeledContent {
-            if let amount = amount(for: category) {
+            if store.isAnalyzingLibrary {
+                Text(verbatim: "≈ 000 МБ")
+                    .redacted(reason: .placeholder)
+                    .shimmering()
+                    .accessibilityHidden(true)
+            } else if let amount = amount(for: category) {
                 Text(amount)
                     .monospacedDigit()
             }
