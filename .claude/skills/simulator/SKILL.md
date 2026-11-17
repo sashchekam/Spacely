@@ -21,10 +21,15 @@ scripts/sim.sh state                              # дамп AppFeature.State (c
 - Маршруты — `AppRoute` в `Modules/Features/AppFeature/Sources/AppRoute.swift`:
   `overview`, `onboarding`, `browser/<категория>`, `compare/<категория>?item=<id>`, `settings`,
   `compress`, `compress/<категория>`, `progress`. Категории: `videos`, `large-videos`, `raw`, `screenshots`, `photos`.
+- Сравнение: с `--mock` — `compare/videos?item=preview-video-1` (id моков — `preview-…`, `MediaItem.previewLibrary`);
+  на настоящей галерее id берётся из `scripts/sim.sh state | grep 'id: "'` после `run -r browser/photos`.
+  Кадры живого сравнения сжимаются в симуляторе программным HEVC — видео-фрагмент готов за несколько секунд.
 - Маршрут полностью задаёт навигационное состояние, поэтому `open` — это перезапуск с `-SpacelyRoute`, а не deep link:
   `simctl openurl` в iOS 26 показывает системный диалог «Open in "Spacely"?», который нельзя подтвердить без UI-теста.
   Если диалог всё же появился и мешает — `xcrun simctl shutdown all`, затем `run` заново.
 - `--mock` подставляет `previewValue` всех зависимостей (фейковые данные без PhotoKit).
+- `--access limited|denied|notDetermined` (только с `--mock`) — другой доступ к галерее: баннер ограниченного
+  доступа, заглушка «Нет доступа к фото», онбординг при первом запуске. `open` запоминает флаг.
 - `--log-actions` печатает каждое действие и diff состояния (`_printChanges`) — читать через `scripts/sim.sh log 100`.
 - Если нужного экрана нет в маршрутах — добавь маршрут (см. раздел ниже), это дешевле, чем кликать.
 
@@ -80,8 +85,14 @@ scripts/sim.sh uitest NavigationUITests/testCompressionFlowFromOverview
 # скриншоты шагов → .build/screenshots/uitest/<имя>.png
 ```
 
-- Запуск на нужном экране: `XCUIApplication.spacely(route: "browser/videos")` (моки включены по умолчанию).
+- Запуск на нужном экране: `XCUIApplication.spacely(route: "browser/videos")` (моки включены по умолчанию;
+  `access: "limited"` — другой доступ к галерее).
 - Скриншот шага: `screenshot("02-setup", of: app)`.
+- Кнопка, которая включается после загрузки данных («Сжать» в списке и шторке): `app.waitUntilEnabled(button)`.
+  Онбординг: `app.completeOnboarding()`.
+- iPad в альбомной ориентации: `XCUIDevice.shared.orientation = .landscapeLeft` до `launch()` (пример —
+  `IPadUITests`); скриншоты в альбомной ориентации XCUITest обрезает — смотри результат проверок, а не картинку.
+- Фейковая очередь сжимает файл ~1 с, каждый пятый — с ошибкой; оригиналы «удаляются» без диалога.
 - Элементы ищутся по `accessibilityIdentifier` в формате `<экран>.<элемент>` (`browser.compress`,
   `overview.category.videos`). Добавляй идентификаторы всем интерактивным элементам новых экранов.
 - Временные сценарии для разовой проверки можно удалить после проверки; полезные — оставить как регрессионные.

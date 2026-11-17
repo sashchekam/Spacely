@@ -24,9 +24,22 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - `scripts/sim.sh integration [-o 17.0]` — интеграционные тесты на настоящей галерее (`App/IntegrationTests`, идут
   в процессе приложения): сам выдаёт доступ, после тестов UI-тест `LibraryDeletionUITests` удаляет созданные файлы
   одним системным диалогом (отладочный экран `-SpacelyDeletionCheck YES`);
+- `scripts/sim.sh uitest CompressionQueueUITests` — очередь на настоящей галерее: сжатие видео, приложение
+  завершается посреди пачки, баннер «Сжатие прервано» → «Продолжить» → удаление оригиналов одним диалогом
+  (нужны видео в галерее: `scripts/sim.sh media Fixtures/simulator/screencast-*.mov`; без них тест пропускается);
+- `scripts/sim.sh run --mock --access limited|denied|notDetermined` — моки с другим доступом к галерее: баннер
+  ограниченного доступа, заглушка отказа, онбординг при первом запуске (`-SpacelyAccess`);
+- UI-сценарии на моках: `NavigationUITests` (основной сценарий целиком, онбординг, доступ, настройки → сумма),
+  `IPadUITests` (альбомная ориентация, шторка в правой колонке; запуск с `-d "iPad Pro 13-inch (M4)"`),
+  `ComparisonUITests` (контекстное меню списка → сравнение → разделитель → зум);
+- сравнение на настоящей галерее: `scripts/sim.sh run -r browser/photos`, `scripts/sim.sh state | grep 'id: "'` —
+  `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
   «прогноз сканера против факта» и предлагаемые `CompressionTuning` в `.build/calibration/`;
-- `MediaFixtures` (`TestSupport`) — синтетические фото и видео для тестов компрессоров.
+- `MediaFixtures` (`TestSupport`) — синтетические фото и видео для тестов компрессоров; `livePhotoIdentifier` у обоих —
+  пара Live Photo (`TestLibrary.createAsset(…, pairedVideo:)` в интеграционных тестах делает из неё настоящий Live Photo);
+- фейки очереди (`Modules/Core/CompressionQueue/Tests/QueueFakes.swift`): галерея, компрессор и запись с поведением
+  по файлу (iCloud, ошибка, «шлагбаум»), `FakeActivity` (фон), `FakeThermal` (перегрев), ожидание `queue.state(where:)`.
 
 ## Команды
 
@@ -65,6 +78,7 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
 
 - Строки пишутся по-русски прямо в коде: `Text("…", bundle: .module)`, `LocalizedStringResource("…", bundle: .module)`.
   Каталог `Resources/Localizable.xcstrings` модуля заполняет `scripts/sim.sh build`; plural-варианты добавляй в каталог.
+- Настройки пользователя — `@Shared(.userSettings)` (`UserSettings` в `SpacelyCore`), а не свои клиенты или `UserDefaults`.
 - Тесты — Swift Testing; редьюсеры — через `TestStore`. UI-тесты — XCTest в `App/UITests`. Код, которому нужен
   настоящий PhotoKit, — в `App/IntegrationTests` (`scripts/sim.sh integration`); созданные ассеты регистрируй
   через `TestLibrary.register`, иначе они останутся в галерее симулятора.
@@ -82,6 +96,13 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
   копирует туда `Fixtures/` и передаёт путь тестам через `TEST_RUNNER_SPACELY_FIXTURES`.
 - HEVC в симуляторе кодируется программно (×0,1–0,7 реального времени), H.264 — быстрее реального.
   Скорость сжатия, Dolby Vision и пространственный звук проверяются только на устройстве.
+- `AVAssetWriter` с несколькими дорожками держит одну неготовой, пока не получит данные в другую (чередование).
+  Цикл, который сам выбирает дорожку по `isReadyForMoreMediaData`, зависает (на двух дорожках — на iOS 17, на трёх —
+  через раз). Подавай каждую дорожку через `requestMediaDataWhenReady` на одной очереди (`Transcoder`, `FixtureFeeder`).
+- `AVAssetTrack` держит свой `AVAsset` слабо: дорожка временного `AVURLAsset(url:)` в `insertTimeRange` даёт ошибку
+  -12780. Держи ассет в переменной, пока работаешь с дорожкой.
+- У композиции замедленного видео `nominalFrameRate` — средняя по растянутым участкам (120 кадр/с, замедленные
+  вчетверо, — 48): ограничение частоты кадров считается по файлу (`VideoCompressor.compress(asset:metadataSource:)`).
 - `@Reducer` не компилируется с `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` («circular reference») —
   MainActor по умолчанию включён только в `DesignSystem` и `App`.
 - `simctl openurl` в iOS 26 показывает системный диалог подтверждения — для навигации используй `sim.sh open`.
@@ -97,6 +118,26 @@ swift format -i -r --parallel App Modules    # форматирование (.sw
 - В таргетах с MainActor по умолчанию (`App`, `DesignSystem`) замыкание `performChanges` наследует MainActor,
   а PhotoKit вызывает его на своей очереди — падение `dispatch_assert_queue`. Такой код — в `nonisolated`-функциях.
 - Логи Core-модулей (`os.Logger`, subsystem `Spacely`) идут в unified log, а не в stdout — см. скил simulator.
+- `HistoryStore` — один экземпляр на процесс (`AppDependencies`): очередь пишет в него, сканер слушает его `changes()`
+  и помечает результаты «Уже сжато». Сканер с отдельным экземпляром не узнает о новых файлах до изменения галереи.
+- Очередь (`CompressionQueue`) публикует прогресс не чаще раза в 100 мс; в тестах — `publishInterval` поменьше.
+  Состояние в тестах ждут через `queue.state(where:)`, а не `sleep`.
+- `.accessibilityIdentifier` на контейнере перекрывает идентификаторы всех элементов внутри — ставь его на сами
+  кнопки и тексты. Элемент с `.accessibilityElement(children: .ignore)` для XCUITest не `StaticText` — если тест
+  ищет его в `staticTexts`, добавь трейт `.isStaticText` (так сделано у кольца прогресса `compressionRun.status`).
+- `@Shared` сообщает подписчикам `publisher` до записи нового значения: в действии передавай значение из
+  уведомления, а не читай `state.settings` (см. `settingsChanged` в обзоре и списке).
+- Тесты, которые меняют `@Shared`-настройки, создают состояние внутри
+  `withDependencies { $0.defaultFileStorage = .inMemory }` — иначе изменение увидят параллельные тесты.
+- Plural-варианты («1 файл / 3 файла / 12 файлов») — в каталоге модуля, где строка объявлена (общие подписи —
+  `MediaPhrases` в `SpacelyCore`). `xcstringstool sync` их сохраняет. Если после правки каталога plural не
+  применился — пересобери: однажды приложение скопировало бандл модуля до компиляции каталога.
+- Две модальные шторки, которые меняются одним обновлением состояния (настройки → прогресс), показываются одним
+  `.sheet` в `AppView` по `destination`.
+- Миграции SwiftData — только лёгкие: удаление записей в `didMigrate` кастомного этапа на iOS 17 не срабатывает.
+  Кэш сканера при изменении формата сбрасывает сам сканер — подними `ChangeTokenStorage.cacheFormatVersion`.
+  Миграцию проверяй на хранилище предыдущей версии (собрать его можно скриптом на macOS с копией старой схемы
+  и подложить в контейнер приложения: `xcrun simctl get_app_container <udid> app.spacely.Spacely data`).
 - SwiftData на iOS 17: два `ModelContainer` с одной схемой в процессе ломают сохранение в первый (ошибка 134020).
   В приложении контейнер один (`ModelContainer.spacely()`, создаётся в `AppDependencies`), тесты — на общем
   `TestContainer` из `TestSupport` внутри `@Suite(.serialized)`. Всё про SwiftData проверяй и на `scripts/sim.sh test … -o 17.0`.
