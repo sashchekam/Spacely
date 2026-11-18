@@ -6,7 +6,13 @@ public enum Constants {
     public static let bundleId = "app.spacely.Spacely"
     public static let destinations: Destinations = [.iPhone, .iPad]
     public static let deploymentTargets: DeploymentTargets = .iOS("17.0")
-    public static let developmentRegion = "ru"
+    /// The fallback localization when none of the user's languages is supported (`CFBundleDevelopmentRegion`). Strings
+    /// in the code and the source language of the string catalogs stay Russian.
+    public static let developmentRegion = "en"
+    /// Interface languages; the same list as `AppLanguage` in SpacelyCore.
+    public static let localizations = ["ru", "en", "es", "de", "fr", "zh-Hans"]
+    /// Tests compare Russian strings, so they run in Russian whatever the simulator language is.
+    public static let testLanguage = "ru"
     public static let urlScheme = "spacely"
     /// Reaches the code via the `SpacelyAppGroup` Info.plist key (`WidgetSnapshotStore.shared`).
     public static let appGroup = "group.\(bundleId)"

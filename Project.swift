@@ -166,7 +166,7 @@ let project = Project(
     name: Constants.appName,
     options: .options(
         automaticSchemesOptions: .disabled,
-        defaultKnownRegions: [Constants.developmentRegion, "Base"],
+        defaultKnownRegions: Constants.localizations + ["Base"],
         developmentRegion: Constants.developmentRegion,
         disableSynthesizedResourceAccessors: true
     ),
@@ -176,7 +176,7 @@ let project = Project(
         .scheme(
             name: Constants.appName,
             buildAction: .buildAction(targets: [.target(Constants.appName)]),
-            testAction: .targets(allTestTargets),
+            testAction: .targets(allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage))),
             runAction: .runAction(
                 configuration: .debug,
                 // The same flags scripts/sim.sh uses; enable them in Edit Scheme.
@@ -192,7 +192,8 @@ let project = Project(
             .scheme(
                 name: module.name,
                 buildAction: .buildAction(targets: [.target(module.name)]),
-                testAction: .targets(["\(module.name)Tests"])
+                testAction: .targets(
+                    ["\(module.name)Tests"], options: .options(language: .init(identifier: Constants.testLanguage)))
             )
         }
 )

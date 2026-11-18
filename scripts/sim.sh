@@ -30,12 +30,15 @@ usage() {
 
 Сборка и запуск
   build   [-d устройство] [-o iOS]          tuist generate + сборка; печатает только ошибки;
-                                            после сборки обновляет Localizable.xcstrings модулей
+                                            после сборки обновляет каталоги строк модулей
+                                            и печатает строки без перевода
   run     [-d …] [-o …] [-r маршрут] [--mock] [--access limited|denied|notDetermined]
-          [--log-actions] [--no-build] [--show]
+          [--lang ru|en|es|de|fr|zh-Hans] [--log-actions] [--no-build] [--show]
                                             собрать, установить и запустить приложение;
                                             --access (только с --mock) — доступ к галерее:
-                                            баннер, заглушка или онбординг
+                                            баннер, заглушка или онбординг; --lang — язык
+                                            интерфейса (без него — как выбрали система
+                                            и настройки приложения)
   stop                                      завершить приложение
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
@@ -49,7 +52,8 @@ usage() {
 
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
-                                            (с флагами последнего run: --mock, --access, --log-actions)
+                                            (с флагами последнего run: --mock, --access, --lang,
+                                            --log-actions)
   url     <ссылка>                          открыть spacely://… как из другого приложения;
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
@@ -142,27 +146,33 @@ build() {
 }
 
 # Переносит строки из кода в Localizable.xcstrings модулей (Xcode IDE делает это сам только
-# для таргетов, где каталог лежит рядом с кодом; у статических фреймворков Tuist он в bundle-таргете).
+# для таргетов, где каталог лежит рядом с кодом; у статических фреймворков Tuist он в bundle-таргете),
+# проставляет русские значения (иначе в бандле не будет ru.lproj) и печатает строки без перевода.
 sync_strings() {
     local objects="$DERIVED/Build/Intermediates.noindex/Spacely.build/Debug-iphonesimulator"
-    local catalog module dir changed=()
-    for catalog in "$ROOT"/Modules/*/*/Resources/Localizable.xcstrings "$ROOT"/App/Resources/Localizable.xcstrings \
-        "$ROOT"/App/Widgets/Resources/Localizable.xcstrings; do
+    local catalog module dir catalogs=() before=() changed=() i
+    for catalog in "$ROOT"/Modules/*/*/Resources/*.xcstrings "$ROOT"/App/Resources/*.xcstrings \
+        "$ROOT"/App/Widgets/Resources/*.xcstrings; do
         [[ -f "$catalog" ]] || continue
+        catalogs+=("$catalog")
+        before+=("$(shasum "$catalog")")
+        [[ "$(basename "$catalog")" == Localizable.xcstrings ]] || continue
         module="$(basename "$(dirname "$(dirname "$catalog")")")"
         [[ "$module" == "App" ]] && module="Spacely"
         [[ "$module" == "Widgets" ]] && module="SpacelyWidgets"
         dir="$objects/$module.build/Objects-normal/arm64"
         compgen -G "$dir/*.stringsdata" >/dev/null || continue
-        local before
-        before="$(shasum "$catalog")"
         xcrun xcstringstool sync "$catalog" --stringsdata "$dir"/*.stringsdata
-        [[ "$(shasum "$catalog")" != "$before" ]] && changed+=("${catalog#"$ROOT"/}")
+    done
+    /usr/bin/python3 "$ROOT/scripts/xcstrings.py" fill-source "${catalogs[@]}"
+    for i in "${!catalogs[@]}"; do
+        [[ "$(shasum "${catalogs[$i]}")" != "${before[$i]}" ]] && changed+=("${catalogs[$i]#"$ROOT"/}")
     done
     if [[ ${#changed[@]} -gt 0 ]]; then
         echo "Обновлены каталоги строк:"
         printf '  %s\n' "${changed[@]}"
     fi
+    (cd "$ROOT" && /usr/bin/python3 scripts/xcstrings.py check "${catalogs[@]#"$ROOT"/}")
     return 0
 }
 
@@ -194,7 +204,8 @@ cmd_build() {
 }
 
 cmd_run() {
-    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" do_build=1 show=0
+    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" lang="-"
+    local do_build=1 show=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -d) device="$2"; shift 2 ;;
@@ -202,6 +213,7 @@ cmd_run() {
             -r) route="$2"; shift 2 ;;
             --mock) mock="YES"; shift ;;
             --access) access="$2"; shift 2 ;;
+            --lang) lang="$2"; shift 2 ;;
             --log-actions) log_actions="YES"; shift ;;
             --no-build) do_build=0; shift ;;
             --show) show=1; shift ;;
@@ -215,22 +227,25 @@ cmd_run() {
     [[ $do_build -eq 1 ]] && build "$udid"
     [[ -d "$APP_PATH" ]] || die "нет собранного приложения: $APP_PATH"
     xcrun simctl install "$udid" "$APP_PATH"
-    echo "$mock $log_actions $access" >"$LAUNCH_FILE"
-    launch "$udid" "$route" "$mock" "$log_actions" "$access"
+    echo "$mock $log_actions $access $lang" >"$LAUNCH_FILE"
+    launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang"
     local extras=""
     [[ -n "$route" ]] && extras+=", маршрут $route"
     [[ "$mock" == YES ]] && extras+=", моки"
     [[ "$access" != "-" ]] && extras+=", доступ $access"
+    [[ "$lang" != "-" ]] && extras+=", язык $lang"
     [[ "$log_actions" == YES ]] && extras+=", лог действий"
     echo "Запущено на $device (iOS $os, $udid)$extras."
     echo "stdout приложения: $APP_LOG"
 }
 
 launch() {
-    local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}"
+    local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}" lang="${6:--}"
     local args=(-SpacelyMock "$mock" -SpacelyLogActions "$log_actions")
     [[ -n "$route" ]] && args+=(-SpacelyRoute "$route")
     [[ "$access" != "-" ]] && args+=(-SpacelyAccess "$access")
+    # The argument domain takes precedence over the language chosen in the app settings.
+    [[ "$lang" != "-" ]] && args+=(-AppleLanguages "($lang)")
     xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     rm -f "$APP_LOG"
     local attempt
@@ -251,9 +266,9 @@ cmd_stop() {
 
 cmd_open() {
     [[ $# -ge 1 ]] || die "укажите маршрут, например browser/videos"
-    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-"
-    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access <"$LAUNCH_FILE"
-    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}"
+    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-" lang="-"
+    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access lang <"$LAUNCH_FILE"
+    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}" "${lang:--}"
     echo "Открыто: $route"
 }
 

@@ -1,11 +1,17 @@
 import XCTest
 
 extension XCUIApplication {
-    /// Same launch arguments as `scripts/sim.sh run`.
+    /// Same launch arguments as `scripts/sim.sh run`. Tests look for Russian labels, so the app runs in Russian
+    /// whatever the simulator language is; `language: nil` keeps the language the system and the app settings pick.
     @MainActor
-    static func spacely(route: String? = nil, mock: Bool = true, access: String? = nil) -> XCUIApplication {
+    static func spacely(
+        route: String? = nil, mock: Bool = true, access: String? = nil, language: String? = "ru"
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-SpacelyMock", mock ? "YES" : "NO"]
+        if let language {
+            app.launchArguments += ["-AppleLanguages", "(\(language))"]
+        }
         if let route {
             app.launchArguments += ["-SpacelyRoute", route]
         }
