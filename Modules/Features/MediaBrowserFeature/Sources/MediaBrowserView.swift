@@ -96,15 +96,24 @@ public struct MediaBrowserView: View {
         }
     }
 
+    private static let gridTopID = "browser.gridTop"
+
     private var grid: some View {
-        ScrollView {
-            header
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(store.visibleEntries) { entry in
-                    cell(entry)
+        ScrollViewReader { proxy in
+            ScrollView {
+                header
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .id(Self.gridTopID)
+                LazyVGrid(columns: columns, spacing: 2) {
+                    ForEach(store.visibleEntries) { entry in
+                        cell(entry)
+                    }
                 }
+            }
+            // The scroll view keeps its offset in points, which lands on other files once rows change height.
+            .onChange(of: store.columns) {
+                proxy.scrollTo(Self.gridTopID, anchor: .top)
             }
         }
     }
