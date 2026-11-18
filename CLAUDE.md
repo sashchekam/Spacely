@@ -137,6 +137,9 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
 - iOS 26: пока открыто меню быстрых действий SpringBoard (Liquid Glass), XCTest перед каждым действием ждёт его
   затихания 60 с — открывай меню в тестах как можно реже; пункт меню находится по названию, а его `identifier` —
   тип действия (ссылка `AppRoute`).
+- `completion` у `withAnimation` ждёт все анимации транзакции, в том числе у экранов вне окна (корень
+  `NavigationStack` под открытым списком) — их анимация не идёт, и `completion` не вызывается никогда. Конец перехода,
+  от которого зависит состояние, отсчитывай по времени (`LaunchSplash.dissolve`).
 - Шаблон Info.plist Tuist ставит `UIRequiredDeviceCapabilities = armv7` — переопределено в `Project.swift`, иначе iOS 26 не запускает приложение.
 - `simctl privacy grant photos` на PhotoKit не действует (статус остаётся `notDetermined`) — доступ выдаёт
   `scripts/sim.sh allow-photos`. Системный диалог доступа не оставляй открытым: при перезапуске приложения iOS 17

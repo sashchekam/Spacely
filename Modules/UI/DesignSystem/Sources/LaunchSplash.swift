@@ -145,12 +145,7 @@ public struct LaunchSplash<Content: View>: View {
         }
         if reduceMotion || visibleFrame(of: target) == nil {
             dissolvesInPlace = true
-            withAnimation(.easeOut(duration: 0.25)) {
-                isContentRevealed = true
-                step = .dissolved
-            } completion: {
-                onFinished()
-            }
+            await dissolve(duration: 0.25)
             return
         }
         withAnimation(.easeOut(duration: 0.3)) {
@@ -162,12 +157,23 @@ public struct LaunchSplash<Content: View>: View {
             step = .shrunk
         }
         guard (try? await Task.sleep(for: .milliseconds(350))) != nil else { return }
-        withAnimation(.easeOut(duration: 0.35)) {
+        await dissolve(duration: 0.35)
+    }
+
+    /// Фон растворяется, содержимое проявляется; сплэш уходит из состояния, когда анимация отыграла.
+    ///
+    /// Конец отсчитывается по времени, а не `completion` у `withAnimation`: та ждёт все анимации транзакции, а
+    /// проявление содержимого анимирует и экраны вне окна (ссылка при запуске открыла список — обзор лежит под ним
+    /// в `NavigationStack`), их анимация не идёт, и `completion` не вызывается.
+    private func dissolve(duration: Double) async {
+        withAnimation(.easeOut(duration: duration)) {
             isContentRevealed = true
             step = .dissolved
-        } completion: {
-            onFinished()
         }
+        // И при отмене `.task` (фаза сменилась, пока сплэш растворялся по страховочному таймеру): новый переход
+        // не начнётся — сплэш уже не `.covering`, — и уйти из состояния он должен здесь.
+        try? await Task.sleep(for: .seconds(duration))
+        onFinished()
     }
 
     private enum Step: Int, Comparable {
