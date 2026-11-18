@@ -62,6 +62,7 @@ usage() {
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
   state                                     напечатать состояние AppFeature в stdout приложения
+  shake                                     встряхнуть устройство — меню отладки (Debug-сборка)
   log     [N]                               последние N строк stdout приложения (дамп state,
                                             --log-actions)
   oslog   [-c категория] [--last 5m] [--debug] [-f]
@@ -292,6 +293,12 @@ cmd_url() {
 
 notify() {
     xcrun simctl spawn "$(current_udid)" notifyutil -p "app.spacely.Spacely.debug.$1"
+}
+
+# The notification Simulator's Device → Shake posts; UIKit in the simulator turns it into a shake event.
+cmd_shake() {
+    xcrun simctl spawn "$(current_udid)" notifyutil -p com.apple.UIKit.SimulatorShake
+    echo "Встряхнуто"
 }
 
 cmd_shot() {
@@ -546,6 +553,7 @@ case "$command" in
     url) cmd_url "$@" ;;
     shot) cmd_shot "$@" ;;
     state) cmd_state ;;
+    shake) cmd_shake ;;
     log) cmd_log "$@" ;;
     oslog) cmd_oslog "$@" ;;
     test) cmd_test "$@" ;;

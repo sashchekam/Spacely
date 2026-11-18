@@ -16,12 +16,13 @@ scripts/sim.sh run -r browser/videos --mock      # собрать, устано�
 scripts/sim.sh shot browser                       # → .build/screenshots/browser.png, открыть через Read
 scripts/sim.sh open settings                      # другой экран (быстрый перезапуск без сборки)
 scripts/sim.sh state                              # дамп AppFeature.State (customDump) из stdout приложения
+scripts/sim.sh shake                              # встряхнуть устройство — меню отладки поверх текущего экрана
 scripts/sim.sh oslog --last 10m                   # логи приложения и виджета (unified log, Logger.<категория>)
 ```
 
 - Маршруты — `AppRoute` в `Modules/Features/AppFeature/Sources/AppRoute.swift`:
   `overview`, `pick` (обзор + `PhotosPicker`), `onboarding`, `browser/<категория>`, `compare/<категория>?item=<id>`,
-  `settings`, `compress`, `compress/<категория>`, `progress`. Категории: `videos`, `large-videos`, `raw`, `screenshots`,
+  `settings`, `compress`, `compress/<категория>`, `progress`, `debug` (меню отладки, только Debug). Категории: `videos`, `large-videos`, `raw`, `screenshots`,
   `photos`. Быстрые действия на иконке — те же ссылки (`UIApplicationShortcutItems` в `Project.swift`).
 - Сравнение: с `--mock` — `compare/videos?item=preview-video-1` (id моков — `preview-…`, `MediaItem.previewLibrary`);
   на настоящей галерее id берётся из `scripts/sim.sh state | grep 'id: "'` после `run -r browser/photos`.
