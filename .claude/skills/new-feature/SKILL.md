@@ -35,6 +35,19 @@ description: Add a new module to Spacely — a TCA feature screen (reducer + vie
 - Соответствия `Path.State`/`Destination.State` делай расширениями (`extension AppFeature.Path.State: Equatable, Sendable { }`),
   `@Reducer(state: .equatable)` устарел.
 - Не включай `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` в TCA-модулях: `@Reducer` перестаёт компилироваться.
+- API — то, что останется в TCA 2.0 (трейт `ComposableArchitecture2Deprecations` в `Tuist/Package.swift` предупреждает
+  об остальном; предупреждение исправляй, а не оставляй):
+  - скоуп без `state:` — `store.scope(\.child, action: \.child)`, в редьюсере `Scope(\.child, action: \.child) { … }`;
+  - шторки и алерты — от `PresentationState`: `$store.scope(\.$destination, action: \.destination)`,
+    `.alert($store.scope(\.$alert, action: \.alert))`;
+  - последовательная работа — внутри одного `.run`, а не `.concatenate`; отменить другой эффект там же —
+    `Task.cancel(id: CancelID.x)`; `.map` у эффектов не используй;
+  - реакция на изменение поля — `BindingReducer().onChange(of: \.x) { oldValue, state in …; return .none }`
+    (`state` — `inout`), без вложенного `Reduce`;
+  - анимация из View — `withAnimation(.default) { _ = store.send(.x) }`, из эффекта — `await send(.x, animation: …)`;
+  - не вызывай `store.send` из кода, который срабатывает синхронно, пока редьюсер обрабатывает действие
+    (наблюдатель состояния, сеттер `Binding`, вызванный изменением состояния): TCA пишет «Sent '…' while an action
+    was being processed», в 2.0 это станет падением.
 - Сервисы — только через клиентов из `SpacelyCore` (`@DependencyClient`), с `testValue` и `previewValue`;
   живые реализации подставляются в `App/Sources/AppDependencies.swift`.
 - Всем интерактивным элементам — `accessibilityIdentifier("<экран>.<элемент>")` для UI-тестов.

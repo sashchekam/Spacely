@@ -14,7 +14,7 @@
 
 ## Принятые решения
 
-- **Архитектура — TCA 1.26** (The Composable Architecture): у каждого экрана `@Reducer` + View, состояние — `@ObservableState`-структуры. TCA подключена через `Tuist/Package.swift` (`tuist install`), версии зафиксированы в `Tuist/Package.resolved`.
+- **Архитектура — TCA 1.26** (The Composable Architecture): у каждого экрана `@Reducer` + View, состояние — `@ObservableState`-структуры. TCA подключена через `Tuist/Package.swift` (`tuist install`), версии зафиксированы в `Tuist/Package.resolved`. Включён трейт `ComposableArchitecture2Deprecations`: код пишется на API, которое останется в TCA 2.0 (скоуп без `state:`, `\.$destination`, без `.concatenate`, новый `onChange`), остальное компилятор помечает предупреждением.
 - **Tuist:** один `Project.swift` со всеми таргетами; граф модулей описан в одном месте — `Tuist/ProjectDescriptionHelpers/Module.swift`. Разделить на несколько проектов в workspace можно позже без изменения кода.
 - **Тип модулей:** `.staticFramework`, внешние пакеты — тоже статические (в приложении одна копия TCA и swift-dependencies). Если SwiftUI Previews начнут сбоить — переключить Debug-сборку на динамические фреймворки через helper (вместе с пакетами Point-Free).
 - **Сгенерированные файлы** (`*.xcodeproj`, `*.xcworkspace`, `Derived/`) — в `.gitignore`; источник правды — манифесты Tuist.
@@ -323,7 +323,7 @@ Spacely/
 | `BGContinuedProcessingTask` и `beginBackgroundTask` в симуляторе не проверить честно | Логика паузы и продолжения — юнит-тестами на `FakeActivity`; поведение системы — на устройстве (этап 5, последний пункт) |
 | Кастомный этап миграции SwiftData: удаление в `didMigrate` на iOS 17 не срабатывает (проверено на симуляторе 17.0 при переходе на `SchemaV2`) | Миграции — лёгкие; данные, которые нужно пересобрать (кэш сканера), сбрасывает их владелец: новая `ChangeTokenStorage.cacheFormatVersion` → сканирование с нуля. Миграцию проверять на хранилище предыдущей версии на iOS 17 |
 | «Фото» не соберут Live Photo из сжатой пары, если в файлах не совпадут идентификаторы | Компрессоры переносят `MakerApple` «17» и метаданные видео; интеграционный тест очереди проверяет, что результат — Live Photo. На устройстве — с настоящими Live Photo (этап 7) |
-| Обновления TCA ломают API (например, 2.0) | Версия зафиксирована в `Package.resolved`, обновление — отдельной задачей с прогоном всех тестов |
+| Обновления TCA ломают API (например, 2.0) | Версия зафиксирована в `Package.resolved`, обновление — отдельной задачей с прогоном всех тестов. Трейт `ComposableArchitecture2Deprecations` заранее помечает API, которого не будет в 2.0; после обновления 1.x — проход с `ComposableArchitecture2DeprecationOverloads` (ловит больше, но замедляет сборку) |
 
 ## Открытые вопросы
 

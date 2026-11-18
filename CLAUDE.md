@@ -101,6 +101,8 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
 ## Архитектура
 
 - **TCA 1.26** (The Composable Architecture), Tuist 4, Swift 6 со строгой конкурентностью, iOS 17+.
+  TCA подключена с трейтом `ComposableArchitecture2Deprecations`: компилятор предупреждает об API, которого не будет
+  в 2.0 — такие предупреждения исправляй сразу (замены — в скиле new-feature, «Правила TCA в проекте»).
 - Модули описаны в одном месте — `Tuist/ProjectDescriptionHelpers/Module.swift`; все `.staticFramework`.
   - `Modules/Core/*` — логика без UI. `SpacelyCore` — доменные типы и клиенты зависимостей (интерфейсы).
   - `Modules/UI/DesignSystem` — общие SwiftUI-компоненты.
