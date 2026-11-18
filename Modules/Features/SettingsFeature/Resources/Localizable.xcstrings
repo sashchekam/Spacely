@@ -441,46 +441,6 @@
         }
       }
     },
-    "По умолчанию — язык системы, а если Spacely его не поддерживает — английский." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standardmäßig nutzt Spacely die Systemsprache oder Englisch, falls sie nicht unterstützt wird."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By default, Spacely uses the system language, or English if it doesn't support it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De forma predeterminada, Spacely usa el idioma del sistema o el inglés si no lo admite."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Par défaut, Spacely utilise la langue du système, ou l'anglais si elle n'est pas prise en charge."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По умолчанию — язык системы, а если Spacely его не поддерживает — английский."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认使用系统语言；如果 Spacely 不支持该语言，则使用英语。"
-          }
-        }
-      }
-    },
     "Позже" : {
       "localizations" : {
         "de" : {

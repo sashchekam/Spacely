@@ -17,6 +17,8 @@ public struct SettingsView: View {
                 statistics
             }
 
+            languageSection
+
             Section {
                 Picker(selection: $store.settings.preset) {
                     ForEach(CompressionPreset.allCases, id: \.self) { preset in
@@ -80,8 +82,6 @@ public struct SettingsView: View {
                 Text("Пропущенные файлы не выбираются автоматически, но их можно выбрать вручную.", bundle: .module)
             }
 
-            languageSection
-
             Section {
                 Label {
                     Text("Всё обрабатывается на устройстве — файлы никуда не отправляются.", bundle: .module)
@@ -120,8 +120,6 @@ public struct SettingsView: View {
         } footer: {
             if store.needsRestart {
                 Text("Язык сменится, когда вы снова откроете Spacely.", bundle: .module)
-            } else {
-                Text("По умолчанию — язык системы, а если Spacely его не поддерживает — английский.", bundle: .module)
             }
         }
     }
