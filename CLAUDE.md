@@ -71,6 +71,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
   «прогноз сканера против факта» и предлагаемые `CompressionTuning` в `.build/calibration/`;
+- меню отладки (`DebugMenuFeature`, только Debug): встряска — `scripts/sim.sh shake` (в UI-тесте — Darwin-уведомление
+  `com.apple.UIKit.SimulatorShake`, см. `DebugMenuUITests`) или маршрут `debug`; коммит, ветку и дату сборки пишет
+  `scripts/build-stamp.sh` в `BuildStamp.plist` бандла (фаза «Build stamp» таргета `Spacely`), читает `BuildInfoClient`;
 - `scripts/app-icon.sh` — иконка приложения: SVG из макета → три PNG 1024 (светлая, тёмная, тонированная, без
   альфа-канала) в `AppIcon.appiconset` и знак экрана запуска `LaunchMark` (132 pt, @2x/@3x, прозрачный);
   геометрия и цвета — в самом скрипте (та же геометрия — `SpacelyMark` в SwiftUI), нужен `rsvg-convert` (librsvg);
@@ -168,6 +171,11 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
 - `@Reducer` не компилируется с `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` («circular reference») —
   MainActor по умолчанию включён только в `DesignSystem` и `App`.
 - `simctl openurl` в iOS 26 показывает системный диалог подтверждения — для навигации используй `sim.sh open`.
+  Неотвеченный диалог остаётся висеть поверх всего и после перезапуска приложения — убирает его перезагрузка
+  симулятора (`xcrun simctl shutdown <udid> && xcrun simctl boot <udid>`).
+- Меню отладки — отдельное `@Presents debugMenu`, а не `Destination`: поверх открытой шторки его показывает сама
+  шторка (у корня уже есть модальное окно), иначе — тот же `.sheet` корня, что и `destination` (`AppView.rootSheet`).
+  Встряску ловит расширение `UIWindow` в `App`: окно создаёт SwiftUI, своего подкласса не подставить.
 - iOS 26: пока открыто меню быстрых действий SpringBoard (Liquid Glass), XCTest перед каждым действием ждёт его
   затихания 60 с — открывай меню в тестах как можно реже; пункт меню находится по названию, а его `identifier` —
   тип действия (ссылка `AppRoute`).
