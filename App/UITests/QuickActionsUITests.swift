@@ -3,13 +3,16 @@ import XCTest
 /// On iOS 26 SpringBoard never settles while the menu is open (Liquid Glass), and XCTest waits 60 s before each
 /// interaction. So the menu is opened only twice per test: the links of all items are checked by identifier (the action
 /// type), and only two are tapped.
+///
+/// Items are found by identifier: SpringBoard shows the titles in the simulator language. Launched from the icon, the
+/// app also follows the simulator language (English or Russian), not the Russian of the other UI tests.
 final class QuickActionsUITests: XCTestCase {
     /// Same order as in `Project.swift`.
-    private static let actions: [(title: String, link: String)] = [
-        ("Сжать видео", "spacely://browser/videos"),
-        ("Сжать скриншоты", "spacely://browser/screenshots"),
-        ("Сжать фото", "spacely://browser/photos"),
-        ("Выбрать вручную", "spacely://pick"),
+    private static let actions: [(titles: Set<String>, link: String)] = [
+        (["Сжать видео", "Compress Videos"], "spacely://browser/videos"),
+        (["Сжать скриншоты", "Compress Screenshots"], "spacely://browser/screenshots"),
+        (["Сжать фото", "Compress Photos"], "spacely://browser/photos"),
+        (["Выбрать вручную", "Choose Manually"], "spacely://pick"),
     ]
 
     @MainActor
@@ -32,17 +35,18 @@ final class QuickActionsUITests: XCTestCase {
 
         openQuickActions()
         for action in Self.actions {
-            let item = springboard.buttons[action.title]
-            XCTAssertTrue(item.exists, "Нет быстрого действия «\(action.title)»")
-            XCTAssertEqual(item.identifier, action.link, "Ссылка быстрого действия «\(action.title)»")
+            let item = springboard.buttons[action.link]
+            XCTAssertTrue(item.exists, "Нет быстрого действия \(action.link)")
+            XCTAssertTrue(
+                action.titles.contains(item.label), "Название быстрого действия \(action.link): \(item.label)")
         }
         screenshot("quick-actions-menu", of: springboard)
-        springboard.buttons["Сжать видео"].tap()
+        springboard.buttons[Self.actions[0].link].tap()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         // The list opens under the splash right away, while onboarding appears only after the overview has checked
         // access.
-        let browser = app.navigationBars["Видео"]
+        let browser = app.navigationBars.matching(NSPredicate(format: "identifier IN {'Видео', 'Videos'}")).firstMatch
         let onboarding = app.buttons["onboarding.next"]
         let deadline = Date.now.addingTimeInterval(15)
         while app.launchSplash.exists || !(browser.exists || onboarding.exists), Date.now < deadline {
@@ -61,7 +65,7 @@ final class QuickActionsUITests: XCTestCase {
         screenshot("quick-action-launch", of: app)
 
         openQuickActions()
-        springboard.buttons["Выбрать вручную"].tap()
+        springboard.buttons[Self.actions[3].link].tap()
         XCTAssertTrue(photosPicker(in: app).waitForExistence(timeout: 10), "Не открылся выбор фото")
         XCTAssertFalse(browser.exists)
         screenshot("quick-action-pick", of: app)
@@ -80,7 +84,7 @@ final class QuickActionsUITests: XCTestCase {
         }
         icon.press(forDuration: 1.5)
         XCTAssertTrue(
-            springboard.buttons[Self.actions[0].title].waitForExistence(timeout: 5),
+            springboard.buttons[Self.actions[0].link].waitForExistence(timeout: 5),
             "Не открылось меню быстрых действий: \(springboard.buttons.allElementsBoundByIndex.map(\.label))",
             file: file, line: line)
     }

@@ -2,8 +2,8 @@ import XCTest
 
 /// The "Can free up" Home Screen widget.
 ///
-/// SpringBoard labels follow the simulator language (English or Russian). The test presses Home, so don't run other UI
-/// tests on the same simulator in parallel.
+/// SpringBoard labels, the widget and the app opened from it follow the simulator language (English or Russian), not the
+/// Russian of the other UI tests. The test presses Home, so don't run other UI tests on the same simulator in parallel.
 final class WidgetsUITests: XCTestCase {
     @MainActor
     private var springboard: XCUIApplication {
@@ -32,22 +32,27 @@ final class WidgetsUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         let widget = addMediumWidget()
-        let videos = widget.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Видео'")).firstMatch
+        let videos = widget.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Видео' OR label BEGINSWITH 'Videos'")
+        ).firstMatch
         XCTAssertTrue(videos.waitForExistence(timeout: 10), "Виджет не отрисовался:\n\(widget.debugDescription)")
         XCTAssertTrue(videos.label.contains("≈"), "У «Видео» нет суммы: \(videos.label)")
         screenshot("widget-medium", of: springboard)
 
         videos.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        XCTAssertTrue(app.navigationBars["Видео"].waitForExistence(timeout: 10), "Строка «Видео» не открыла список")
+        let browser = app.navigationBars.matching(NSPredicate(format: "identifier IN {'Видео', 'Videos'}")).firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 10), "Строка «Видео» не открыла список")
         screenshot("widget-opened-videos", of: app)
 
         XCUIDevice.shared.press(.home)
-        let summary = widget.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Можно освободить'")).firstMatch
+        let summary = widget.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'Можно освободить' OR label BEGINSWITH 'Can Be Freed Up'")
+        ).firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 10))
         summary.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        XCTAssertTrue(app.navigationBars["Видео"].waitForNonExistence(timeout: 10), "Касание по сумме не открыло обзор")
+        XCTAssertTrue(browser.waitForNonExistence(timeout: 10), "Касание по сумме не открыло обзор")
         XCTAssertTrue(freeable.exists)
 
         XCUIDevice.shared.press(.home)
@@ -85,12 +90,12 @@ final class WidgetsUITests: XCTestCase {
         result.tap()
 
         // The gallery starts with the small size; the medium one is the next page.
-        let preview = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Можно освободить'")).firstMatch
+        let title = "(label CONTAINS 'Можно освободить' OR label CONTAINS 'Can Be Freed Up')"
+        let preview = springboard.buttons.matching(NSPredicate(format: title)).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 5), file: file, line: line)
         preview.swipeLeft()
         let medium = springboard.buttons.matching(
-            NSPredicate(
-                format: "label CONTAINS 'Можно освободить' AND (value CONTAINS 'Medium' OR value CONTAINS 'Средний')")
+            NSPredicate(format: "\(title) AND (value CONTAINS 'Medium' OR value CONTAINS 'Средний')")
         ).firstMatch
         XCTAssertTrue(medium.waitForExistence(timeout: 5), "Нет среднего размера", file: file, line: line)
         addWidget.tap()

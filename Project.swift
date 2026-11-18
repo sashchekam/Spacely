@@ -2,7 +2,7 @@ import ProjectDescription
 import ProjectDescriptionHelpers
 
 /// Home Screen quick actions. The type is an `AppRoute` link opened by `QuickActions` in the app. The system shows at
-/// most four.
+/// most four. Titles are translated in `App/Resources/InfoPlist.xcstrings`, where the Russian title is the key.
 let quickActions: [Plist.Value] = [
     quickAction("Сжать видео", symbol: "video", route: "browser/videos"),
     quickAction("Сжать скриншоты", symbol: "camera.viewfinder", route: "browser/screenshots"),
@@ -51,6 +51,8 @@ let appTarget: Target = .target(
             "UIColorName": "LaunchBackground",
             "UIImageName": "LaunchMark",
         ],
+        // The prompts are shown from `App/Resources/InfoPlist.xcstrings` in every language, Russian included: edit the
+        // text there.
         "NSPhotoLibraryUsageDescription":
             "Spacely находит в галерее тяжёлые видео и фото и показывает, сколько места можно освободить. Файлы обрабатываются только на устройстве.",
         "NSPhotoLibraryAddUsageDescription":
@@ -176,7 +178,8 @@ let project = Project(
         .scheme(
             name: Constants.appName,
             buildAction: .buildAction(targets: [.target(Constants.appName)]),
-            testAction: .targets(allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage))),
+            testAction: .targets(
+                allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage))),
             runAction: .runAction(
                 configuration: .debug,
                 // The same flags scripts/sim.sh uses; enable them in Edit Scheme.
