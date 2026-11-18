@@ -121,7 +121,7 @@ private actor PreviewCompressionQueue {
                 }
                 if failing, number.isMultiple(of: 5) {
                     batch.jobs[index].status = .failed
-                    batch.jobs[index].failureMessage = "Файла больше нет в галерее"
+                    batch.jobs[index].failureMessage = String(localized: "Файла больше нет в галерее", bundle: .module)
                 } else {
                     batch.jobs[index].status = .completed
                     batch.jobs[index].resultSize = job.originalSize / 4

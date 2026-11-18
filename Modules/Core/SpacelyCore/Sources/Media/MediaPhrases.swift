@@ -21,10 +21,12 @@ public enum MediaPhrases {
         return first
     }
 
+    /// The type of a single file ("Video · 1:23"). Separate keys: the category names spelled the same in Russian are
+    /// plural in other languages ("Videos").
     public static func kindTitle(_ kind: MediaKind) -> String {
         switch kind {
-        case .video: String(localized: "Видео", bundle: .module)
-        case .photo: String(localized: "Фото", bundle: .module)
+        case .video: String(localized: "media.kind.video", defaultValue: "Видео", bundle: .module)
+        case .photo: String(localized: "media.kind.photo", defaultValue: "Фото", bundle: .module)
         }
     }
 
