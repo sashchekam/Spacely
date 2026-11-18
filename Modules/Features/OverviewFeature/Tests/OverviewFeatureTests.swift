@@ -36,6 +36,7 @@ struct OverviewFeatureTests {
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
             $0.photoLibrary.authorizationStatus = { .limited }
             $0.deviceStorage.current = { Self.storage }
             $0.libraryScanner.updates = {
@@ -68,7 +69,11 @@ struct OverviewFeatureTests {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
         var state = isolatedState()
         state.access = .full
-        let store = TestStore(initialState: state) { OverviewFeature() }
+        let store = TestStore(initialState: state) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
+        }
         #expect(store.state.isAnalyzingLibrary)
 
         await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 0, total: 2), items: []))) {
@@ -117,6 +122,8 @@ struct OverviewFeatureTests {
                 access: .full, scanPhase: .updating, summary: LibrarySummary(items: cached))
         ) {
             OverviewFeature()
+        } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
         }
         await store.send(.scanUpdated(LibraryScan(phase: .scanning(processed: 1, total: 2), items: items))) {
             $0.scanPhase = .scanning(processed: 1, total: 2)
@@ -134,6 +141,7 @@ struct OverviewFeatureTests {
         let store = TestStore(initialState: isolatedState()) {
             OverviewFeature()
         } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
             $0.photoLibrary.authorizationStatus = { .full }
             $0.deviceStorage.current = { Self.storage }
             $0.libraryScanner.updates = {
@@ -204,6 +212,7 @@ struct OverviewFeatureTests {
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
             $0.photoLibrary.authorizationStatus = { access }
             $0.deviceStorage.current = { Self.storage }
         }
@@ -222,6 +231,7 @@ struct OverviewFeatureTests {
         let store = TestStore(initialState: state) {
             OverviewFeature()
         } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
             $0.photoLibrary.authorizationStatus = { .denied }
             $0.deviceStorage.current = { Self.storage }
         }
@@ -239,6 +249,7 @@ struct OverviewFeatureTests {
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
+            $0.widgetSnapshot.update = { _ in }
             $0.photoLibrary.authorizationStatus = { .notDetermined }
             $0.deviceStorage.current = { Self.storage }
         }
@@ -277,6 +288,75 @@ struct OverviewFeatureTests {
             $0.isPickerPresented = false
         }
         await store.receive(\.delegate.compress, ["a", "b"])
+    }
+
+    /// Виджет видит то же, что обзор: итог по полным данным сканера и доступ к галерее.
+    @Test func summaryIsSentToWidget() async {
+        let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
+        let sent = LockIsolated<[WidgetSnapshot]>([])
+        let store = TestStore(initialState: OverviewFeature.State()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .limited }
+            $0.deviceStorage.current = { Self.storage }
+            $0.libraryScanner.updates = {
+                AsyncStream { continuation in
+                    continuation.yield(LibraryScan(phase: .scanning(processed: 1, total: 2), items: [items[0]]))
+                    continuation.yield(LibraryScan(phase: .upToDate, items: items))
+                    continuation.finish()
+                }
+            }
+            $0.compressionQueue.updates = { AsyncStream { $0.finish() } }
+            $0.widgetSnapshot.update = { snapshot in sent.withValue { $0.append(snapshot) } }
+        }
+        store.exhaustivity = .off
+
+        let task = await store.send(.task)
+        await store.receive(\.summaryComputed)
+        await task.cancel()
+        await store.finish()
+
+        // Пачка посреди сканирования с нуля в виджет не попадает — только итог.
+        #expect(sent.value == [WidgetSnapshot(access: .limited, summary: LibrarySummary(items: items))])
+    }
+
+    /// Без доступа сумм не будет — виджет узнаёт об этом сразу и предлагает открыть приложение.
+    @Test(arguments: [LibraryAccess.denied, .notDetermined])
+    func accessWithoutReadingIsSentToWidget(access: LibraryAccess) async {
+        let sent = LockIsolated<[WidgetSnapshot]>([])
+        let store = TestStore(initialState: OverviewFeature.State()) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { access }
+            $0.deviceStorage.current = { Self.storage }
+            $0.widgetSnapshot.update = { snapshot in sent.withValue { $0.append(snapshot) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.task) {
+            $0.access = access
+        }
+        await store.finish()
+        #expect(sent.value == [WidgetSnapshot(access: access)])
+    }
+
+    /// Доступ отозвали в «Настройках», пока приложение было свёрнуто.
+    @Test func revokedAccessIsSentToWidget() async {
+        let sent = LockIsolated<[WidgetSnapshot]>([])
+        let store = TestStore(initialState: OverviewFeature.State(access: .full)) {
+            OverviewFeature()
+        } withDependencies: {
+            $0.photoLibrary.authorizationStatus = { .denied }
+            $0.deviceStorage.current = { Self.storage }
+            $0.widgetSnapshot.update = { snapshot in sent.withValue { $0.append(snapshot) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.sceneBecameActive) {
+            $0.access = .denied
+        }
+        await store.finish()
+        #expect(sent.value == [WidgetSnapshot(access: .denied)])
     }
 
     @Test func openSettingsOpensSystemSettings() async {

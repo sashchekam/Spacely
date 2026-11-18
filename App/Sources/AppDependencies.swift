@@ -9,6 +9,7 @@ import PhotoLibrary
 import SpacelyCore
 import SwiftData
 import VideoCompressor
+import WidgetData
 
 /// Composition root: здесь живые реализации из Core-модулей подставляются в клиенты зависимостей,
 /// объявленные в SpacelyCore. Фичи видят только интерфейсы.
@@ -19,6 +20,9 @@ enum AppDependencies {
                 if options.useMocks {
                     // Все клиенты отдают previewValue — фейковые данные без доступа к галерее.
                     values.context = .preview
+                    // Кроме виджетов: суммы моков попадают на домашний экран симулятора — так их проще проверять
+                    // (`scripts/sim.sh run --mock [--access …]`). Обычный запуск перезапишет снимок.
+                    values.widgetSnapshot = .live()
                     if let access = options.mockAccess {
                         // Как в системе: после ответа в онбординге статус становится полным.
                         let current = LockIsolated(access)
@@ -37,6 +41,7 @@ enum AppDependencies {
             values.photoLibrary = .live()
             values.thumbnails = .live()
             values.deviceStorage = .live
+            values.widgetSnapshot = .live()
             values.compressionHistory = .live(history: history)
             values.libraryScanner = .live(modelContainer: modelContainer, history: history)
             values.compressionQueue = .live(

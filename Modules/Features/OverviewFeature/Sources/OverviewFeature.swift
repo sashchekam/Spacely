@@ -149,6 +149,8 @@ public struct OverviewFeature {
     var deviceStorage
     @Dependency(\.openURL)
     var openURL
+    @Dependency(\.widgetSnapshot)
+    var widgetSnapshot
 
     public init() { }
 
@@ -157,6 +159,7 @@ public struct OverviewFeature {
         case queue
         case settings
         case summary
+        case widget
     }
 
     /// `UIApplication.openSettingsURLString`: настройки приложения в «Настройках».
@@ -182,6 +185,9 @@ public struct OverviewFeature {
                 }
                 if access.canRead {
                     effects.append(observeLibrary(state))
+                } else {
+                    // Сумм без доступа не будет — виджет предложит открыть приложение.
+                    effects.append(updateWidget(WidgetSnapshot(access: access)))
                 }
                 return .merge(effects)
 
@@ -200,6 +206,9 @@ public struct OverviewFeature {
                     } else {
                         effects.append(observeLibrary(state))
                     }
+                }
+                if access != previous, !access.canRead {
+                    effects.append(updateWidget(WidgetSnapshot(access: access)))
                 }
                 return .merge(effects)
 
@@ -221,7 +230,9 @@ public struct OverviewFeature {
 
             case .summaryComputed(let summary):
                 state.summary = summary
-                return .none
+                // Виджет видит то же, что обзор: итог считается только по полным данным сканера.
+                guard let access = state.access else { return .none }
+                return updateWidget(WidgetSnapshot(access: access, summary: summary))
 
             case .storageLoaded(let storage):
                 state.storage = storage
@@ -302,6 +313,12 @@ public struct OverviewFeature {
             }
             .cancellable(id: CancelID.settings, cancelInFlight: true)
         )
+    }
+
+    /// Снимок для виджетов; новый отменяет ещё не записанный прежний.
+    private func updateWidget(_ snapshot: WidgetSnapshot) -> Effect<Action> {
+        .run { [widgetSnapshot] _ in await widgetSnapshot.update(snapshot) }
+            .cancellable(id: CancelID.widget, cancelInFlight: true)
     }
 
     /// Суммы считаются вне главного потока: в большой галерее это десятки тысяч прогнозов.

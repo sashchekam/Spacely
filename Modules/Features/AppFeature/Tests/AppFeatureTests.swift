@@ -63,6 +63,7 @@ struct AppFeatureTests {
                 }
             }
             $0.compressionQueue.updates = { AsyncStream { $0.finish() } }
+            $0.widgetSnapshot.update = { _ in }
         }
         store.exhaustivity = .off
 
@@ -271,11 +272,12 @@ struct AppFeatureTests {
 }
 
 extension DependencyValues {
-    /// Обзор при запуске: доступ к галерее, объём хранилища, пустые сканер и очередь.
+    /// Обзор при запуске: доступ к галерее, объём хранилища, пустые сканер и очередь, виджет без последствий.
     fileprivate mutating func launch(access: LibraryAccess) {
         photoLibrary.authorizationStatus = { access }
         deviceStorage.current = { DeviceStorage(totalCapacity: 10, availableCapacity: 5) }
         libraryScanner.updates = { AsyncStream { $0.finish() } }
         compressionQueue.updates = { AsyncStream { $0.finish() } }
+        widgetSnapshot.update = { _ in }
     }
 }
