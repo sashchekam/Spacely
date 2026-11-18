@@ -2,11 +2,10 @@ import AVFoundation
 import Foundation
 import SpacelyCore
 
-/// Перекодирование `AVAssetReader` → `AVAssetWriter`.
+/// `AVAssetReader` → `AVAssetWriter` transcoding.
 ///
-/// Ридер и писатель не потокобезопасны, поэтому всё взаимодействие с ними — на одной последовательной
-/// очереди (`queue`): подкачка дорожек (`requestMediaDataWhenReady`), завершение и отмена.
-/// Отсюда `@unchecked Sendable`.
+/// The reader and writer aren't thread-safe, so all interaction with them happens on one serial queue (`queue`):
+/// feeding tracks (`requestMediaDataWhenReady`), finishing and cancelling. Hence `@unchecked Sendable`.
 final class Transcoder: @unchecked Sendable {
     private let reader: AVAssetReader
     private let writer: AVAssetWriter
@@ -15,7 +14,7 @@ final class Transcoder: @unchecked Sendable {
     private let progress: @Sendable (Double) -> Void
     private let queue = DispatchQueue(label: "Spacely.VideoCompressor.Transcoder", qos: .userInitiated)
 
-    // Состояние — только на `queue`.
+    // Accessed only on `queue`.
     private var state: State = .idle
     private var continuation: CheckedContinuation<Void, any Error>?
     private var decimator: FrameDecimator
@@ -39,7 +38,8 @@ final class Transcoder: @unchecked Sendable {
         }
     }
 
-    /// - Parameter metadataSource: откуда взять метаданные файла (у композиции их нет — берутся из её файла).
+    /// - Parameter metadataSource: where to take file metadata from (a composition has none, so it comes from its
+    ///   file).
     init(
         asset: AVAsset,
         metadataSource: AVAsset,
@@ -66,7 +66,6 @@ final class Transcoder: @unchecked Sendable {
         }
         writer.metadata = EncodingSettings.metadata(metadata, removesLocation: removesLocation)
 
-        // Видео.
         let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: settings.videoReaderSettings)
         videoOutput.alwaysCopiesSampleData = false
         let videoSettings = settings.videoWriterSettings
@@ -78,7 +77,6 @@ final class Transcoder: @unchecked Sendable {
         videoInput.expectsMediaDataInRealTime = false
         var tracks = [Track(output: videoOutput, input: videoInput, isVideo: true)]
 
-        // Звук.
         if let audioTrack {
             switch settings.audio {
             case .none:
@@ -104,7 +102,7 @@ final class Transcoder: @unchecked Sendable {
             }
         }
 
-        // Дорожки метаданных Live Photo (момент кадра) — копией, без них «Фото» не соберут пару.
+        // Live Photo metadata tracks (still image time) are copied as is; without them Photos can't pair the files.
         for (metadataTrack, format) in livePhotoTracks {
             let output = AVAssetReaderTrackOutput(track: metadataTrack, outputSettings: nil)
             let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: format)
@@ -126,7 +124,7 @@ final class Transcoder: @unchecked Sendable {
         self.progress = progress
     }
 
-    /// Перекодировать файл. Отмена задачи прерывает работу и бросает `CancellationError`.
+    /// Cancelling the task stops the work and throws `CancellationError`.
     func run() async throws {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -137,11 +135,10 @@ final class Transcoder: @unchecked Sendable {
         }
     }
 
-    // MARK: - На очереди
+    // MARK: - On the queue
 
     private func start(_ continuation: CheckedContinuation<Void, any Error>) {
         self.continuation = continuation
-        // Задачу отменили ещё до старта.
         guard !isCancelRequested else {
             finish(with: .failure(CancellationError()))
             return
@@ -157,8 +154,9 @@ final class Transcoder: @unchecked Sendable {
         writer.startSession(atSourceTime: .zero)
         state = .running
         for index in tracks.indices {
-            // weak — на всякий случай: после `markAsFinished` вход отпускает блок (проверено тестом
-            // `transcoderIsReleased`), но после отмены это не задокументировано, а блок держит транскодер.
+            // `weak` just in case: after `markAsFinished` the input releases the block (checked by
+            // `transcoderIsReleased`), but after cancellation that isn't documented, and the block retains the
+            // transcoder.
             tracks[index].input.requestMediaDataWhenReady(on: queue) { [weak self] in self?.pump(index) }
         }
     }
@@ -210,7 +208,7 @@ final class Transcoder: @unchecked Sendable {
 
     private func cancel() {
         isCancelRequested = true
-        guard state == .running else { return }  // idle — проверит start, finishing — didFinishWriting.
+        guard state == .running else { return }  // idle: start checks it; finishing: didFinishWriting does.
         stopAll()
         finish(with: .failure(CancellationError()))
     }
@@ -239,24 +237,24 @@ final class Transcoder: @unchecked Sendable {
     private func report(_ time: CMTime) {
         guard duration > 0, time.isNumeric else { return }
         let value = min(max(time.seconds / duration, 0), 1)
-        // Не чаще, чем на каждый процент.
+        // At most once per percent.
         guard value - reportedProgress >= 0.01 else { return }
         reportedProgress = value
         progress(value)
     }
 }
 
-/// Метаданные парного видео Live Photo.
+/// Live Photo paired video metadata.
 ///
-/// «Фото» собирают Live Photo из кадра и видео с общим идентификатором: в кадре — `MakerApple` «17»,
-/// в видео — `com.apple.quicktime.content.identifier` (переносится с остальными метаданными файла)
-/// и дорожка метаданных с моментом кадра `com.apple.quicktime.still-image-time`.
+/// Photos pairs a still and a video by a shared identifier: `MakerApple` "17" in the still,
+/// `com.apple.quicktime.content.identifier` in the video (carried over with the rest of the file metadata) plus a
+/// metadata track with the still time `com.apple.quicktime.still-image-time`.
 enum LivePhotoMetadata {
     static let stillImageTimeIdentifier = "mdta/com.apple.quicktime.still-image-time"
     static let contentIdentifierKey = "com.apple.quicktime.content.identifier"
 
-    /// Дорожки метаданных, которые нужно скопировать: только у видео Live Photo (есть момент кадра).
-    /// Дорожки с геолокацией пропускаются, если её просили удалить.
+    /// Only Live Photo videos have them (the still time). Location tracks are skipped if location removal was
+    /// requested.
     static func tracks(of asset: AVAsset, removesLocation: Bool) async throws
         -> [(AVAssetTrack, CMFormatDescription)]
     {
@@ -274,9 +272,8 @@ enum LivePhotoMetadata {
     }
 }
 
-/// Прореживание кадров до заданной частоты: из кадров, попавших в одну «ячейку» длительностью 1/fps,
-/// остаётся первый. В среднем выходит ровно min(исходная, целевая) частота — в том числе 60 → 24
-/// и 59,94 → 30, где «каждый второй кадр» не работает.
+/// Drops frames down to the target rate: of the frames in one 1/fps slot, the first one stays. On average this gives
+/// exactly min(source, target) fps, including 60 → 24 and 59.94 → 30, where "every other frame" doesn't work.
 struct FrameDecimator {
     let maxFrameRate: Double?
     private var lastSlot = Int64.min
@@ -287,7 +284,7 @@ struct FrameDecimator {
 
     mutating func shouldKeep(_ time: CMTime) -> Bool {
         guard let maxFrameRate, time.isNumeric else { return true }
-        // Небольшой запас против ошибок округления (2/60 · 30 = 0,99999…).
+        // A small margin against rounding errors (2/60 · 30 = 0.99999…).
         let slot = Int64((time.seconds * maxFrameRate + 1e-3).rounded(.down))
         guard slot > lastSlot else { return false }
         lastSlot = slot

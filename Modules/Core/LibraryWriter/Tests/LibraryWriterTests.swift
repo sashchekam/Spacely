@@ -6,7 +6,7 @@ import Testing
 
 @testable import LibraryWriter
 
-/// Правила переноса без PhotoKit. Перенос на настоящей галерее — `SpacelyIntegrationTests`.
+/// Transfer on the real library is covered by `SpacelyIntegrationTests`.
 struct TransferredMetadataTests {
     typealias Album = TransferredMetadata.Album
 

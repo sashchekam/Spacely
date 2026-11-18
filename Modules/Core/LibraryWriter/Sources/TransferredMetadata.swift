@@ -2,32 +2,30 @@ import CoreLocation
 import Foundation
 import Photos
 
-/// Метаданные оригинала, которые переносятся в новый ассет (спецификация, «Что переносится в новый ассет»).
+/// Original metadata transferred to the new asset (spec: "What is transferred to the new asset").
 ///
-/// | Данные | Перенос |
+/// | Data | Transferred |
 /// | --- | --- |
-/// | Дата съёмки | да — иначе файл окажется в конце галереи |
-/// | Геолокация | да, если не включено «Удалять геолокацию» |
-/// | Избранное, скрытое | да |
-/// | Обычные альбомы | да — `PHAssetCollectionChangeRequest` |
-/// | Общие альбомы | нет — API нет; файлы из них исключены по умолчанию |
-/// | Люди, подписи, лица | нет — «Фото» распознает лица заново |
-/// | EXIF | внутри файла, переносят компрессоры |
+/// | Capture date | yes, otherwise the file ends up at the end of the library |
+/// | Location | yes, unless "Remove location" is on |
+/// | Favorite, hidden | yes |
+/// | Regular albums | yes, `PHAssetCollectionChangeRequest` |
+/// | Shared albums | no, there's no API; their files are excluded by default |
+/// | People, captions, faces | no, Photos recognizes faces again |
+/// | EXIF | inside the file, carried over by the compressors |
 ///
-/// Дата и место берутся из «Фото», а не из файла: пользователь мог их поправить в «Информации».
+/// Date and location come from Photos, not from the file: the user may have edited them in Info.
 struct TransferredMetadata: @unchecked Sendable {
     var creationDate: Date?
-    /// `CLLocation` неизменяем — поэтому структура `@unchecked Sendable`.
+    /// `CLLocation` is immutable, hence `@unchecked Sendable`.
     var location: CLLocation?
     var isFavorite: Bool
     var isHidden: Bool
-    /// `localIdentifier` обычных альбомов, куда добавить новый ассет.
     var albumIDs: [String]
 
-    /// Альбом, в котором лежит оригинал.
     struct Album: Hashable {
         var id: String
-        /// Создан пользователем (`.albumRegular`), а не синхронизирован с компьютера, не общий и т. п.
+        /// Created by the user (`.albumRegular`), not synced from a computer, shared, etc.
         var isRegular: Bool
         var canAddAssets: Bool
     }
@@ -44,7 +42,7 @@ struct TransferredMetadata: @unchecked Sendable {
         self.location = removesLocation ? nil : location
         self.isFavorite = isFavorite
         self.isHidden = isHidden
-        // В общие и синхронизированные альбомы добавлять нельзя — PhotoKit бросит исключение.
+        // Shared and synced albums can't be added to: PhotoKit throws an exception.
         self.albumIDs = albums.filter { $0.isRegular && $0.canAddAssets }.map(\.id)
     }
 
@@ -69,21 +67,20 @@ struct TransferredMetadata: @unchecked Sendable {
         )
     }
 
-    /// Свойства нового ассета. Альбомы добавляются отдельно — им нужен placeholder.
+    /// Albums are added separately: they need a placeholder.
     func apply(to request: PHAssetChangeRequest) {
         if let creationDate {
             request.creationDate = creationDate
         }
-        // nil тоже записываем: место съёмки берётся из «Фото», а не из файла.
+        // Write nil as well: the location comes from Photos, not from the file.
         request.location = location
         request.isFavorite = isFavorite
         request.isHidden = isHidden
     }
 }
 
-/// Имя файла результата для «Информации» в «Фото»: имя оригинала с расширением результата.
-///
-/// `IMG_1234.JPG` → `IMG_1234.HEIC`, `IMG_1234.MOV` → `IMG_1234.MOV`. Регистр расширения — как у оригинала.
+/// The original's name with the result's extension, for Info in Photos: `IMG_1234.JPG` → `IMG_1234.HEIC`. The extension
+/// case follows the original.
 enum ResultFilename {
     static func make(originalFilename: String?, resultExtension: String) -> String? {
         guard let originalFilename, !originalFilename.isEmpty, !resultExtension.isEmpty else { return nil }

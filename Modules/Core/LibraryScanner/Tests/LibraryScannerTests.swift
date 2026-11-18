@@ -7,7 +7,7 @@ import Testing
 
 @testable import LibraryScanner
 
-/// Тесты идут последовательно на общем SwiftData-контейнере (см. `TestContainer`).
+/// Serialized: the tests share one SwiftData container (see `TestContainer`).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct LibraryScannerTests {
     let container: ModelContainer
@@ -33,7 +33,7 @@ struct LibraryScannerTests {
         .sampleProRAW(id: "r1"),
     ]
 
-    /// Первое сканирование и выгрузка приложения: в кэше вся галерея, токен сохранён.
+    /// First scan, then the app is terminated: the whole library is cached and the token saved.
     func scanOnce(_ library: FakeLibrary) async throws {
         let scanner = makeScanner(library)
         var updates = scanner.updates().makeAsyncIterator()
@@ -41,7 +41,7 @@ struct LibraryScannerTests {
         library.terminateObservers()
     }
 
-    // MARK: - Сканирование с нуля
+    // MARK: - Full scan
 
     @Test func firstScanReadsWholeLibraryWithProgress() async throws {
         let library = FakeLibrary(Self.library)
@@ -75,7 +75,7 @@ struct LibraryScannerTests {
         library.terminateObservers()
     }
 
-    // MARK: - Повторный запуск
+    // MARK: - Relaunch
 
     @Test func relaunchShowsCacheAndReadsOnlyChanges() async throws {
         let library = FakeLibrary(Self.library)
@@ -94,7 +94,7 @@ struct LibraryScannerTests {
         let expected = Set(Self.library.filter { $0.id != "s1" && $0.id != "v1" } + [added, edited])
         #expect(Set(scan.items) == expected)
         #expect(Set(try await cache.items()) == expected)
-        // Перечитаны только затронутые файлы, без сканирования с нуля.
+        // Only the affected files are reread, without a full scan.
         #expect(library.calls.allAssetIDs == callsBefore.allAssetIDs)
         #expect(Set(library.calls.itemIDs.dropFirst(callsBefore.itemIDs.count)) == ["p2", "v1", "s1"])
         #expect(tokens.load() == FakeLibrary.encode(1))
@@ -146,7 +146,7 @@ struct LibraryScannerTests {
         library.terminateObservers()
     }
 
-    // MARK: - Изменения на лету
+    // MARK: - Live changes
 
     @Test func liveChangesUpdateItems() async throws {
         let library = FakeLibrary(Self.library)
@@ -180,7 +180,7 @@ struct LibraryScannerTests {
         library.terminateObservers()
     }
 
-    // MARK: - История сжатий, доступ, сброс
+    // MARK: - Compression history, access, reset
 
     @Test func filesCreatedBySpacelyAreMarkedButNotCached() async throws {
         try await history.record(
@@ -207,7 +207,7 @@ struct LibraryScannerTests {
         let before = try #require(await updates.next(phase: .upToDate))
         #expect(!before.items.contains { $0.traits.contains(.compressedBySpacely) })
 
-        // Очередь записала результат в историю раньше, чем сканер увидел изменение галереи.
+        // The queue recorded the result before the scanner saw the library change.
         try await history.record(
             CompressionRecord(
                 originalAssetID: "v2", resultAssetID: "p1", kind: .photo,
@@ -249,7 +249,7 @@ struct LibraryScannerTests {
 }
 
 extension AsyncStream<LibraryScan>.Iterator {
-    /// Следующее состояние, подходящее под условие; промежуточные пропускаются.
+    /// Intermediate states are skipped.
     mutating func next(where predicate: (LibraryScan) -> Bool) async -> LibraryScan? {
         while let scan = await next() {
             if predicate(scan) {
@@ -265,7 +265,6 @@ extension AsyncStream<LibraryScan>.Iterator {
 }
 
 extension ChangeTokenStorage {
-    /// Токен в памяти теста.
     static func inMemory() -> Self {
         let box = TokenBox()
         return Self(load: { box.value }, save: { box.value = $0 })

@@ -1,17 +1,15 @@
 import Foundation
 
-/// Что известно об исходном видео. Сканер знает только размер, длительность и разрешение;
-/// компрессор (этап 3) дополняет данными дорожек из `AVAsset`.
+/// The scanner only knows size, duration and resolution; the compressor adds track data from `AVAsset`.
 public struct VideoSource: Hashable, Sendable {
     public var pixelWidth: Int
     public var pixelHeight: Int
     public var duration: TimeInterval
     public var fileSize: Int64
-    /// Частота кадров; `nil` — неизвестна.
     public var frameRate: Double?
-    /// Битрейт видеодорожки, бит/с; `nil` — оценивается по размеру файла.
+    /// bit/s; `nil` is estimated from the file size.
     public var videoBitrate: Int?
-    /// Битрейт звука, бит/с: `nil` — неизвестен, 0 — звука нет.
+    /// bit/s; `nil` if unknown, 0 if there's no audio.
     public var audioBitrate: Int?
     public var isHDR: Bool
 
@@ -41,9 +39,8 @@ public struct VideoSource: Hashable, Sendable {
             fileSize: item.fileSize, isHDR: item.traits.contains(.hdr))
     }
 
-    /// Парное видео Live Photo. Сканер знает только его размер: длительность, длинная сторона кадра
-    /// и частота — типичные для iPhone (`CompressionTuning`), пропорции — как у кадра.
-    /// `nil` — у файла нет парного видео.
+    /// A Live Photo's paired video. The scanner only knows its size: duration, long side and frame rate are typical
+    /// iPhone values (`CompressionTuning`), the aspect ratio matches the still. `nil` if the file has no paired video.
     public init?(pairedVideoOf item: MediaItem, tuning: CompressionTuning = .default) {
         guard item.hasPairedVideo, item.pixelWidth > 0, item.pixelHeight > 0 else { return nil }
         let long = Double(max(item.pixelWidth, item.pixelHeight))
@@ -55,60 +52,56 @@ public struct VideoSource: Hashable, Sendable {
             frameRate: tuning.livePhotoVideoFrameRate, isHDR: item.traits.contains(.hdr))
     }
 
-    /// Средний битрейт файла целиком, бит/с.
+    /// bit/s.
     public var totalBitrate: Int {
         guard duration > 0 else { return 0 }
         return Int((Double(fileSize) * 8 / duration).rounded())
     }
 }
 
-/// Параметры кодирования для конкретного видео.
 public struct VideoTarget: Hashable, Sendable {
     public var codec: VideoCodec
-    /// Размер кадра до применения `preferredTransform` (ориентация сохраняется).
+    /// Before applying `preferredTransform` (the orientation is preserved).
     public var pixelWidth: Int
     public var pixelHeight: Int
-    /// Ограничение частоты кадров; `nil` — исходная.
+    /// `nil` keeps the original.
     public var maxFrameRate: Double?
-    /// Битрейт видеодорожки, бит/с. Не превышает исходный.
+    /// bit/s, never above the source.
     public var videoBitrate: Int
-    /// Битрейт AAC, бит/с; `nil` — без звука.
+    /// bit/s; `nil` means no audio.
     public var audioBitrate: Int?
-    /// Сохраняем 10-бит HDR (HLG / Dolby Vision) — только в HEVC.
+    /// 10-bit HDR (HLG / Dolby Vision) is only kept in HEVC.
     public var preservesHDR: Bool
-    /// HDR переводится в SDR (H.264) — перед запуском нужно предупреждение.
+    /// HDR is converted to SDR (H.264); requires a warning before starting.
     public var convertsHDRToSDR: Bool
     public var duration: TimeInterval
 
-    /// Ожидаемый размер файла, байт.
+    /// Bytes.
     public var estimatedFileSize: Int64 {
         Int64((Double(videoBitrate + (audioBitrate ?? 0)) * duration / 8).rounded())
     }
 }
 
 extension VideoSettings {
-    /// Целевые параметры: разрешение и битрейт не выше исходных, ориентация и пропорции сохраняются.
-    /// `nil` — у файла нет длительности или размера кадра.
+    /// Resolution and bitrate never exceed the source; orientation and aspect ratio are preserved. `nil` if the file
+    /// has no duration or frame size.
     public func target(for source: VideoSource, tuning: CompressionTuning = .default) -> VideoTarget? {
         guard source.duration > 0, source.fileSize > 0, source.pixelWidth > 0, source.pixelHeight > 0 else {
             return nil
         }
         let size = resolution.fit(width: source.pixelWidth, height: source.pixelHeight)
 
-        // Битрейты дорожек исходника. Неизвестные оцениваются так, чтобы в сумме дать битрейт файла;
-        // звук при этом занимает не больше половины.
+        // Unknown track bitrates are estimated to add up to the file bitrate, with audio taking at most half.
         let total = source.totalBitrate
         let sourceAudio = source.audioBitrate ?? min(tuning.assumedSourceAudioBitrate, total / 2)
         let sourceVideo = max(1, source.videoBitrate ?? (total - sourceAudio))
 
-        // Звук.
         let audioBitrate: Int? =
             switch audio {
             case .removed: nil
             case .aac(let bitsPerSecond): sourceAudio > 0 ? min(bitsPerSecond, sourceAudio) : nil
             }
 
-        // Видео.
         let targetPixels = Double(size.width * size.height)
         var desired: Double
         switch bitrate {
@@ -126,10 +119,9 @@ extension VideoSettings {
         if codec == .h264 {
             desired *= tuning.h264BitrateMultiplier
         }
-        // Итоговый битрейт никогда не превышает исходный.
         let videoBitrate = max(1, min(Int(desired.rounded()), sourceVideo))
 
-        // Частота кадров: ограничение нужно, только если исходная выше (или неизвестна).
+        // A frame rate limit is needed only if the source is higher (or unknown).
         let maxFrameRate = frameRate.maxFramesPerSecond.flatMap { limit -> Double? in
             if let sourceRate = source.frameRate, sourceRate <= limit + 0.5 { return nil }
             return limit
@@ -150,7 +142,7 @@ extension VideoSettings {
 }
 
 extension VideoResolutionLimit {
-    /// Вписывает кадр в рамку с сохранением пропорций, без увеличения. Стороны чётные — так требуют кодеки.
+    /// Preserves the aspect ratio, never upscales. Sides are even, as codecs require.
     public func fit(width: Int, height: Int) -> (width: Int, height: Int) {
         guard let box = boundingBox else { return (width, height) }
         let long = Double(max(width, height))

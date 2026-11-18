@@ -2,7 +2,7 @@ import Testing
 
 @testable import SpacelyCore
 
-/// Проверка места перед обработкой файла (спецификация, «Порядок обработки одного файла», шаг 1).
+/// Spec: "Processing a single file", step 1.
 struct DiskSpaceTests {
     let megabyte: Int64 = 1_000_000
 

@@ -2,12 +2,11 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// Схема хранилища, версия 1. Не меняется: по ней мигрируют хранилища первых сборок (см. `SchemaV2`).
+/// Store schema, version 1. Frozen: stores from the first builds migrate from it (see `SchemaV2`).
 ///
-/// Модели плоские, без связей (SwiftData на iOS 17 нестабилен со связями); перечисления хранятся
-/// строками и битовыми масками, чтобы по ним работали предикаты. Модели — внутренние: наружу
-/// хранилища отдают доменные типы из `SpacelyCore`. Изменение моделей — только новой версией схемы
-/// и этапом в `SpacelyMigrationPlan`.
+/// Models are flat, without relationships (SwiftData on iOS 17 is unstable with them); enums are stored as strings and
+/// bit masks so predicates work on them. Models are internal: stores expose domain types from `SpacelyCore`. Change
+/// models only with a new schema version and a stage in `SpacelyMigrationPlan`.
 enum SchemaV1: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(1, 0, 0) }
 
@@ -15,7 +14,6 @@ enum SchemaV1: VersionedSchema {
         [CachedAsset.self, QueuedBatch.self, QueuedJob.self, HistoryEntry.self]
     }
 
-    /// Кэш сканера: метаданные файла галереи (`MediaItem`).
     @Model final class CachedAsset {
         @Attribute(.unique)
         var assetID: String
@@ -43,12 +41,10 @@ enum SchemaV1: VersionedSchema {
         }
     }
 
-    /// Пачка в очереди сжатия (`CompressionBatch` без задач).
     @Model final class QueuedBatch {
         @Attribute(.unique)
         var batchID: UUID
         var createdAt: Date
-        /// `CompressionSettings` в JSON.
         var settingsData: Data
         var saveModeRaw: String
 
@@ -60,7 +56,7 @@ enum SchemaV1: VersionedSchema {
         }
     }
 
-    /// Задача очереди (`CompressionJob`); с пачкой связана через `batchID`.
+    /// Linked to its batch via `batchID`.
     @Model final class QueuedJob {
         @Attribute(.unique)
         var jobID: UUID
@@ -85,7 +81,6 @@ enum SchemaV1: VersionedSchema {
         }
     }
 
-    /// История сжатий (`CompressionRecord`).
     @Model final class HistoryEntry {
         @Attribute(.unique)
         var resultAssetID: String
@@ -113,34 +108,33 @@ typealias QueuedBatch = SchemaV2.QueuedBatch
 typealias QueuedJob = SchemaV2.QueuedJob
 typealias HistoryEntry = SchemaV2.HistoryEntry
 
-/// Текущая версия схемы.
 typealias CurrentSchema = SchemaV2
 
 enum SpacelyMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
     static var stages: [MigrationStage] { [migrateV1toV2] }
 
-    /// V1 → V2: в кэше сканера появился размер парного видео Live Photo (по умолчанию 0).
+    /// V1 → V2: the scanner cache gets the Live Photo paired video size (0 by default).
     ///
-    /// Лёгкая миграция: старые записи кэша перезапишет сканер — у него новая версия формата кэша
-    /// (`ChangeTokenStorage.cacheFormatVersion`), и он проходит галерею с нуля. Удаление записей в `didMigrate`
-    /// кастомного этапа на iOS 17 не срабатывает (проверено на симуляторе 17.0).
+    /// Lightweight migration: the scanner overwrites old cache records itself, since its cache format version changed
+    /// (`ChangeTokenStorage.cacheFormatVersion`) and it rescans the library. Deleting records in a custom stage's
+    /// `didMigrate` doesn't work on iOS 17 (checked on the 17.0 simulator).
     static var migrateV1toV2: MigrationStage {
         .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)
     }
 }
 
 extension ModelContainer {
-    /// Хранилище приложения. Создаётся один раз в `App` и передаётся в хранилища (`ScanCacheStore` и др.).
+    /// The app's store. Created once in `App` and passed to the stores (`ScanCacheStore` etc.).
     ///
-    /// Не больше одного контейнера на процесс: на iOS 17 новый `@Model`-объект привязывается к схеме
-    /// последнего созданного контейнера, и сохранение в более ранний падает с ошибкой 134020
-    /// («model configuration … is incompatible»). Тесты используют общий контейнер (`TestContainer`).
+    /// At most one container per process: on iOS 17 a new `@Model` object binds to the schema of the most recently
+    /// created container, and saving into an earlier one fails with error 134020 ("model configuration … is
+    /// incompatible"). Tests share one container (`TestContainer`).
     ///
-    /// - Parameter inMemory: `true` — для тестов: данные не пишутся на диск.
+    /// - Parameter inMemory: for tests, nothing is written to disk.
     public static func spacely(inMemory: Bool = false) throws -> ModelContainer {
         if !inMemory {
-            // Без этого при первом запуске SwiftData пишет в лог ошибку о недоступной папке и создаёт её сам.
+            // Otherwise on first launch SwiftData logs an error about the missing directory and creates it itself.
             try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         }
         let schema = Schema(versionedSchema: CurrentSchema.self)
@@ -154,7 +148,7 @@ extension ModelContainer {
             for: schema, migrationPlan: SpacelyMigrationPlan.self, configurations: configuration)
     }
 
-    /// Удаляет все записи всех моделей — для тестов на общем контейнере (`TestContainer` в `TestSupport`).
+    /// For tests on the shared container (`TestContainer` in `TestSupport`).
     public func removeAllRecords() throws {
         let context = ModelContext(self)
         for model in CurrentSchema.models {

@@ -23,7 +23,7 @@ struct CompressionQueueStateTests {
             status: .running, batch: batch,
             activeJobs: [compressing.id: .compressing(0.5), downloading.id: .downloading(0.9)])
 
-        // (300 + 400 × 0,5) / 1000
+        // (300 + 400 × 0.5) / 1000
         #expect(state.fractionCompleted == 0.5)
         #expect(CompressionQueueState.idle.fractionCompleted == 0)
         #expect(batch.savedBytes == 200)

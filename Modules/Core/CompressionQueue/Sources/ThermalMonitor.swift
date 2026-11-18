@@ -1,10 +1,8 @@
 import Foundation
 
-/// Перегрев устройства: при `thermalState` `.serious` / `.critical` очередь ставится на паузу.
 public struct ThermalMonitor: Sendable {
-    /// Перегрето ли устройство сейчас.
     public var isOverheated: @Sendable () -> Bool
-    /// Изменения признака перегрева (без повторов). Поток живёт, пока его читают.
+    /// Without duplicates. The stream lives while it's being read.
     public var changes: @Sendable () -> AsyncStream<Bool>
 
     public init(
@@ -15,7 +13,6 @@ public struct ThermalMonitor: Sendable {
         self.changes = changes
     }
 
-    /// `ProcessInfo.thermalState` и `thermalStateDidChangeNotification`.
     public static let live = ThermalMonitor(
         isOverheated: { ProcessInfo.processInfo.thermalState.isOverheated },
         changes: {
@@ -37,12 +34,11 @@ public struct ThermalMonitor: Sendable {
         }
     )
 
-    /// Никогда не перегревается — для тестов и превью.
     public static let normal = ThermalMonitor(isOverheated: { false }, changes: { AsyncStream { $0.finish() } })
 }
 
 extension ProcessInfo.ThermalState {
-    /// `.serious` и `.critical`: система уже снижает производительность — сжатие подождёт.
+    /// The system is already throttling performance, so compression waits.
     public var isOverheated: Bool {
         switch self {
         case .serious, .critical: true
@@ -52,7 +48,6 @@ extension ProcessInfo.ThermalState {
     }
 }
 
-/// Последнее значение под замком — чтобы не присылать одно и то же дважды.
 private final class LastValue: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Bool
@@ -61,7 +56,6 @@ private final class LastValue: @unchecked Sendable {
         self.value = value
     }
 
-    /// Записать новое значение и вернуть прежнее.
     func replace(with newValue: Bool) -> Bool {
         lock.withLock {
             defer { value = newValue }
@@ -70,7 +64,7 @@ private final class LastValue: @unchecked Sendable {
     }
 }
 
-/// Токен наблюдателя `NotificationCenter` (не `Sendable`) для `onTermination`.
+/// The `NotificationCenter` observer token (not `Sendable`) for `onTermination`.
 struct UncheckedSendable<Value>: @unchecked Sendable {
     let value: Value
 

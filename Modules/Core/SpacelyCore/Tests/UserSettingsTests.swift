@@ -3,7 +3,6 @@ import Testing
 
 @testable import SpacelyCore
 
-/// Файл настроек (`UserSettings.json`) читается и сохраняется без потерь при добавлении новых полей.
 struct UserSettingsTests {
     @Test func codableRoundTrip() throws {
         var settings = UserSettings(preset: .maximum, removesLocation: true, browserColumns: .five)
@@ -12,7 +11,7 @@ struct UserSettingsTests {
         #expect(try JSONDecoder().decode(UserSettings.self, from: data) == settings)
     }
 
-    /// Файл предыдущей версии — без колонок: сетка в три колонки, остальные настройки не теряются.
+    /// A previous version's file without columns: three columns, other settings intact.
     @Test func fileWithoutColumnsKeepsOtherSettings() throws {
         let json = Data(#"{"preset": "maximum", "removesLocation": true}"#.utf8)
         let settings = try JSONDecoder().decode(UserSettings.self, from: json)
@@ -21,7 +20,7 @@ struct UserSettingsTests {
         #expect(settings.removesLocation)
     }
 
-    /// Неизвестное число колонок (например, убранный вариант) читается значением по умолчанию.
+    /// An unknown column count (e.g. a removed option) decodes to the default.
     @Test func unknownColumnsFallBackToDefault() throws {
         let json = Data(#"{"browserColumns": 7, "preset": "maximum"}"#.utf8)
         let settings = try JSONDecoder().decode(UserSettings.self, from: json)
@@ -29,7 +28,6 @@ struct UserSettingsTests {
         #expect(settings.preset == .maximum)
     }
 
-    /// Колонки — оформление: по `ignoringLayout` такие настройки совпадают, а смена пресета — нет.
     @Test func columnsDoNotAffectEstimates() {
         let settings = UserSettings()
         let columns = UserSettings(browserColumns: .four)

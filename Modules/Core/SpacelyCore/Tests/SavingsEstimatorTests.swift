@@ -15,7 +15,7 @@ struct SavingsEstimatorTests {
     }
 
     @Test func lowBitrateVideoIsNotWorthCompressing() throws {
-        // 720p с битрейтом ≈2,2 Мбит/с — пресет почти ничего не даст.
+        // 720p at ≈2.2 Mbit/s: the preset gains almost nothing.
         let item = MediaItem.sampleVideo(width: 1280, height: 720, duration: 60, fileSize: 16_500_000)
         let estimate = try #require(estimator.estimate(for: item))
         #expect(!estimate.isWorthCompressing)
@@ -26,11 +26,12 @@ struct SavingsEstimatorTests {
         let still = try #require(estimator.estimate(for: .samplePhoto()))
         let pair = try #require(estimator.estimate(for: live))
         #expect(pair.originalSize == 5_500_000)
-        // Парное видео тоже сжимается: результат пары больше, чем у кадра, но видео в нём меньше исходного.
+        // The paired video is compressed too: the pair's result is larger than the still's, but its video is smaller
+        // than the source.
         #expect(pair.estimatedSize > still.estimatedSize)
         #expect(pair.estimatedSize - still.estimatedSize < live.pairedVideoSize)
 
-        // Без «Сохранять Live Photo» видео не сохраняется — его размер целиком уходит в экономию.
+        // Without "Keep Live Photos" the video isn't kept, so all of it counts as savings.
         var settings = CompressionSettings()
         settings.keepsLivePhotos = false
         let asStill = try #require(SavingsEstimator(settings: settings).estimate(for: live))
@@ -48,10 +49,10 @@ struct SavingsEstimatorTests {
 
     @Test func comparisonFragmentSurroundsMoment() {
         #expect(ComparisonFrames.fragmentStart(around: 30, duration: 60) == 28.5)
-        // У начала и конца видео фрагмент упирается в край.
+        // Near the start and end of the video the clip hits the edge.
         #expect(ComparisonFrames.fragmentStart(around: 0.5, duration: 60) == 0)
         #expect(ComparisonFrames.fragmentStart(around: 59.5, duration: 60) == 57)
-        // Видео короче фрагмента — с начала.
+        // A video shorter than the clip starts at 0.
         #expect(ComparisonFrames.fragmentStart(around: 1, duration: 2) == 0)
     }
 
@@ -83,7 +84,7 @@ struct SavingsEstimatorTests {
     }
 
     @Test func estimateNeverExceedsOriginal() throws {
-        // HEIC в более высоком качестве модель «раздувает» — прогноз ограничен оригиналом.
+        // The model inflates higher-quality HEIC, so the estimate is capped by the original.
         let high = SavingsEstimator(settings: CompressionSettings(preset: .highQuality))
         let heic = MediaItem.samplePhoto(format: .heic)
         let estimate = try #require(high.estimate(for: heic))

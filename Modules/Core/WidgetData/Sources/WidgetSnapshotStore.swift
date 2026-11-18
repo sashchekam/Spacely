@@ -2,10 +2,9 @@ import Foundation
 import SpacelyCore
 import os
 
-/// Снимок для виджетов в общем контейнере App Group: приложение пишет (`WidgetSnapshotClient.live`),
-/// расширение виджетов читает. Один маленький JSON-файл, запись атомарная.
+/// The app writes (`WidgetSnapshotClient.live`), the widget extension reads. One small JSON file, written atomically.
 public struct WidgetSnapshotStore: Sendable {
-    /// Снимок и время, когда приложение его посчитало: по нему виджет замечает устаревшие данные.
+    /// The widget uses the date to detect stale data.
     public struct Record: Codable, Equatable, Sendable {
         public var snapshot: WidgetSnapshot
         public var date: Date
@@ -16,19 +15,19 @@ public struct WidgetSnapshotStore: Sendable {
         }
     }
 
-    /// `nil` — общего контейнера нет (у сборки нет entitlement App Group): запись ничего не делает,
-    /// чтение возвращает `nil`, и виджет предлагает открыть приложение.
+    /// `nil` without a shared container (the build has no App Group entitlement): writes do nothing, reads return
+    /// `nil`, and the widget offers to open the app.
     public let fileURL: URL?
 
     public init(fileURL: URL?) {
         self.fileURL = fileURL
     }
 
-    /// Ключ Info.plist с идентификатором App Group (`Constants.appGroupInfoKey` в манифесте Tuist) —
-    /// одинаковый у приложения и расширения.
+    /// The Info.plist key with the App Group identifier (`Constants.appGroupInfoKey` in the Tuist manifest), the same
+    /// for the app and the extension.
     public static let appGroupInfoKey = "SpacelyAppGroup"
 
-    /// Файл в контейнере App Group из Info.plist текущего процесса.
+    /// From the current process's Info.plist.
     public static let shared: WidgetSnapshotStore = {
         guard let group = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String else {
             logger.error("В Info.plist нет \(appGroupInfoKey, privacy: .public) — снимок для виджетов не хранится")

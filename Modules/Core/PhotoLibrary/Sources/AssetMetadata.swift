@@ -2,15 +2,15 @@ import Foundation
 import Photos
 import SpacelyCore
 
-/// Снимок метаданных `PHAsset` и его ресурсов в виде простых значений.
+/// A plain-value snapshot of `PHAsset` and its resources.
 ///
-/// Отделяет чтение PhotoKit от правил преобразования в `MediaItem`: `PHAsset` нельзя создать в тестах,
-/// а `AssetMetadata` — можно.
+/// Separates reading PhotoKit from the `MediaItem` mapping rules: `PHAsset` can't be created in tests, `AssetMetadata`
+/// can.
 struct AssetMetadata: Sendable {
     struct Resource: Hashable, Sendable {
         var type: PHAssetResourceType
         var uniformTypeIdentifier: String
-        /// `nil` — `FileSizeProvider` не смог прочитать размер.
+        /// `nil` if `FileSizeProvider` couldn't read the size.
         var fileSize: Int64?
     }
 
@@ -26,7 +26,7 @@ struct AssetMetadata: Sendable {
 }
 
 extension AssetMetadata {
-    /// Читает метаданные ассета. Самое долгое здесь — `PHAssetResource.assetResources(for:)`.
+    /// `PHAssetResource.assetResources(for:)` is the slowest part.
     init(_ asset: PHAsset, fileSizeProvider: FileSizeProvider) {
         self.init(
             localIdentifier: asset.localIdentifier,
@@ -47,10 +47,10 @@ extension AssetMetadata {
         )
     }
 
-    /// Основной ресурс — оригинал фото или видео. Его размер и формат определяют категорию и прогноз.
+    /// The original photo or video; its size and format determine the category and the estimate.
     ///
-    /// У отредактированного ассета есть и оригинал, и отрисованная версия (`fullSize…`); оригинал важнее:
-    /// по нему видно, например, что снимок — ProRAW. Парное видео Live Photo — `pairedVideoResource`.
+    /// An edited asset has both the original and a rendered version (`fullSize…`); the original matters more: it shows,
+    /// for example, that the photo is ProRAW.
     var primaryResource: Resource? {
         let preferred: [PHAssetResourceType] =
             switch mediaType {
@@ -65,14 +65,14 @@ extension AssetMetadata {
         return resources.first
     }
 
-    /// Парное видео Live Photo (оригинал, без правок).
+    /// The original, without edits.
     var pairedVideoResource: Resource? {
         guard mediaType == .image else { return nil }
         return resources.first { $0.type == .pairedVideo }
     }
 
-    /// Признаки, которые видны по метаданным. HDR сканер не определяет: для этого нужно читать дорожки
-    /// видео, а на прогноз экономии HDR не влияет — его определяет компрессор (этап 3).
+    /// HDR isn't detected here: that requires reading video tracks and doesn't affect the savings estimate; the
+    /// compressor detects it.
     var traits: MediaTraits {
         var traits: MediaTraits = []
         let subtypeTraits: [(PHAssetMediaSubtype, MediaTraits)] = [
@@ -88,7 +88,7 @@ extension AssetMetadata {
         if sourceType.contains(.typeCloudShared) {
             traits.insert(.sharedAlbum)
         }
-        // Правки в «Фото» хранятся рядом с оригиналом: данные правки и отрисованная версия.
+        // Photos stores edits next to the original: adjustment data and the rendered version.
         let editedTypes: Set<PHAssetResourceType> = [.adjustmentData, .fullSizePhoto, .fullSizeVideo]
         if resources.contains(where: { editedTypes.contains($0.type) }) {
             traits.insert(.edited)
@@ -98,7 +98,7 @@ extension AssetMetadata {
 }
 
 extension MediaItem {
-    /// `nil` — ассет не фото и не видео (аудио, неизвестный тип).
+    /// `nil` for assets that are neither photo nor video (audio, unknown type).
     init?(_ metadata: AssetMetadata, tuning: CompressionTuning = .default) {
         let kind: MediaKind
         switch metadata.mediaType {
@@ -124,7 +124,8 @@ extension MediaItem {
                 ) ?? 0
         }
 
-        // Размер парного видео без KVC не оценить (длительность Live Photo неизвестна) — тогда он не учитывается.
+        // Without KVC the paired video size can't be estimated (the Live Photo duration is unknown), so it isn't
+        // counted.
         let pairedVideoSize = metadata.pairedVideoResource?.fileSize ?? 0
 
         self.init(

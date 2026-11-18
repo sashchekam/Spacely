@@ -4,20 +4,19 @@ import ImageIO
 import SpacelyCore
 import os
 
-/// Кадры для сравнения до/после: сжатие без записи в галерею.
+/// Before/after frames for the comparison screen, compressed without saving to the library.
 ///
-/// - Фото: оригинал сжимается целиком теми же настройками, что и в очереди.
-/// - Видео: сжимается фрагмент `ComparisonFrames.fragmentDuration` вокруг выбранного момента (композицией
-///   `VideoTimeline`), из оригинала и результата берётся кадр в этот момент. Кадр из середины фрагмента —
-///   не ключевой, поэтому видны настоящие артефакты межкадрового сжатия. У замедленного видео фрагмент
-///   берётся из файла как есть: качество кадров от замедления не зависит.
+/// Photos are compressed whole with the queue's settings. For videos a `ComparisonFrames.fragmentDuration` clip around
+/// the chosen moment is compressed and the frame at that moment is taken from both the original and the result. The
+/// middle of the clip isn't a keyframe, so real inter-frame artifacts are visible. Slow-motion videos use the file as
+/// is: frame quality doesn't depend on the slowdown.
 ///
-/// Правило 90% не применяется: показывается результат любого размера. Временные файлы удаляются сразу.
+/// The 90% rule doesn't apply: the result is shown at any size. Temporary files are deleted right away.
 public struct ComparisonRenderer: Sendable {
     public var loader: any OriginalLoader
     public var photoCompressor: any MediaCompressor
     public var videoCompressor: any MediaCompressor
-    /// Временная папка; компрессоры должны писать результаты в неё же или в свою (их файлы тоже удаляются).
+    /// Compressors must write their results here or to their own directory (those files are deleted as well).
     public var workspace: URL
 
     private static let logger = Logger(subsystem: "Spacely", category: "Comparison")
@@ -39,7 +38,7 @@ public struct ComparisonRenderer: Sendable {
     ) async throws -> ComparisonFrames {
         let directory = workspace.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
-        // Сравнение просят явно — оригинал из iCloud загружается без вопросов.
+        // Comparison is requested explicitly, so an iCloud original is downloaded without asking.
         let original = try await loader.loadOriginal(
             of: item.id, into: directory, allowsDownload: true, includesPairedVideo: false, progress: { _ in })
         do {
@@ -57,7 +56,7 @@ public struct ComparisonRenderer: Sendable {
         }
     }
 
-    // MARK: - Фото
+    // MARK: - Photo
 
     private func photoFrames(_ source: URL, item: MediaItem, settings: CompressionSettings) async throws
         -> ComparisonFrames
@@ -70,7 +69,7 @@ public struct ComparisonRenderer: Sendable {
         return ComparisonFrames(original: try Self.image(at: source), compressed: try Self.image(at: result.url))
     }
 
-    /// Кадр файла, уже повёрнутый по EXIF, не больше `ComparisonFrames.maxPixelSize`.
+    /// Already rotated per EXIF, at most `ComparisonFrames.maxPixelSize`.
     static func image(at url: URL) throws -> CGImage {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -84,7 +83,7 @@ public struct ComparisonRenderer: Sendable {
         return image
     }
 
-    // MARK: - Видео
+    // MARK: - Video
 
     private func videoFrames(_ source: URL, settings: CompressionSettings, at time: TimeInterval) async throws
         -> ComparisonFrames
@@ -108,7 +107,7 @@ public struct ComparisonRenderer: Sendable {
         return ComparisonFrames(original: try await original, compressed: try await compressed, time: moment)
     }
 
-    /// Фрагмент файла: видео и звук с `start`, без замедления.
+    /// Video and audio from `start`, without the slow-motion ramp.
     static func fragment(of file: AVURLAsset, start: TimeInterval, duration: TimeInterval) async throws -> VideoTimeline
     {
         let timescale: Int32 = 600
@@ -128,7 +127,7 @@ public struct ComparisonRenderer: Sendable {
         return VideoTimeline(tracks: tracks)
     }
 
-    /// Кадр видео в момент `seconds` (точно, без допуска), повёрнутый по `preferredTransform`.
+    /// Exact time (no tolerance), rotated per `preferredTransform`.
     static func frame(of asset: AVAsset, at seconds: TimeInterval) async throws -> CGImage {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true

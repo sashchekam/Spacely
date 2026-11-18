@@ -1,11 +1,11 @@
 import Foundation
 
 extension CompressionTuning {
-    /// Запасная оценка размера оригинала по длительности, разрешению и типу — когда `FileSizeProvider`
-    /// не смог прочитать размер ресурса. `nil` — оценить нечем (нет кадра или длительности видео).
+    /// Fallback estimate when `FileSizeProvider` couldn't read the resource size; `nil` if there's nothing to go on (no
+    /// frame or video duration).
     ///
-    /// Видео: типичный битрейт iPhone (HEVC, 30 кадр/с) для этого кадра × длительность.
-    /// Фото: байт на пиксель по формату × число пикселей.
+    /// Video: a typical iPhone bitrate (HEVC, 30 fps) for this frame × duration. Photo: bytes per pixel for the format
+    /// × pixel count.
     public func estimatedOriginalSize(
         kind: MediaKind,
         photoFormat: PhotoFormat?,

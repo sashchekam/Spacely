@@ -1,12 +1,11 @@
 import Foundation
 
-/// Всё, что определяет результат сжатия пачки файлов. Хранится в очереди (JSON), поэтому `Codable`.
+/// Stored in the queue as JSON.
 public struct CompressionSettings: Codable, Hashable, Sendable {
     public var video: VideoSettings
     public var photo: PhotoSettings
-    /// «Сохранять Live Photo»: сжимать кадр и парное видео; выкл. — превращать в статичное фото.
+    /// Off: convert to a still photo.
     public var keepsLivePhotos: Bool
-    /// «Удалять геолокацию» из сжатых файлов.
     public var removesLocation: Bool
 
     public init(
@@ -25,10 +24,10 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
         self.init(video: VideoSettings(preset: preset), photo: PhotoSettings(preset: preset))
     }
 
-    /// Пресет, которому соответствуют параметры видео и фото; `nil` — «Свои» (изменены в «Дополнительно»).
+    /// `nil` means custom (changed in Advanced).
     ///
-    /// Кодек в пресет не входит: это отдельный выбор (HEVC или H.264 для совместимости), который сохраняется
-    /// при смене пресета и задаётся по умолчанию в настройках.
+    /// The codec isn't part of a preset: it's a separate choice (HEVC, or H.264 for compatibility) that survives preset
+    /// changes and has its own default in settings.
     public var preset: CompressionPreset? {
         CompressionPreset.allCases.first {
             var presetVideo = VideoSettings(preset: $0)
@@ -37,7 +36,7 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
         }
     }
 
-    /// Выбрать пресет: заменяет параметры видео и фото, кроме кодека; остальные настройки не трогает.
+    /// Replaces the video and photo parameters except the codec.
     public mutating func apply(_ preset: CompressionPreset) {
         let codec = video.codec
         video = VideoSettings(preset: preset)
@@ -46,16 +45,16 @@ public struct CompressionSettings: Codable, Hashable, Sendable {
     }
 }
 
-/// Что делать с оригиналом. В обоих режимах создаётся новый ассет.
+/// Both modes create a new asset.
 ///
-/// `rawValue` хранится в SwiftData и настройках — не меняй его у существующих значений.
+/// `rawValue` is stored in SwiftData and settings; don't change existing values.
 public enum SaveMode: String, CaseIterable, Codable, Hashable, Sendable {
-    /// Оригиналы удаляются одним системным подтверждением в конце пачки.
+    /// Originals are deleted with one system confirmation at the end of the batch.
     case replace
-    /// Оригиналы остаются; удалить их можно позже на экране результата.
+    /// Originals stay; they can be deleted later on the result screen.
     case copy
 
-    /// Временное значение по умолчанию — см. «Открытые вопросы» в PLAN.md.
+    /// Provisional default, see "Open questions" in PLAN.md.
     public static let `default`: Self = .replace
 
     public var title: LocalizedStringResource {

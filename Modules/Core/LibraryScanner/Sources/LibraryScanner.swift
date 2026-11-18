@@ -4,17 +4,15 @@ import PhotoLibrary
 import SpacelyCore
 import os
 
-/// Сканер галереи: читает метаданные файлов, хранит их в кэше и держит в актуальном состоянии.
+/// Reads library metadata, caches it and keeps it up to date.
 ///
-/// - Первый подписчик запускает работу: сначала публикуются данные из кэша, затем сканер догоняет
-///   галерею — по истории изменений с прошлого раза или, если её не прочитать, сканированием с нуля.
-/// - Дальше сканер следит за галереей, пока жив процесс, и на каждое изменение перечитывает только
-///   затронутые файлы.
-/// - Признак `compressedBySpacely` берётся из истории сжатий и в кэш не пишется. История перечитывается
-///   при каждом её изменении (`HistoryStore.changes()`): файл, только что созданный очередью, сразу
-///   помечается и не попадает в «Можно освободить».
+/// - The first subscriber starts the work: cached data is published first, then the scanner catches up with the library
+///   via the change history since last time, or with a full scan if the history can't be read.
+/// - Then it observes the library while the process lives and rereads only the affected files on each change.
+/// - `compressedBySpacely` comes from the compression history and isn't cached. The history is reread on every change
+///   (`HistoryStore.changes()`), so a file just created by the queue is marked right away.
 ///
-/// Суммы экономии сканер не считает: они зависят от настроек пользователя (`LibrarySummary`).
+/// Savings totals aren't computed here: they depend on the user's settings (`LibrarySummary`).
 public actor LibraryScanner {
     private let source: any MediaLibrarySource
     private let cache: ScanCacheStore
@@ -23,19 +21,16 @@ public actor LibraryScanner {
     private let batchSize: Int
     private let logger = Logger(subsystem: "Spacely", category: "LibraryScanner")
 
-    /// Известные файлы по `localIdentifier` — копия кэша в памяти.
+    /// In-memory copy of the cache.
     private var items: [String: MediaItem] = [:]
-    /// Файлы, созданные приложением (`HistoryStore.compressedAssetIDs()`).
     private var compressedIDs: Set<String> = []
-    /// `nil` — публиковать пока нечего.
+    /// `nil` while there's nothing to publish yet.
     private var phase: LibraryScan.Phase?
     private var subscribers: [UUID: AsyncStream<LibraryScan>.Continuation] = [:]
     private var task: Task<Void, Never>?
-    /// Слушает изменения истории сжатий, пока жив сканер.
     private var historyTask: Task<Void, Never>?
 
-    /// - Parameter batchSize: сколько файлов читается и сохраняется за раз; после каждой пачки
-    ///   публикуется прогресс.
+    /// - Parameter batchSize: files read and saved at a time; progress is published after each batch.
     public init(
         source: any MediaLibrarySource,
         cache: ScanCacheStore,
@@ -50,8 +45,7 @@ public actor LibraryScanner {
         self.batchSize = max(1, batchSize)
     }
 
-    /// Текущее состояние и все следующие. Подписчику важно только последнее состояние, поэтому
-    /// промежуточные, которые он не успел прочитать, отбрасываются.
+    /// Only the latest state matters to a subscriber; intermediate ones are dropped.
     public nonisolated func updates() -> AsyncStream<LibraryScan> {
         let (stream, continuation) = AsyncStream.makeStream(
             of: LibraryScan.self, bufferingPolicy: .bufferingNewest(1))
@@ -63,7 +57,6 @@ public actor LibraryScanner {
         return stream
     }
 
-    /// Забывает кэш и токен и сканирует галерею с нуля (если есть подписчики).
     public func rescan() async {
         while let running = task {
             running.cancel()
@@ -83,7 +76,7 @@ public actor LibraryScanner {
         startIfNeeded()
     }
 
-    // MARK: - Подписчики
+    // MARK: - Subscribers
 
     private func subscribe(_ id: UUID, _ continuation: AsyncStream<LibraryScan>.Continuation) {
         subscribers[id] = continuation
@@ -119,7 +112,7 @@ public actor LibraryScanner {
         return LibraryScan(phase: phase, items: items)
     }
 
-    // MARK: - История сжатий
+    // MARK: - Compression history
 
     private func observeHistoryIfNeeded() {
         guard historyTask == nil else { return }
@@ -131,7 +124,6 @@ public actor LibraryScanner {
         }
     }
 
-    /// Очередь записала сжатый файл (или удалила оригиналы): перечитать историю и опубликовать заново.
     private func historyDidChange() async {
         let ids = await loadCompressedIDs()
         guard ids != compressedIDs else { return }
@@ -141,7 +133,7 @@ public actor LibraryScanner {
         }
     }
 
-    // MARK: - Работа
+    // MARK: - Work
 
     private func startIfNeeded() {
         guard task == nil, !subscribers.isEmpty else { return }
@@ -154,7 +146,7 @@ public actor LibraryScanner {
             logger.info("Нет доступа к галерее — сканирование не запущено")
             return
         }
-        // Подписка до чтения изменений: всё, что случится во время сканирования, придёт сигналом.
+        // Subscribe before reading changes, so anything happening during the scan arrives as a notification.
         let notifications = source.changeNotifications()
         await loadCache()
         if !items.isEmpty {
@@ -168,9 +160,8 @@ public actor LibraryScanner {
         }
     }
 
-    /// Догоняет галерею: по истории изменений, а если её не прочитать — сканированием с нуля.
     private func synchronize() async {
-        // Пустой кэш при сохранённом токене (кэш сброшен) — не повод доверять токену.
+        // An empty cache with a saved token (the cache was reset) isn't a reason to trust the token.
         if let token = tokens.load(), !items.isEmpty {
             do {
                 let changes = try await source.changes(since: token)
@@ -189,7 +180,7 @@ public actor LibraryScanner {
         }
     }
 
-    /// Перечитывает только затронутые файлы; те, что не нашлись, удаляются.
+    /// Files that weren't found are removed.
     private func apply(_ changes: LibraryChanges) async {
         compressedIDs = await loadCompressedIDs()
         var found: [MediaItem] = []
@@ -211,11 +202,10 @@ public actor LibraryScanner {
         }
     }
 
-    /// Сканирование с нуля. Кэш остаётся на экране, пока файлы не перечитаны; в конце из него
-    /// удаляется всё, чего больше нет в галерее.
+    /// The cache stays on screen until files are reread; at the end everything no longer in the library is removed.
     private func scanAll() async {
         let start = ContinuousClock.now
-        // Токен — до чтения: изменения во время сканирования попадут в следующую синхронизацию.
+        // Take the token before reading: changes during the scan go to the next sync.
         let token = await source.currentChangeToken()
         compressedIDs = await loadCompressedIDs()
         let ids = await source.allAssetIDs()
@@ -248,7 +238,7 @@ public actor LibraryScanner {
         )
     }
 
-    // MARK: - Хранилища
+    // MARK: - Storage
 
     private func loadCache() async {
         do {
@@ -260,7 +250,7 @@ public actor LibraryScanner {
         compressedIDs = await loadCompressedIDs()
     }
 
-    /// `false` — кэш не обновился; тогда токен не сохраняется, и изменения применятся ещё раз.
+    /// `false` if the cache wasn't updated; then the token isn't saved and the changes will be applied again.
     private func persist(upserting found: [MediaItem], removing removed: Set<String>) async -> Bool {
         do {
             try await cache.upsert(found)

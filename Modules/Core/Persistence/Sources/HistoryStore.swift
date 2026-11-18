@@ -2,27 +2,25 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// История сжатых файлов: исключение уже сжатых при сканировании и статистика «Сэкономлено за всё время».
+/// Compressed files history: excludes already compressed files from scanning and powers the all-time savings.
 public actor HistoryStore: ModelActor {
     public nonisolated let modelContainer: ModelContainer
     public nonisolated let modelExecutor: any ModelExecutor
     private nonisolated let broadcaster = ChangeBroadcaster()
 
-    /// Один экземпляр на процесс: сканер узнаёт о новых записях очереди через `changes()`.
+    /// One instance per process: the scanner learns about new queue records via `changes()`.
     public init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
         modelExecutor = DefaultSerialModelExecutor(modelContext: ModelContext(modelContainer))
     }
 
-    /// Сигнал после каждого изменения истории этим экземпляром хранилища.
-    ///
-    /// Сканер по нему перечитывает `compressedAssetIDs()`: файл, только что созданный очередью,
-    /// помечается «Уже сжато» и не попадает в «Можно освободить».
+    /// Emitted after every change made through this instance. The scanner rereads `compressedAssetIDs()` on it, so a
+    /// file just created by the queue is marked as already compressed.
     public nonisolated func changes() -> AsyncStream<Void> {
         broadcaster.stream()
     }
 
-    /// Добавляет запись или обновляет существующую (по `resultAssetID`).
+    /// Upserts by `resultAssetID`.
     public func record(_ record: CompressionRecord) throws {
         let resultID = record.resultAssetID
         let existing = try modelContext.fetch(
@@ -37,14 +35,13 @@ public actor HistoryStore: ModelActor {
         broadcaster.send()
     }
 
-    /// Записи от новых к старым.
+    /// Newest first.
     public func records() throws -> [CompressionRecord] {
         let descriptor = FetchDescriptor<HistoryEntry>(sortBy: [SortDescriptor(\.compressedAt, order: .reverse)])
         return try modelContext.fetch(descriptor).compactMap(\.record)
     }
 
-    /// Записи по оригиналам, сжатым не раньше `date`, — очередь по ним узнаёт файлы, которые успели
-    /// сохраниться в галерею перед выгрузкой приложения из памяти.
+    /// Lets the queue find files that were saved to the library right before the app was terminated.
     public func records(originalAssetIDs ids: [String], since date: Date) throws -> [CompressionRecord] {
         guard !ids.isEmpty else { return [] }
         let descriptor = FetchDescriptor<HistoryEntry>(
@@ -52,14 +49,12 @@ public actor HistoryStore: ModelActor {
         return try modelContext.fetch(descriptor).compactMap(\.record)
     }
 
-    /// `localIdentifier` ассетов, созданных приложением, — сканер помечает их `compressedBySpacely`.
     public func compressedAssetIDs() throws -> Set<String> {
         var descriptor = FetchDescriptor<HistoryEntry>()
         descriptor.propertiesToFetch = [\.resultAssetID]
         return Set(try modelContext.fetch(descriptor).map(\.resultAssetID))
     }
 
-    /// Отмечает, что оригиналы удалены (пользователь подтвердил `deleteAssets`).
     public func markOriginalsDeleted(originalAssetIDs ids: [String]) throws {
         guard !ids.isEmpty else { return }
         let entries = try modelContext.fetch(
@@ -71,7 +66,7 @@ public actor HistoryStore: ModelActor {
         broadcaster.send()
     }
 
-    /// «Сэкономлено за всё время»: только файлы, оригиналы которых удалены.
+    /// Only files whose originals were deleted.
     public func statistics() throws -> CompressionStatistics {
         let entries = try modelContext.fetch(
             FetchDescriptor<HistoryEntry>(predicate: #Predicate { $0.isOriginalDeleted }))

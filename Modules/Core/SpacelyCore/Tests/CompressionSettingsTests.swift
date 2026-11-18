@@ -3,7 +3,7 @@ import Testing
 
 @testable import SpacelyCore
 
-/// Значения пресетов — из таблиц спецификации.
+/// Preset values come from the spec tables.
 struct CompressionSettingsTests {
     @Test func videoPresetsMatchSpecification() {
         let high = VideoSettings(preset: .highQuality)
@@ -55,7 +55,6 @@ struct CompressionSettingsTests {
         #expect(settings.preset == .maximum)
     }
 
-    /// Кодек — отдельный выбор: с H.264 пресет узнаётся, и при смене пресета кодек сохраняется.
     @Test func codecIsIndependentOfPreset() {
         var settings = CompressionSettings(preset: .balanced)
         settings.video.codec = .h264
@@ -75,7 +74,6 @@ struct CompressionSettingsTests {
         #expect(!settings.keepsLivePhotos)
     }
 
-    /// Настройки хранятся в очереди как JSON.
     @Test func codableRoundTrip() throws {
         var settings = CompressionSettings(preset: .highQuality)
         settings.video.audio = .removed

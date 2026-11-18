@@ -135,7 +135,7 @@ struct AssetMetadataTests {
         #expect(item.traits == trait)
     }
 
-    /// `photoHDR` — старый режим съёмки «HDR», а не HDR-изображение: признак `hdr` сканер не ставит.
+    /// `photoHDR` is the legacy "HDR" capture mode, not an HDR image: the scanner doesn't set the `hdr` trait.
     @Test func photoHDRSubtypeIsNotHDRTrait() throws {
         let item = try #require(
             MediaItem(
@@ -215,8 +215,7 @@ struct LibraryAccessTests {
     }
 }
 
-/// Загрузчик оригинала без PhotoKit: выбор ресурса и разбор ошибок. Загрузка на настоящей галерее —
-/// `SpacelyIntegrationTests`.
+/// Loading on the real library is covered by `SpacelyIntegrationTests`.
 struct OriginalLoaderTests {
     @Test func editedPhotoLoadsRenderedVersion() {
         let types: [PHAssetResourceType] = [.photo, .adjustmentData, .fullSizePhoto]
@@ -287,7 +286,7 @@ struct LivePhotoAndSlowMotionLoaderTests {
             Loader.currentPairedVideoResourceType(
                 among: [.photo, .pairedVideo, .adjustmentData, .fullSizePhoto, .fullSizePairedVideo],
                 playsAsLivePhoto: true) == .fullSizePairedVideo)
-        // Live выключен в правке — «Фото» показывают статичный кадр.
+        // Live is turned off in the edit: Photos shows a still.
         #expect(Loader.currentPairedVideoResourceType(among: [.photo, .pairedVideo], playsAsLivePhoto: false) == nil)
         #expect(Loader.currentPairedVideoResourceType(among: [.photo], playsAsLivePhoto: true) == nil)
     }
@@ -303,7 +302,7 @@ struct LivePhotoAndSlowMotionLoaderTests {
                 composition.addMutableTrack(withMediaType: mediaType, preferredTrackID: kCMPersistentTrackID_Invalid))
             try track.insertTimeRange(
                 CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)), of: sourceTrack, at: .zero)
-            // Вторая половина замедлена вчетверо.
+            // The second half is slowed down four times.
             track.scaleTimeRange(
                 CMTimeRange(start: CMTime(value: 1, timescale: 2), duration: CMTime(value: 1, timescale: 2)),
                 toDuration: CMTime(value: 2, timescale: 1))
@@ -328,7 +327,7 @@ struct LivePhotoAndSlowMotionLoaderTests {
         for _ in 0..<2 {
             let source = try await MediaFixtures.video(
                 .init(duration: 0.5, codec: .h264, audioBitrate: nil), in: directory)
-            // Ассет держим, пока дорожка вставляется: дорожка ссылается на него слабо.
+            // Keep the asset while inserting the track: the track references it weakly.
             let file = AVURLAsset(url: source)
             let sourceTrack = try #require(try await file.loadTracks(withMediaType: .video).first)
             let range = try await sourceTrack.load(.timeRange)

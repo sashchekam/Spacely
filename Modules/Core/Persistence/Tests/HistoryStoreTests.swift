@@ -74,7 +74,7 @@ extension PersistenceTests {
             try await store.record(makeRecord(1, originalSize: 100_000_000, resultSize: 10_000_000))
             try await store.record(makeRecord(2, originalSize: 50_000_000, resultSize: 20_000_000))
             try await store.record(makeRecord(3, originalSize: 70_000_000, resultSize: 7_000_000))
-            // Режим «Копия»: оригиналы на месте — место не освободилось.
+            // Copy mode: the originals are still there, so no space was freed.
             #expect(try await store.statistics() == CompressionStatistics())
 
             try await store.markOriginalsDeleted(originalAssetIDs: ["original-1", "original-2", "missing"])

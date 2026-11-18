@@ -2,11 +2,9 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// История сжатий для настроек: «Сэкономлено за всё время».
-/// Живая реализация — `CompressionHistoryClient.live(history:)` в модуле `Persistence`.
 @DependencyClient
 public struct CompressionHistoryClient: Sendable {
-    /// Только файлы, оригиналы которых удалены, — место действительно освободилось.
+    /// Only files whose originals were deleted, i.e. space was actually freed.
     public var statistics: @Sendable () async throws -> CompressionStatistics
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Запись истории: файл, сжатый приложением. По `resultAssetID` сканер узнаёт уже сжатые файлы,
-/// по записям с удалённым оригиналом считается «Сэкономлено за всё время».
+/// A file compressed by the app. The scanner recognizes compressed files by `resultAssetID`; records with deleted
+/// originals make up the all-time savings.
 public struct CompressionRecord: Hashable, Codable, Sendable {
     public var originalAssetID: String
     public var resultAssetID: String
@@ -9,7 +9,7 @@ public struct CompressionRecord: Hashable, Codable, Sendable {
     public var originalSize: Int64
     public var resultSize: Int64
     public var compressedAt: Date
-    /// Оригинал удалён — место действительно освободилось (после «Недавно удалённых»).
+    /// The space was actually freed (after Recently Deleted).
     public var isOriginalDeleted: Bool
 
     public init(
@@ -33,7 +33,7 @@ public struct CompressionRecord: Hashable, Codable, Sendable {
     public var savedBytes: Int64 { max(0, originalSize - resultSize) }
 }
 
-/// Статистика «Сэкономлено за всё время»: только файлы, оригиналы которых удалены.
+/// Only files whose originals were deleted.
 public struct CompressionStatistics: Hashable, Codable, Sendable {
     public var fileCount: Int
     public var savedBytes: Int64

@@ -1,6 +1,5 @@
 import Testing
 
-/// Все тесты хранилища идут последовательно на одном контейнере (`TestContainer` из `TestSupport`):
-/// на iOS 17 два контейнера с одной схемой в одном процессе ломают друг другу сохранение
-/// (см. `ModelContainer.spacely`).
+/// All store tests run serially on one container (`TestContainer` from `TestSupport`): on iOS 17 two containers with
+/// the same schema in one process break each other's saves (see `ModelContainer.spacely`).
 @Suite(.serialized) struct PersistenceTests { }

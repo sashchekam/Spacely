@@ -5,13 +5,13 @@ import Testing
 
 @testable import CompressionQueue
 
-/// Галерея, компрессор и запись в памяти: поведение каждого файла задаёт тест.
+/// In-memory library, compressor and writer; the test sets each file's behavior.
 ///
-/// Загрузчик кладёт во временный файл `localIdentifier` — по нему компрессор узнаёт, какой файл сжимает.
-/// В парное видео Live Photo — `localIdentifier` с суффиксом `pairedVideoSuffix`.
+/// The loader writes the `localIdentifier` into the temporary file, so the compressor knows which file it compresses. A
+/// Live Photo's paired video gets the `localIdentifier` with `pairedVideoSuffix`.
 final class FakeMedia: @unchecked Sendable {
     static let pairedVideoSuffix = "#video"
-    /// Композиция, которую загрузчик отдаёт для замедленных видео: середина растянута вчетверо.
+    /// The middle is stretched four times.
     static let slowMotionTimeline = VideoTimeline(tracks: [
         VideoTimeline.Track(
             sourceTrackID: 1,
@@ -28,15 +28,14 @@ final class FakeMedia: @unchecked Sendable {
     ])
 
     struct Behavior {
-        /// Оригинал только в iCloud: без `allowsDownload` — `downloadRequired`.
+        /// Without `allowsDownload` loading throws `downloadRequired`.
         var isInCloud = false
-        /// Файла нет в галерее — `assetNotFound`.
         var isMissing = false
-        /// Результат не меньше 90% оригинала.
+        /// The result isn't smaller than 90% of the original.
         var isAlreadyOptimal = false
-        /// Сколько первых попыток сжатия упадут с ошибкой кодирования.
+        /// How many first compression attempts fail with an encoding error.
         var failures = 0
-        /// Компрессор ждёт `release(_:)` (или отмены) перед завершением.
+        /// The compressor waits for `release(_:)` (or cancellation) before finishing.
         var isGated = false
     }
 
@@ -47,13 +46,11 @@ final class FakeMedia: @unchecked Sendable {
 
     struct Calls {
         var loads: [Load] = []
-        /// Начатые сжатия (по одному на попытку).
+        /// One per attempt.
         var compressions: [String] = []
         var saves: [SaveRequest] = []
         var deletions: [[String]] = []
-        /// Признаки, которые компрессор получил для файла.
         var traits: [String: MediaTraits] = [:]
-        /// Композиции, которые компрессор получил для файла.
         var timelines: [String: VideoTimeline] = [:]
     }
 
@@ -83,7 +80,6 @@ final class FakeMedia: @unchecked Sendable {
         set { lock.withLock { _declinesDeletion = newValue } }
     }
 
-    /// Открыть «шлагбаум» сжатия файла.
     func release(_ ids: String...) {
         lock.withLock {
             for id in ids {
@@ -119,7 +115,6 @@ final class FakeMedia: @unchecked Sendable {
         lock.withLock { running[items[id]?.kind ?? .photo, default: 0] -= 1 }
     }
 
-    /// `true` — эта попытка должна упасть.
     fileprivate func consumeFailure(_ id: String) -> Bool {
         lock.withLock {
             guard let failures = behaviors[id]?.failures, failures > 0 else { return false }
@@ -187,7 +182,6 @@ private struct FakeCompressor: MediaCompressor {
         let isPairedVideo = content.hasSuffix(FakeMedia.pairedVideoSuffix)
         let id = isPairedVideo ? String(content.dropLast(FakeMedia.pairedVideoSuffix.count)) : content
         let item = try #require(media.item(id))
-        // Размер того, что сжимается: парное видео, кадр Live Photo без видео или файл целиком.
         let originalSize = isPairedVideo ? item.pairedVideoSize : item.primaryFileSize
         media.compressionStarted(content, traits: input.traits, timeline: input.timeline)
         defer { media.compressionEnded(content) }
@@ -207,7 +201,7 @@ private struct FakeCompressor: MediaCompressor {
             in: outputDirectory, pathExtension: item.kind == .video || isPairedVideo ? "mov" : "heic")
         try Data("сжатый \(content)".utf8).write(to: url)
         progress(1)
-        // Без правила 90% «несжимаемый» файл возвращается того же размера.
+        // Without the 90% rule an incompressible file comes back at the same size.
         let resultSize = isAlreadyOptimal ? originalSize : originalSize / 4
         return .compressed(CompressedFile(url: url, originalSize: originalSize, resultSize: resultSize))
     }
@@ -223,7 +217,7 @@ private struct FakeWriter: MediaLibraryWriter {
         guard files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path()) }) else {
             throw LibraryError.saveFailed("нет файла")
         }
-        // Как `shouldMoveFile`: файлы переезжают в галерею.
+        // Like `shouldMoveFile`: files move into the library.
         for file in files {
             try FileManager.default.removeItem(at: file)
         }
@@ -238,7 +232,7 @@ private struct FakeWriter: MediaLibraryWriter {
     }
 }
 
-/// Фон и автоблокировка: тест сам «забирает время» и «возвращает приложение».
+/// The test itself expires background time and returns to the app.
 final class FakeActivity: QueueActivity, @unchecked Sendable {
     private let lock = NSLock()
     private var _begins = 0
@@ -275,13 +269,11 @@ final class FakeActivity: QueueActivity, @unchecked Sendable {
         return stream
     }
 
-    /// Система забрала время в фоне.
     func expire() {
         let handler = lock.withLock { onExpiration }
         handler?()
     }
 
-    /// Пользователь вернулся в приложение.
     func becomeActive() {
         for continuation in lock.withLock({ foreground }) {
             continuation.yield()
@@ -289,7 +281,6 @@ final class FakeActivity: QueueActivity, @unchecked Sendable {
     }
 }
 
-/// Перегрев, которым управляет тест.
 final class FakeThermal: @unchecked Sendable {
     private let lock = NSLock()
     private var overheated: Bool
@@ -321,10 +312,9 @@ final class FakeThermal: @unchecked Sendable {
     }
 }
 
-// MARK: - Ожидание
+// MARK: - Waiting
 
 extension CompressionQueue {
-    /// Первое состояние, для которого выполняется условие.
     func state(
         timeout: Duration = .seconds(10),
         where predicate: @escaping @Sendable (CompressionQueueState) -> Bool
@@ -349,7 +339,7 @@ extension CompressionQueue {
     }
 }
 
-/// Ждёт, пока условие станет истинным (опрос раз в 5 мс).
+/// Polls every 5 ms.
 func eventually(
     timeout: Duration = .seconds(10), _ description: String, _ condition: () async throws -> Bool
 ) async throws {

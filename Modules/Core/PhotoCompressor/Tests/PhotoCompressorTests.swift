@@ -167,7 +167,7 @@ struct PhotoCompressorTests {
         #expect(values.all.last == 1)
     }
 
-    // MARK: - Помощники
+    // MARK: - Helpers
 
     private func compressed(
         _ source: URL,
@@ -189,7 +189,6 @@ struct PhotoCompressorTests {
     }
 }
 
-/// Свойства первого кадра файла.
 struct Properties {
     var type: UTType?
     var width: Int

@@ -1,10 +1,8 @@
 import Foundation
 
-/// Общие подписи о файлах: «12 видео», «3 фото», «5 файлов», «Видео, 3 мин 12 с, 1,2 ГБ».
-///
-/// Plural-варианты — в каталоге строк `SpacelyCore`. Фичи вставляют готовую строку в свои подписи.
+/// Shared file captions ("12 видео", "3 фото", "5 файлов"). Plural variants live in the `SpacelyCore` string catalog.
 public enum MediaPhrases {
-    /// «12 видео» / «3 фото» / «5 файлов»: по типу файлов; `nil` — набор разных типов.
+    /// `nil` kind means mixed types.
     public static func count(_ count: Int, kind: MediaKind?) -> String {
         switch kind {
         case .video: String(localized: "\(count) видео", bundle: .module)
@@ -13,7 +11,7 @@ public enum MediaPhrases {
         }
     }
 
-    /// Общий тип файлов набора; `nil` — есть и фото, и видео (или набор пуст).
+    /// `nil` if there are both photos and videos (or the set is empty).
     public static func commonKind(of kinds: some Sequence<MediaKind>) -> MediaKind? {
         var iterator = kinds.makeIterator()
         guard let first = iterator.next() else { return nil }
@@ -23,7 +21,6 @@ public enum MediaPhrases {
         return first
     }
 
-    /// «Видео» / «Фото».
     public static func kindTitle(_ kind: MediaKind) -> String {
         switch kind {
         case .video: String(localized: "Видео", bundle: .module)
@@ -31,13 +28,11 @@ public enum MediaPhrases {
         }
     }
 
-    /// Длительность видео «3:12» / «1:02:05».
     public static func duration(_ seconds: TimeInterval) -> String {
         let pattern: Duration.TimeFormatStyle.Pattern = seconds >= 3600 ? .hourMinuteSecond : .minuteSecond
         return Duration.seconds(seconds.rounded()).formatted(.time(pattern: pattern))
     }
 
-    /// Подпись файла для VoiceOver: «Видео, 3 мин 12 с, 1,2 ГБ».
     public static func accessibilityDescription(of item: MediaItem) -> String {
         var parts = [kindTitle(item.kind)]
         if item.kind == .video, item.duration > 0 {

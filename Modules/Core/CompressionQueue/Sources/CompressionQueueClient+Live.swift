@@ -1,7 +1,7 @@
 import SpacelyCore
 
 extension CompressionQueueClient {
-    /// Клиент поверх очереди. Очередь создаётся в `App` (`AppDependencies`) — одна на процесс.
+    /// The queue is created once per process in `AppDependencies`.
     public static func live(queue: CompressionQueue) -> Self {
         Self(
             updates: { queue.updates() },

@@ -5,17 +5,16 @@ import SpacelyCore
 import UniformTypeIdentifiers
 import os
 
-/// Оригинал из галереи во временную папку — вход компрессора.
+/// Copies the original from the library into a temporary directory as compressor input.
 ///
-/// - Фото: ресурс текущей версии (с правками — `fullSizePhoto`) через `PHAssetResourceManager.requestData`,
-///   данные пишутся в файл по частям.
-///   У Live Photo — и парное видео текущей версии тем же способом.
-/// - Видео: `PHImageManager.requestAVAsset` (текущая версия) и копия файла. На APFS `copyItem` клонирует
-///   файл, поэтому локальное видео места почти не занимает; из iCloud оно сначала загружается в «Фото».
-///   Замедленное видео «Фото» отдают композицией: копируется её файл, а сама композиция описывается
-///   `VideoTimeline` — компрессор соберёт её заново.
+/// - Photo: the current version's resource (`fullSizePhoto` if edited) via `PHAssetResourceManager.requestData`,
+///   written to the file in chunks. For a Live Photo, the current paired video the same way.
+/// - Video: `PHImageManager.requestAVAsset` (current version) and a file copy. On APFS `copyItem` clones the file, so a
+///   local video takes almost no space; an iCloud one is downloaded by Photos first. Photos returns slow-motion video
+///   as a composition: its file is copied and the composition is described by `VideoTimeline` for the compressor to
+///   rebuild.
 ///
-/// Отмена задачи отменяет запрос PhotoKit, недописанные копии удаляются.
+/// Cancelling the task cancels the PhotoKit request; partial copies are deleted.
 public struct PhotoKitOriginalLoader: OriginalLoader {
     public init() { }
 
@@ -45,7 +44,7 @@ public struct PhotoKitOriginalLoader: OriginalLoader {
         }
     }
 
-    /// Ассет по `localIdentifier`, включая скрытые и файлы общих альбомов.
+    /// Including hidden assets and shared album files.
     static func asset(withID id: String) -> PHAsset? {
         let options = PHFetchOptions()
         options.includeHiddenAssets = true
@@ -54,21 +53,21 @@ public struct PhotoKitOriginalLoader: OriginalLoader {
     }
 }
 
-// MARK: - Фото
+// MARK: - Photo
 
 extension PhotoKitOriginalLoader {
-    /// Ресурс текущей версии фото: отрисованная правка, иначе оригинал.
+    /// The rendered edit, otherwise the original.
     ///
-    /// Сканер считает размер по оригиналу (`AssetMetadata.primaryResource`), а сжимается то, что видит
-    /// пользователь: правки «впекаются» в результат.
+    /// The scanner estimates by the original (`AssetMetadata.primaryResource`), but what the user sees is compressed:
+    /// edits are baked into the result.
     static func currentPhotoResourceType(among types: [PHAssetResourceType]) -> PHAssetResourceType? {
         [.fullSizePhoto, .photo, .alternatePhoto].first(where: types.contains)
     }
 
-    /// Парное видео текущей версии Live Photo: отрисованное с правками, иначе оригинал.
+    /// The rendered edit, otherwise the original.
     ///
-    /// `nil` — это не Live Photo или Live выключен в правке: «Фото» показывают статичный кадр,
-    /// и результат тоже будет статичным.
+    /// `nil` if this isn't a Live Photo or Live is turned off in the edit: Photos shows a still, so the result is a
+    /// still too.
     static func currentPairedVideoResourceType(
         among types: [PHAssetResourceType], playsAsLivePhoto: Bool
     ) -> PHAssetResourceType? {
@@ -94,7 +93,7 @@ extension PhotoKitOriginalLoader {
                 .flatMap { videoType in resources.first { $0.type == videoType } }
             : nil
 
-        // Загрузка из iCloud: кадр — первая половина прогресса, видео — вторая.
+        // iCloud download: the still is the first half of the progress, the video the second.
         let photoShare = pairedVideo == nil ? 1.0 : 0.5
         let photoURL = try await Self.copy(
             photo, into: directory, allowsDownload: allowsDownload, progress: { progress($0 * photoShare) })
@@ -110,7 +109,6 @@ extension PhotoKitOriginalLoader {
         }
     }
 
-    /// Копия ресурса в `directory` с расширением по его типу.
     private static func copy(
         _ resource: PHAssetResource,
         into directory: URL,
@@ -130,7 +128,7 @@ extension PhotoKitOriginalLoader {
         }
     }
 
-    /// `requestData` вместо `writeData`: у него есть отмена.
+    /// `requestData` rather than `writeData` because it supports cancellation.
     private static func write(
         _ resource: PHAssetResource,
         to url: URL,
@@ -149,7 +147,7 @@ extension PhotoKitOriginalLoader {
         options.progressHandler = { progress($0) }
 
         let request = PhotoKitRequest { manager.cancelDataRequest($0) }
-        // Ошибка записи (например, кончилось место) останавливает запрос и заменяет его ошибку.
+        // A write error (e.g. out of space) stops the request and replaces its error.
         let writeError = OSAllocatedUnfairLock<(any Error)?>(initialState: nil)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -183,7 +181,7 @@ extension PhotoKitOriginalLoader {
     }
 }
 
-// MARK: - Видео
+// MARK: - Video
 
 extension PhotoKitOriginalLoader {
     private func loadVideo(
@@ -220,16 +218,16 @@ extension PhotoKitOriginalLoader {
                     } else if let composition = avAsset as? AVComposition,
                         let described = VideoTimeline.described(composition)
                     {
-                        // Замедленное видео: композиция над одним файлом с растянутым участком.
+                        // Slow motion: a composition over a single file with a stretched range.
                         source = described.sourceURL
                         timeline = described.timeline
                     } else {
                         continuation.resume(throwing: CompressionError.unsupportedFormat)
                         return
                     }
-                    // Копируем на глобальной очереди: без клона APFS копия большого видео займёт секунды.
-                    // Пока идёт копия, ассет держит доступ песочницы к файлу «Фото».
-                    // `AVAsset` неизменяем; держим его только ради доступа к файлу на время копии.
+                    // Copy on a global queue: without an APFS clone, copying a large video takes seconds. While
+                    // copying, the asset keeps sandbox access to the Photos file; `AVAsset` is immutable and is
+                    // retained only for that.
                     nonisolated(unsafe) let retained = avAsset
                     DispatchQueue.global(qos: .userInitiated).async {
                         let result = Result {
@@ -265,10 +263,10 @@ extension PhotoKitOriginalLoader {
     }
 }
 
-// MARK: - Ошибки
+// MARK: - Errors
 
 extension PhotoKitOriginalLoader {
-    /// Приводит ошибки PhotoKit и файловой системы к `LibraryError`; отмена и ошибки компрессора — как есть.
+    /// Maps PhotoKit and file system errors to `LibraryError`; cancellation and compressor errors pass through.
     static func loadError(_ error: any Error) -> any Error {
         switch error {
         case is CancellationError, is LibraryError, is CompressionError:
@@ -290,9 +288,7 @@ extension PhotoKitOriginalLoader {
     }
 }
 
-/// Запрос PhotoKit, который можно отменить из `withTaskCancellationHandler`.
-///
-/// Отмена может прийти раньше, чем PhotoKit вернёт ID запроса, — тогда запрос отменяется сразу после старта.
+/// Cancellation may arrive before PhotoKit returns the request ID; then the request is cancelled right after it starts.
 final class PhotoKitRequest: Sendable {
     private struct State {
         var id: Int32?

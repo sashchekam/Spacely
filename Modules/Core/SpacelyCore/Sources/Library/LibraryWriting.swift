@@ -1,21 +1,18 @@
 import Foundation
 
-/// Оригинал файла галереи во временной папке — вход компрессора.
+/// Copies an original into a temporary directory as compressor input.
 ///
-/// Живая реализация — `PhotoKitOriginalLoader` в модуле `PhotoLibrary`. Берётся текущая версия файла:
-/// у отредактированного — с правками (они «впекаются» в результат, см. `MediaTraits.edited`).
+/// Takes the current version: an edited file comes with its edits, which get baked into the result (see
+/// `MediaTraits.edited`).
 public protocol OriginalLoader: Sendable {
-    /// Скопировать оригинал в `directory`; при необходимости — загрузить из iCloud.
-    ///
-    /// Копии принадлежат вызывающему: их нужно удалить после сжатия (`LoadedOriginal.fileURLs`).
-    /// Отмена — через отмену задачи.
+    /// The caller owns the copies and must delete them after compression (`LoadedOriginal.fileURLs`).
+    /// Cancel by cancelling the task.
     ///
     /// - Parameters:
-    ///   - allowsDownload: `false` — если оригинала нет на устройстве, бросить `LibraryError.downloadRequired`,
-    ///     ничего не загружая. Так очередь узнаёт, что перед загрузкой нужно проверить место и на неё.
-    ///   - includesPairedVideo: у Live Photo скопировать и парное видео текущей версии.
-    ///   - progress: доля загрузки из iCloud, 0…1. Для файлов на устройстве может не вызываться.
-    ///     Вызывается с произвольного потока.
+    ///   - allowsDownload: `false` throws `LibraryError.downloadRequired` without downloading if the original isn't
+    ///     on the device. This tells the queue to check space for the download first.
+    ///   - includesPairedVideo: for a Live Photo, also copy the current paired video.
+    ///   - progress: iCloud download share, 0…1; may not be called for local files. Called from any thread.
     func loadOriginal(
         of assetID: String,
         into directory: URL,
@@ -25,13 +22,11 @@ public protocol OriginalLoader: Sendable {
     ) async throws -> LoadedOriginal
 }
 
-/// Копия оригинала во временной папке.
 public struct LoadedOriginal: Hashable, Sendable {
-    /// Фото или видео.
     public var fileURL: URL
-    /// Парное видео Live Photo; `nil` — его не просили или у текущей версии его нет (Live выключен в правке).
+    /// `nil` if not requested or the current version has none (Live turned off in an edit).
     public var pairedVideoURL: URL?
-    /// Видео, которое «Фото» собирают из файла (замедленное), — как именно.
+    /// How Photos assembles the video from the file (slow motion).
     public var timeline: VideoTimeline?
 
     public init(fileURL: URL, pairedVideoURL: URL? = nil, timeline: VideoTimeline? = nil) {
@@ -40,35 +35,28 @@ public struct LoadedOriginal: Hashable, Sendable {
         self.timeline = timeline
     }
 
-    /// Все скопированные файлы.
     public var fileURLs: [URL] { [fileURL] + (pairedVideoURL.map { [$0] } ?? []) }
 }
 
-/// Запись результатов в галерею. Живая реализация — `PhotoKitLibraryWriter` в модуле `LibraryWriter`.
 public protocol MediaLibraryWriter: Sendable {
-    /// Сохранить сжатый файл новым ассетом и перенести метаданные оригинала — одним `performChanges`.
+    /// Saves the compressed file as a new asset and transfers the original's metadata in one `performChanges`. The
+    /// original isn't modified; on success the result file is moved into the library.
     ///
-    /// Оригинал не меняется. Файл результата при успехе перемещается в галерею (на диске его больше нет).
-    ///
-    /// - Returns: `localIdentifier` нового ассета.
+    /// - Returns: the new asset's `localIdentifier`.
     func save(_ request: SaveRequest) async throws -> String
 
-    /// Удалить оригиналы одним системным подтверждением. Файлы, которых уже нет, пропускаются.
-    ///
-    /// Если пользователь отказался, бросает `LibraryError.deletionDeclined`, ничего не удалив.
+    /// One system confirmation for all; missing assets are skipped. Throws `LibraryError.deletionDeclined` without
+    /// deleting anything if the user declines.
     func deleteAssets(withIDs ids: [String]) async throws
 }
 
-/// Что сохранить в галерею.
 public struct SaveRequest: Hashable, Sendable {
-    /// Сжатый файл (HEIC или MOV) во временной папке.
     public var fileURL: URL
-    /// Парное видео Live Photo: сохраняется вместе с кадром одним ассетом.
+    /// Saved with the still as one asset.
     public var pairedVideoURL: URL?
     public var kind: MediaKind
-    /// `localIdentifier` оригинала: с него переносятся метаданные.
+    /// Metadata is transferred from it.
     public var originalAssetID: String
-    /// «Удалять геолокацию»: не переносить место съёмки.
     public var removesLocation: Bool
 
     public init(
@@ -83,19 +71,17 @@ public struct SaveRequest: Hashable, Sendable {
     }
 }
 
-/// Ошибки работы с галереей. Очередь показывает их в списке неудач и продолжает работу.
+/// The queue shows them in the failures list and keeps going.
 public enum LibraryError: Error, Hashable, Sendable {
-    /// Файла больше нет в галерее или он недоступен (удалён, вне ограниченного доступа).
+    /// Deleted or outside limited access.
     case assetNotFound
-    /// Оригинал только в iCloud, а загрузка не разрешена (`allowsDownload: false`).
+    /// iCloud-only, and downloading isn't allowed (`allowsDownload: false`).
     case downloadRequired
-    /// Оригинал не удалось получить: нет сети, ошибка iCloud, формат не поддерживается.
+    /// No network, iCloud error, unsupported format.
     case loadFailed(String)
-    /// Свободного места не хватает: нужно `required`, свободно `available`, байт.
+    /// Bytes.
     case insufficientSpace(required: Int64, available: Int64)
-    /// Галерея не приняла новый файл.
     case saveFailed(String)
-    /// Пользователь отказался удалять оригиналы в системном диалоге.
     case deletionDeclined
     case deletionFailed(String)
 }

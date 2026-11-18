@@ -1,10 +1,10 @@
 import Foundation
 
-/// Параметры сжатия фото. Результат всегда в HEIC.
+/// The result is always HEIC.
 public struct PhotoSettings: Codable, Hashable, Sendable {
-    /// Качество HEIC, 0…1.
+    /// 0…1.
     public var quality: Double
-    /// Ограничение длинной стороны в пикселях; `nil` — исходная.
+    /// `nil` keeps the original size.
     public var maxLongSide: Int?
 
     public init(quality: Double, maxLongSide: Int?) {
@@ -12,7 +12,7 @@ public struct PhotoSettings: Codable, Hashable, Sendable {
         self.maxLongSide = maxLongSide
     }
 
-    /// Значения пресетов из спецификации (стартовые, уточняются калибровкой на этапе 3).
+    /// Preset values from the spec.
     public init(preset: CompressionPreset) {
         switch preset {
         case .highQuality: self.init(quality: 0.85, maxLongSide: nil)

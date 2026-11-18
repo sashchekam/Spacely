@@ -2,42 +2,34 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Очередь сжатия. Живая реализация — `CompressionQueueClient.live(queue:)` в модуле `CompressionQueue`.
-///
-/// Одна пачка за раз. Пачка хранится на диске: переживает сворачивание, выгрузку из памяти и перегрев;
-/// готовые файлы не теряются, прерванный начинается заново.
+/// One batch at a time. The batch is persisted: it survives backgrounding, termination and overheating; finished files
+/// aren't lost, an interrupted one starts over.
 @DependencyClient
 public struct CompressionQueueClient: Sendable {
-    /// Текущее состояние и все следующие изменения. Первый подписчик поднимает очередь: она чистит
-    /// временные файлы и находит прерванную пачку (`.paused(.interrupted)`).
+    /// The first subscriber starts the queue: it clears temporary files and finds an interrupted batch
+    /// (`.paused(.interrupted)`).
     public var updates: @Sendable () -> AsyncStream<CompressionQueueState> = { .finished }
-    /// Поставить файлы в очередь и начать сжатие. Файлы, которые очередь не берёт
-    /// (`MediaItem.queueRestriction`), пропускаются; возвращается созданная пачка.
+    /// Files the queue doesn't take (`MediaItem.queueRestriction`) are skipped.
     ///
-    /// Бросает `CompressionQueueError.batchInProgress`, если предыдущая пачка не обработана, и `.tooManyFiles`,
-    /// если файлов больше `CompressionRules.maxBatchSize`.
+    /// Throws `CompressionQueueError.batchInProgress` if the previous batch isn't processed yet, and `.tooManyFiles`
+    /// above `CompressionRules.maxBatchSize`.
     public var enqueue:
         @Sendable (_ items: [MediaItem], _ settings: CompressionSettings, _ saveMode: SaveMode) async throws ->
             CompressionBatch
-    /// Продолжить после паузы.
     public var resume: @Sendable () async -> Void
-    /// Отменить оставшиеся файлы; сжатые остаются в галерее.
+    /// Compressed files stay in the library.
     public var cancel: @Sendable () async -> Void
-    /// Сжать заново файлы с ошибкой.
     public var retryFailed: @Sendable () async -> Void
-    /// Удалить оригиналы сжатых файлов пачки одним системным подтверждением.
-    ///
-    /// Отказ в диалоге — `LibraryError.deletionDeclined`. Уже удалённые оригиналы пропускаются, поэтому
-    /// вызывать можно повторно (например, после «Повторить»).
+    /// One system confirmation for all originals; declining throws `LibraryError.deletionDeclined`. Already deleted
+    /// originals are skipped, so it's safe to call again (e.g. after a retry).
     public var deleteOriginals: @Sendable () async throws -> Void
-    /// Убрать завершённую пачку — экран результата закрыт.
     public var close: @Sendable () async -> Void
 }
 
 extension CompressionQueueClient: TestDependencyKey {
     public static let testValue = CompressionQueueClient()
 
-    /// Очередь в памяти: файл «сжимается» за ~1 с, каждый пятый — с ошибкой. Без пачки при запуске.
+    /// In-memory queue: a file "compresses" in about a second, every fifth one fails. No batch at launch.
     public static let previewValue: CompressionQueueClient = {
         let queue = PreviewCompressionQueue()
         return CompressionQueueClient(
@@ -59,7 +51,6 @@ extension DependencyValues {
     }
 }
 
-/// Фейковая очередь для превью и режима `-SpacelyMock YES`.
 private actor PreviewCompressionQueue {
     private var state = CompressionQueueState.idle
     private var subscribers: [UUID: AsyncStream<CompressionQueueState>.Continuation] = [:]

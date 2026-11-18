@@ -4,7 +4,7 @@ import Testing
 @testable import SpacelyCore
 
 struct VideoTargetTests {
-    /// Минута 4K60 с iPhone (≈400 МБ).
+    /// A minute of iPhone 4K60 (≈400 MB).
     let fourK60 = VideoSource(
         pixelWidth: 3840, pixelHeight: 2160, duration: 60, fileSize: 400_000_000, frameRate: 60)
 
@@ -14,8 +14,8 @@ struct VideoTargetTests {
         #expect(target.pixelHeight == 1080)
         #expect(target.videoBitrate == 5_000_000)
         #expect(target.audioBitrate == 128_000)
-        #expect(target.maxFrameRate == nil)  // 60 к/с — не выше ограничения
-        // Спецификация: ≈400 МБ → примерно 35–40 МБ.
+        #expect(target.maxFrameRate == nil)  // 60 fps doesn't exceed the limit
+        // Spec: ≈400 MB → about 35–40 MB.
         #expect((35_000_000...40_000_000).contains(target.estimatedFileSize))
     }
 
@@ -49,7 +49,7 @@ struct VideoTargetTests {
     }
 
     @Test func smallerFrameGetsLowerBitrate() throws {
-        // 720p при пресете «Сбалансированно» (5 Мбит/с для 1080p): битрейт уменьшается вместе с кадром.
+        // 720p with "Balanced" (5 Mbit/s for 1080p): the bitrate scales down with the frame.
         let hd = VideoSource(pixelWidth: 1280, pixelHeight: 720, duration: 60, fileSize: 75_000_000)
         let target = try #require(VideoSettings(preset: .balanced).target(for: hd))
         #expect(target.videoBitrate < 5_000_000)
@@ -57,7 +57,7 @@ struct VideoTargetTests {
     }
 
     @Test func bitrateNeverExceedsSource() throws {
-        // 1080p с битрейтом ≈2 Мбит/с — ниже пресета.
+        // 1080p at ≈2 Mbit/s, below the preset.
         let lowBitrate = VideoSource(
             pixelWidth: 1920, pixelHeight: 1080, duration: 60, fileSize: 15_000_000,
             videoBitrate: 1_900_000, audioBitrate: 96_000)
@@ -106,7 +106,7 @@ struct VideoTargetTests {
         at24.frameRate = 24
         #expect(try #require(maximum.target(for: at24)).maxFrameRate == nil)
 
-        // Частота неизвестна (сканер) — ограничение остаётся, компрессор применит его при необходимости.
+        // Unknown frame rate (scanner): the limit stays, the compressor applies it if needed.
         var unknown = fourK60
         unknown.frameRate = nil
         #expect(try #require(maximum.target(for: unknown)).maxFrameRate == 30)
@@ -134,7 +134,6 @@ struct VideoTargetTests {
         let h264 = try #require(settings.target(for: hdr))
         #expect(!h264.preservesHDR)
         #expect(h264.convertsHDRToSDR)
-        // H.264 нужен больший битрейт при том же качестве.
         #expect(h264.videoBitrate > hevc.videoBitrate)
 
         let sdr = try #require(settings.target(for: fourK60))

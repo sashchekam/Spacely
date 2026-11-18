@@ -3,24 +3,24 @@ import Foundation
 import SpacelyCore
 import VideoToolbox
 
-/// Настройки ридера и писателя для пары «исходник → цель».
+/// Reader and writer settings for a source → target pair.
 struct EncodingSettings {
     let source: VideoSourceInfo
     let target: VideoTarget
-    /// `false` — звук всегда перекодируется (композиция с замедленными участками).
+    /// `false` always re-encodes audio (a composition with retimed ranges).
     var allowsAudioPassthrough = true
 
-    /// Ключевой кадр не реже чем раз в 2 с — чтобы перемотка в «Фото» оставалась быстрой.
+    /// Keeps scrubbing in Photos fast.
     static let maxKeyFrameInterval: Double = 2
 
-    // MARK: Видео
+    // MARK: Video
 
-    /// 10-бит нужен только для сохранения HDR; в остальных случаях декодируем в 8 бит.
+    /// 10-bit is needed only to preserve HDR; otherwise decode to 8 bits.
     var isTenBit: Bool { target.preservesHDR }
 
     var isScaled: Bool { target.pixelWidth != source.pixelWidth || target.pixelHeight != source.pixelHeight }
 
-    /// Ридер сразу декодирует в размер результата — писателю не нужно масштабировать.
+    /// The reader decodes straight to the result size, so the writer doesn't scale.
     var videoReaderSettings: [String: Any] {
         var settings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: isTenBit
@@ -66,8 +66,8 @@ struct EncodingSettings {
         return settings
     }
 
-    /// HEVC сохраняет цвет исходника (в том числе HLG / PQ). H.264 из HDR — перевод в SDR BT.709:
-    /// писатель сам конвертирует кадры, размеченные HDR, в указанные свойства.
+    /// HEVC keeps the source colors (including HLG / PQ). H.264 from HDR converts to SDR BT.709: the writer converts
+    /// HDR-tagged frames to these properties itself.
     var colorProperties: [String: String]? {
         if target.convertsHDRToSDR {
             return [
@@ -80,7 +80,7 @@ struct EncodingSettings {
             return properties
         }
         if target.preservesHDR {
-            // HDR без разметки в описании формата — считаем, что это HLG, как у iPhone.
+            // HDR without tags in the format description: assume HLG, like iPhone.
             return [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
@@ -90,11 +90,11 @@ struct EncodingSettings {
         return nil
     }
 
-    // MARK: Звук
+    // MARK: Audio
 
     enum Audio {
         case none
-        /// Дорожка копируется без перекодирования: это AAC с битрейтом не выше целевого.
+        /// Copied without re-encoding: AAC at or below the target bitrate.
         case passthrough
         case aac(bitrate: Int, sampleRate: Double, channels: Int)
     }
@@ -105,10 +105,10 @@ struct EncodingSettings {
         {
             return .passthrough
         }
-        // AAC-LC: до 48 кГц и, для простоты, не больше стерео (многоканальный звук сводится).
+        // AAC-LC: up to 48 kHz and, for simplicity, at most stereo (multichannel audio is downmixed).
         let channels = min(max(sourceAudio.channels, 1), 2)
         let sampleRate = min(sourceAudio.sampleRate > 0 ? sourceAudio.sampleRate : 48_000, 48_000)
-        // Кодировщик бросает исключение на битрейтах вне допустимого диапазона.
+        // The encoder throws on bitrates outside the valid range.
         let clamped = min(max(bitrate, 32_000 * channels), 160_000 * channels)
         return .aac(bitrate: clamped, sampleRate: sampleRate, channels: channels)
     }
@@ -142,10 +142,10 @@ struct EncodingSettings {
         return Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
     }
 
-    // MARK: Метаданные
+    // MARK: Metadata
 
-    /// Метаданные файла: дата съёмки, камера, программа; геолокация — если её не просили удалить.
-    /// Копируются только ключи QuickTime — остальные пространства имён `.mov` не принимает.
+    /// Capture date, camera, software; location unless removal was requested. Only QuickTime keys are copied: `.mov`
+    /// doesn't accept other key spaces.
     static func metadata(_ items: [AVMetadataItem], removesLocation: Bool) -> [AVMetadataItem] {
         items.filter { item in
             guard item.keySpace == .quickTimeMetadata || item.keySpace == .quickTimeUserData else { return false }
@@ -157,7 +157,7 @@ struct EncodingSettings {
     static func isLocation(_ item: AVMetadataItem) -> Bool {
         if item.commonKey == .commonKeyLocation { return true }
         guard let identifier = item.identifier else { return false }
-        // `udta/©xyz` — геометка в старом формате QuickTime, слова «location» в идентификаторе нет.
+        // `udta/©xyz` is the legacy QuickTime geotag; its identifier doesn't contain "location".
         return identifier == .quickTimeUserDataLocationISO6709
             || identifier.rawValue.localizedCaseInsensitiveContains("location")
     }

@@ -1,27 +1,24 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// Формат исходного фото: от него зависят категория, правила сжатия и предупреждения.
-///
-/// `rawValue` хранится в SwiftData — не меняй его у существующих значений.
+/// `rawValue` is stored in SwiftData; don't change existing values.
 public enum PhotoFormat: String, CaseIterable, Codable, Hashable, Sendable {
     case heic
     case jpeg
     case png
-    /// DNG, Apple ProRAW и RAW-форматы камер.
+    /// DNG, Apple ProRAW and camera RAW formats.
     case raw
-    /// GIF и анимации — в MVP не сжимаются.
+    /// Not compressed in the MVP.
     case gif
-    /// TIFF, WebP, BMP и прочие растровые форматы.
+    /// TIFF, WebP, BMP and other raster formats.
     case other
 
-    /// Формат по UTI ресурса (`PHAssetResource.uniformTypeIdentifier`).
     public init(uniformTypeIdentifier identifier: String) {
         guard let type = UTType(identifier) else {
             self = .other
             return
         }
-        // DNG и Apple ProRAW — `com.adobe.raw-image`.
+        // DNG and Apple ProRAW are `com.adobe.raw-image`.
         let matches: [(UTType, PhotoFormat)] = [
             (.rawImage, .raw), (UTType("com.adobe.raw-image") ?? .rawImage, .raw),
             (.heic, .heic), (.heif, .heic),
@@ -30,6 +27,5 @@ public enum PhotoFormat: String, CaseIterable, Codable, Hashable, Sendable {
         self = matches.first { type.conforms(to: $0.0) }?.1 ?? .other
     }
 
-    /// Можно ли сжать файл этого формата в HEIC.
     public var isCompressible: Bool { self != .gif }
 }

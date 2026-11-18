@@ -2,7 +2,7 @@ import Testing
 
 @testable import SpacelyCore
 
-/// Запасная оценка размера оригинала сверяется с цифрами Apple из «Настройки → Камера → Видеозапись».
+/// Checked against Apple's numbers in Settings → Camera → Record Video.
 struct OriginalSizeEstimateTests {
     let tuning = CompressionTuning.default
 

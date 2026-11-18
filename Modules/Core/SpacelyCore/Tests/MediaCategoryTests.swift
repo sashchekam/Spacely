@@ -16,7 +16,7 @@ struct MediaCategoryTests {
 
     @Test func videoCategories() {
         #expect(MediaItem.sampleVideo(fileSize: 400_000_000).categories == [.videos])
-        // Порог «больше 500 МБ» — строгий.
+        // The "over 500 MB" threshold is strict.
         #expect(MediaItem.sampleVideo(fileSize: 500_000_000).categories == [.videos])
         #expect(MediaItem.sampleVideo(fileSize: 500_000_001).categories == [.videos, .largeVideos])
         #expect(MediaItem.sampleVideo(fileSize: 2_000_000_000).belongs(to: .largeVideos))

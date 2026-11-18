@@ -1,6 +1,5 @@
 import Foundation
 
-/// Параметры сжатия видео: пресет или «Дополнительно».
 public struct VideoSettings: Codable, Hashable, Sendable {
     public var codec: VideoCodec
     public var resolution: VideoResolutionLimit
@@ -22,7 +21,7 @@ public struct VideoSettings: Codable, Hashable, Sendable {
         self.audio = audio
     }
 
-    /// Значения пресетов из спецификации (стартовые, уточняются калибровкой на этапе 3).
+    /// Preset values from the spec.
     public init(preset: CompressionPreset) {
         switch preset {
         case .highQuality:
@@ -41,11 +40,10 @@ public struct VideoSettings: Codable, Hashable, Sendable {
     }
 }
 
-/// Кодек результата.
 public enum VideoCodec: String, CaseIterable, Codable, Hashable, Sendable {
-    /// HEVC (H.265): по умолчанию, сохраняет 10-бит HDR.
+    /// Default; keeps 10-bit HDR.
     case hevc
-    /// H.264: совместимость со старыми устройствами и Android; HDR переводится в SDR.
+    /// Compatibility with older devices and Android; HDR is converted to SDR.
     case h264
 
     public var title: LocalizedStringResource {
@@ -56,8 +54,7 @@ public enum VideoCodec: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
-/// Ограничение разрешения. Видео вписывается в рамку стандартного кадра 16:9 в любой ориентации;
-/// увеличение выше исходного запрещено.
+/// The video is fitted into a standard 16:9 frame in any orientation; never upscaled.
 public enum VideoResolutionLimit: String, CaseIterable, Codable, Hashable, Sendable {
     case original
     case uhd4K = "2160p"
@@ -65,7 +62,7 @@ public enum VideoResolutionLimit: String, CaseIterable, Codable, Hashable, Senda
     case hd = "720p"
     case qHD = "540p"
 
-    /// Рамка: длинная и короткая сторона; `nil` — исходное разрешение.
+    /// `nil` keeps the original resolution.
     public var boundingBox: (long: Int, short: Int)? {
         switch self {
         case .original: nil
@@ -87,23 +84,22 @@ public enum VideoResolutionLimit: String, CaseIterable, Codable, Hashable, Senda
     }
 }
 
-/// Целевой битрейт видеодорожки.
 public enum VideoBitrate: Codable, Hashable, Sendable {
-    /// Доля битрейта исходника (пресет «Высокое качество»).
+    /// Share of the source bitrate ("High quality" preset).
     case fractionOfSource(Double)
-    /// Битрейт для кадра размером ровно с рамку `VideoResolutionLimit`;
-    /// для меньшего кадра он уменьшается (см. `CompressionTuning.bitrateResolutionExponent`).
+    /// For a frame exactly the size of the `VideoResolutionLimit` box; smaller frames get less (see
+    /// `CompressionTuning.bitrateResolutionExponent`).
     case bitsPerSecond(Int)
 }
 
-/// Ограничение частоты кадров; увеличение выше исходной не происходит.
+/// Never raises the original frame rate.
 public enum FrameRateLimit: String, CaseIterable, Codable, Hashable, Sendable {
     case original
     case fps60 = "60"
     case fps30 = "30"
     case fps24 = "24"
 
-    /// Максимальная частота кадров; `nil` — исходная.
+    /// `nil` keeps the original.
     public var maxFramesPerSecond: Double? {
         switch self {
         case .original: nil
@@ -123,10 +119,8 @@ public enum FrameRateLimit: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
-/// Звуковая дорожка результата.
 public enum AudioSetting: Codable, Hashable, Sendable {
-    /// AAC с указанным битрейтом (не выше исходного).
+    /// Never above the source bitrate.
     case aac(bitsPerSecond: Int)
-    /// «Удалить звук».
     case removed
 }

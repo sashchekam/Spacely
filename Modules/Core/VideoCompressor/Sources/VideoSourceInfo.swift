@@ -2,15 +2,15 @@ import AVFoundation
 import Foundation
 import SpacelyCore
 
-/// Параметры исходного видео, прочитанные из дорожек `AVAsset` (сканер их не знает).
+/// Source video parameters read from `AVAsset` tracks (the scanner doesn't know them).
 struct VideoSourceInfo: Hashable, Sendable {
     var duration: Double
-    /// Размер кадра до применения `preferredTransform`.
+    /// Before applying `preferredTransform`.
     var pixelWidth: Int
     var pixelHeight: Int
     var preferredTransform: CGAffineTransform
     var frameRate: Double?
-    /// Битрейт видеодорожки, бит/с; `nil` — неизвестен (например, у композиции замедленного видео).
+    /// bit/s; `nil` if unknown (e.g. a slow-motion composition).
     var videoBitrate: Int?
     var colorPrimaries: String?
     var transferFunction: String?
@@ -23,7 +23,7 @@ struct VideoSourceInfo: Hashable, Sendable {
         var formatID: AudioFormatID
         var sampleRate: Double
         var channels: Int
-        /// Бит/с; `nil` — неизвестен.
+        /// bit/s; `nil` if unknown.
         var bitrate: Int?
 
         var isAAC: Bool {
@@ -32,7 +32,6 @@ struct VideoSourceInfo: Hashable, Sendable {
         }
     }
 
-    /// Вход для расчёта целевых параметров в `SpacelyCore`.
     var videoSource: VideoSource {
         VideoSource(
             pixelWidth: pixelWidth, pixelHeight: pixelHeight, duration: duration, fileSize: fileSize,
@@ -41,7 +40,7 @@ struct VideoSourceInfo: Hashable, Sendable {
             isHDR: isHDR)
     }
 
-    /// Цветовые свойства исходника в формате `AVVideoColorPropertiesKey`; `nil` — исходник не размечен.
+    /// In `AVVideoColorPropertiesKey` format; `nil` if the source isn't tagged.
     var colorProperties: [String: String]? {
         guard let colorPrimaries, let transferFunction, let yCbCrMatrix else { return nil }
         return [
@@ -57,7 +56,7 @@ extension VideoSourceInfo {
         AVVideoTransferFunction_ITU_R_2100_HLG, AVVideoTransferFunction_SMPTE_ST_2084_PQ,
     ]
 
-    /// Прочитать параметры; файл без видеодорожки или нечитаемый — `CompressionError.unreadableSource`.
+    /// Throws `CompressionError.unreadableSource` for an unreadable file or one without a video track.
     static func load(from asset: AVAsset, fileSize: Int64) async throws -> VideoSourceInfo {
         do {
             let duration = try await asset.load(.duration).seconds
@@ -107,16 +106,16 @@ extension VideoSourceInfo {
         } catch let error as CompressionError {
             throw error
         } catch {
-            // AVFoundation сообщает об отмене своей ошибкой — отличаем её по состоянию задачи.
+            // AVFoundation reports cancellation with its own error; detect it by the task state.
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
             throw CompressionError.unreadableSource
         }
     }
 
-    /// Звуковая дорожка для результата: включённая AAC, иначе первая включённая, иначе первая.
+    /// The enabled AAC track, otherwise the first enabled one, otherwise the first.
     ///
-    /// У видео с пространственным звуком iPhone бывает несколько дорожек; результат — одна дорожка
-    /// не больше стерео (см. `EncodingSettings.audio`).
+    /// iPhone videos with spatial audio may have several tracks; the result has a single track, at most stereo (see
+    /// `EncodingSettings.audio`).
     static func preferredAudioTrack(of asset: AVAsset) async throws -> AVAssetTrack? {
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         var enabled: [AVAssetTrack] = []

@@ -3,7 +3,6 @@ import SpacelyCore
 import UIKit
 
 extension ThumbnailClient {
-    /// Превью через `PHCachingImageManager`: быстрый формат, при необходимости — загрузка из iCloud.
     public static func live() -> Self {
         let manager = PHCachingImageManager()
         manager.allowsCachingHighQualityImages = false
@@ -18,7 +17,7 @@ extension ThumbnailClient {
         )
     }
 
-    /// `PHImageManager` иногда отдаёт картинку с ориентацией в `UIImage`, а не в пикселях.
+    /// `PHImageManager` sometimes returns the orientation in `UIImage` rather than in the pixels.
     private static func upright(_ image: UIImage) -> CGImage? {
         guard image.imageOrientation != .up else { return image.cgImage }
         let format = UIGraphicsImageRendererFormat()
@@ -29,7 +28,6 @@ extension ThumbnailClient {
     }
 }
 
-/// Один запрос превью с отменой: `requestImage` возвращает идентификатор, по которому запрос отменяется.
 private final class ThumbnailRequest: @unchecked Sendable {
     private let manager: PHCachingImageManager
     private let lock = NSLock()
@@ -42,7 +40,7 @@ private final class ThumbnailRequest: @unchecked Sendable {
 
     func image(for asset: PHAsset, pixelSize: CGSize) async -> UIImage? {
         let options = PHImageRequestOptions()
-        // Одна выдача: без предварительной размытой копии.
+        // A single delivery, without a blurry preview first.
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .fast
         options.isNetworkAccessAllowed = true

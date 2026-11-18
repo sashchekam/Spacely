@@ -1,25 +1,20 @@
 import Foundation
 import Sharing
 
-/// Настройки пользователя: значения по умолчанию для новой пачки и правила отбора файлов.
+/// Defaults for a new batch and file selection rules, shared by all screens via `@Shared(.userSettings)`.
 ///
-/// Общие для всех экранов: `@Shared(.userSettings)`. Хранятся в JSON-файле; отсутствующие поля читаются
-/// значениями по умолчанию, поэтому новые настройки не ломают сохранённый файл. Имена ключей и `rawValue`
-/// вложенных перечислений не меняй.
+/// Stored as JSON; missing fields decode to defaults, so new settings don't break a saved file. Don't rename keys or
+/// change `rawValue`s of nested enums.
 public struct UserSettings: Codable, Hashable, Sendable {
-    /// Пресет новой пачки.
     public var preset: CompressionPreset
-    /// «Заменить оригиналы» или «Сохранить копии» — можно сменить для каждой пачки.
+    /// Can be changed for each batch.
     public var saveMode: SaveMode
-    /// Кодек видео: HEVC или H.264 для совместимости.
     public var videoCodec: VideoCodec
-    /// «Удалять геолокацию» из сжатых файлов.
     public var removesLocation: Bool
-    /// «Сохранять Live Photo»: выкл. — Live Photo сжимаются в статичное фото.
+    /// Off: Live Photos are compressed into still photos.
     public var keepsLivePhotos: Bool
-    /// Какие файлы не выбираются автоматически.
     public var exclusions: ExclusionSettings
-    /// Колонки сетки в списке медиа — выбираются прямо в списке.
+    /// Chosen right in the list.
     public var browserColumns: GridColumns
 
     public init(
@@ -40,7 +35,6 @@ public struct UserSettings: Codable, Hashable, Sendable {
         self.browserColumns = browserColumns
     }
 
-    /// Настройки новой пачки: пресет, кодек и переключатели.
     public var compressionSettings: CompressionSettings {
         var settings = CompressionSettings(preset: preset)
         settings.video.codec = videoCodec
@@ -49,13 +43,13 @@ public struct UserSettings: Codable, Hashable, Sendable {
         return settings
     }
 
-    /// Прогноз по настройкам новой пачки — для «Можно освободить» и бейджей.
+    /// For the overview total and badges.
     public var estimator: SavingsEstimator {
         SavingsEstimator(settings: compressionSettings)
     }
 
-    /// Настройки без оформления (колонок сетки). Подписчики, которые пересчитывают прогнозы, сравнивают их,
-    /// чтобы смена колонок ничего не пересчитывала.
+    /// Settings without layout (grid columns). Subscribers that recompute estimates compare these, so changing columns
+    /// recomputes nothing.
     public var ignoringLayout: UserSettings {
         var settings = self
         settings.browserColumns = .default
@@ -70,7 +64,7 @@ public struct UserSettings: Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = UserSettings()
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
-            // Неизвестное значение (например, удалённый пресет) — как отсутствующее.
+            // An unknown value (e.g. a removed preset) decodes as missing.
             ((try? container.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
         }
         self.init(
@@ -85,10 +79,10 @@ public struct UserSettings: Codable, Hashable, Sendable {
     }
 }
 
-/// Сколько превью в ряду сетки списка медиа: ровно столько колонок в compact-ширине (iPhone, средняя колонка
-/// iPad); в regular-ширине сетка адаптивная, и значение задаёт размер превью.
+/// Exactly this many columns in compact width (iPhone, iPad's middle column); in regular width the grid is adaptive and
+/// the value sets the thumbnail size.
 ///
-/// `rawValue` хранится в настройках пользователя — не меняй его у существующих значений.
+/// `rawValue` is stored in user settings; don't change existing values.
 public enum GridColumns: Int, CaseIterable, Codable, Hashable, Sendable {
     case three = 3
     case four = 4
@@ -98,9 +92,8 @@ public enum GridColumns: Int, CaseIterable, Codable, Hashable, Sendable {
 }
 
 extension SharedReaderKey where Self == FileStorageKey<UserSettings>.Default {
-    /// Настройки пользователя в `Application Support/UserSettings.json`.
-    ///
-    /// В тестах и превью (`-SpacelyMock YES`) — в памяти: `FileStorage` подменяется зависимостью `defaultFileStorage`.
+    /// Stored in `Application Support/UserSettings.json`. In tests and previews (`-SpacelyMock YES`) it's in memory:
+    /// `FileStorage` is replaced via the `defaultFileStorage` dependency.
     public static var userSettings: Self {
         Self[
             .fileStorage(.applicationSupportDirectory.appending(component: "UserSettings.json")),
@@ -110,14 +103,12 @@ extension SharedReaderKey where Self == FileStorageKey<UserSettings>.Default {
 }
 
 extension LibrarySummary {
-    /// Суммы экономии с пресетом и исключениями из настроек пользователя.
     public init(items: some Sequence<MediaItem>, settings: UserSettings) {
         self.init(items: items, estimator: settings.estimator, exclusions: settings.exclusions)
     }
 }
 
 extension Sequence where Element == MediaItem {
-    /// Выбранные по умолчанию файлы категории с настройками пользователя.
     public func defaultSelection(in category: MediaCategory, settings: UserSettings) -> [MediaItem] {
         defaultSelection(in: category, settings: settings.compressionSettings, exclusions: settings.exclusions)
     }

@@ -1,17 +1,16 @@
 import Foundation
 
-/// Что виджеты знают о галерее: суммы обзора на момент последнего расчёта.
+/// The overview totals as of the last computation.
 ///
-/// Виджет сам галерею не сканирует — приложение передаёт снимок через `WidgetSnapshotClient`, тот кладёт его
-/// в общий контейнер App Group (`WidgetSnapshotStore` в модуле `WidgetData`). Хранится JSON-ом, а приложение
-/// и виджет обновляются вместе — но новый виджет может прочитать снимок старой версии, поэтому новые поля
-/// добавляй только необязательными.
+/// Widgets don't scan the library: the app sends the snapshot via `WidgetSnapshotClient`, which stores it in the App
+/// Group container (`WidgetSnapshotStore` in `WidgetData`). It's JSON, and while the app and the widget update
+/// together, a new widget may still read an old snapshot, so add new fields only as optional.
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
-    /// Доступ к галерее: без него сумм нет, виджет предлагает открыть приложение.
+    /// Without it there are no totals and the widget offers to open the app.
     public var access: LibraryAccess
-    /// «Можно освободить ≈ X» — прогноз по файлам, которые выбираются по умолчанию (как на обзоре).
+    /// Estimate for files selected by default, as on the overview.
     public var freeableBytes: Int64
-    /// То же по категориям, в порядке `MediaCategory.allCases`.
+    /// In `MediaCategory.allCases` order.
     public var categories: [Category]
 
     public struct Category: Codable, Equatable, Sendable {
@@ -30,7 +29,6 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         self.categories = categories
     }
 
-    /// Суммы обзора: итог и категории считает `LibrarySummary` с настройками пользователя.
     public init(access: LibraryAccess, summary: LibrarySummary) {
         self.init(
             access: access,
@@ -41,14 +39,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         )
     }
 
-    /// Можно освободить в категории; 0 — если её нет в снимке.
+    /// 0 if the category isn't in the snapshot.
     public func freeableBytes(in category: MediaCategory) -> Int64 {
         categories.first { $0.category == category }?.freeableBytes ?? 0
     }
 }
 
 extension WidgetSnapshot {
-    /// Как на макетах обзора: ≈ 8,4 ГБ. Галерея виджетов и `previewValue`.
+    /// Matches the overview designs: ≈ 8.4 GB. Used in the widget gallery and `previewValue`.
     public static let preview = WidgetSnapshot(
         access: .full,
         freeableBytes: 8_400_000_000,

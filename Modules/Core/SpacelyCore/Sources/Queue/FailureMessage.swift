@@ -1,7 +1,6 @@
 import Foundation
 
 extension CompressionJob {
-    /// Причина ошибки по-человечески — для списка неудач (`failureMessage`).
     public static func failureMessage(for error: any Error) -> String {
         switch error {
         case let error as LibraryError:

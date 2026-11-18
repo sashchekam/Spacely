@@ -7,13 +7,13 @@ import UniformTypeIdentifiers
 
 @testable import PhotoCompressor
 
-/// Калибровка прогноза для фото на реальных файлах (`scripts/sim.sh calibrate`); в обычном прогоне пропускается.
+/// Photo estimate calibration on real files (`scripts/sim.sh calibrate`); skipped in regular runs.
 ///
-/// Для каждого файла: прогноз сканера и фактический размер по каждому пресету, запасная оценка размера
-/// оригинала и замеры для коэффициентов `CompressionTuning`:
-/// - доля размера оригинала при `referenceQuality` в исходном разрешении → `photoSizeRatio[формат]`;
-/// - наклон ln(размер) от качества 0,5…0,9 → `qualitySizeExponent`;
-/// - размер при вдвое меньшей длинной стороне → `photoResolutionExponent`.
+/// For each file: the scanner's estimate vs. the actual size for every preset, the fallback original size estimate, and
+/// measurements for the `CompressionTuning` coefficients:
+/// - the original size share at `referenceQuality` in the original resolution → `photoSizeRatio[format]`;
+/// - the slope of ln(size) over quality 0.5…0.9 → `qualitySizeExponent`;
+/// - the size at half the long side → `photoResolutionExponent`.
 @Suite(.enabled(if: Calibration.isEnabled), .serialized)
 struct PhotoCalibrationTests {
     static let qualities = [0.5, 0.6, 0.7, 0.8, 0.9]
@@ -77,7 +77,7 @@ struct PhotoCalibrationTests {
                 ])
             }
 
-            // Качество → размер в исходном разрешении, без правила скриншотов.
+            // Quality → size at the original resolution, without the screenshot rule.
             var sizes: [Double] = []
             for quality in Self.qualities {
                 sizes.append(
@@ -90,7 +90,7 @@ struct PhotoCalibrationTests {
             let ratio = sizes[referenceIndex] / Double(info.fileSize)
             ratios[info.format, default: []].append(ratio)
 
-            // Разрешение: длинная сторона вдвое меньше при том же качестве.
+            // Resolution: half the long side at the same quality.
             let longSide = max(info.width, info.height)
             let halfSize = Double(
                 try await size(
@@ -154,7 +154,7 @@ struct PhotoCalibrationTests {
         try Calibration.write(report, named: "calibration-photo.md")
     }
 
-    /// Размер результата при заданном качестве и длинной стороне, без правила скриншотов.
+    /// Without the screenshot rule.
     private func size(of url: URL, quality: Double, maxLongSide: Int?, compressor: PhotoCompressor) async throws
         -> Int64
     {
@@ -183,7 +183,8 @@ extension CompressionOutcome {
     }
 }
 
-/// Что сканер знает о фото: формат, размер кадра (с учётом ориентации), размер файла, скриншот ли это.
+/// What the scanner knows about a photo: format, frame size (with orientation applied), file size, whether it's a
+/// screenshot.
 struct PhotoFileInfo {
     var format: PhotoFormat
     var width: Int
@@ -200,12 +201,12 @@ struct PhotoFileInfo {
             let fileSize = try? CompressionWorkspace.fileSize(of: url)
         else { return nil }
         format = PhotoFormat(uniformTypeIdentifier: type as String)
-        // Ориентации 5…8 — поворот на 90°: PHAsset отдаёт размеры уже повёрнутого кадра.
+        // Orientations 5…8 rotate by 90°: PHAsset reports the rotated frame size.
         let rotated = ((properties[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5
         self.width = rotated ? height : width
         self.height = rotated ? width : height
         self.fileSize = fileSize
-        // Скриншоты iOS помечены в EXIF UserComment; запасной признак — имя файла.
+        // iOS screenshots are tagged in EXIF UserComment; the file name is a fallback.
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
         let comment = exif?[kCGImagePropertyExifUserComment] as? String
         isScreenshot =

@@ -1,17 +1,16 @@
 import Foundation
 import SpacelyCore
 
-/// Что показывает виджет «Можно освободить» — по снимку приложения и текущей дате.
 public enum SavingsWidgetContent: Equatable, Sendable {
-    /// Сумм ещё нет: приложение не открывали или не спрашивали о доступе к галерее. Касание — онбординг.
+    /// The app hasn't been opened or hasn't asked for library access yet. A tap opens onboarding.
     case welcome
-    /// Доступ к галерее запрещён — сумм нет. Касание — обзор с заглушкой «Открыть Настройки».
+    /// A tap opens the overview with the "Open Settings" placeholder.
     case noAccess
-    /// Суммы обзора. `staleSince` — дата снимка, если он старше `staleInterval`: приложение давно
-    /// не открывали, и виджет подписывает, на какой день это число.
+    /// `staleSince` is the snapshot date if it's older than `staleInterval`: the app hasn't been opened for a while,
+    /// and the widget shows which day the number is from.
     case summary(WidgetSnapshot, staleSince: Date?)
 
-    /// Неделя: галерея за это время могла заметно измениться, а виджет сам её не сканирует.
+    /// The library may have changed noticeably by then, and the widget doesn't scan it.
     public static let staleInterval: TimeInterval = 7 * 24 * 60 * 60
 
     public init(record: WidgetSnapshotStore.Record?, now: Date) {

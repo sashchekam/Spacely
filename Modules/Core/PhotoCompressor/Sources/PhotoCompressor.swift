@@ -3,14 +3,13 @@ import ImageIO
 import SpacelyCore
 import UniformTypeIdentifiers
 
-/// Сжатие фото в HEIC через ImageIO.
+/// HEIC compression via ImageIO.
 ///
-/// `CGImageDestinationAddImageFromSource` переносит из исходника метаданные (EXIF, TIFF, GPS, ориентацию),
-/// цветовой профиль (Display P3) и — с `kCGImageDestinationPreserveGainMap` — HDR gain map, масштабируя её
-/// вместе с кадром. Пиксели не поворачиваются: ориентация остаётся в метаданных, как у оригинала.
-/// RAW (DNG, ProRAW) ImageIO проявляет с настройками по умолчанию.
+/// `CGImageDestinationAddImageFromSource` carries over the source metadata (EXIF, TIFF, GPS, orientation), the color
+/// profile (Display P3) and, with `kCGImageDestinationPreserveGainMap`, the HDR gain map, scaling it with the image.
+/// Pixels aren't rotated: the orientation stays in the metadata, like in the original. ImageIO develops RAW (DNG,
+/// ProRAW) with default settings.
 public struct PhotoCompressor: MediaCompressor {
-    /// Куда писать результаты.
     public var outputDirectory: URL
 
     public init(outputDirectory: URL = CompressionWorkspace.defaultDirectory) {
@@ -25,7 +24,7 @@ public struct PhotoCompressor: MediaCompressor {
         progress(0)
         let outputURL = try CompressionWorkspace.makeOutputURL(in: outputDirectory, pathExtension: "heic")
         do {
-            // Кодирование занимает до секунды на 48 Мп и не прерывается — уводим его с кооперативного пула.
+            // Encoding takes up to a second for 48 MP and can't be interrupted, so it's moved off the cooperative pool.
             let outcome = try await Self.run { try Self.compress(input, to: outputURL) }
             try Task.checkCancellation()
             progress(1)
@@ -37,10 +36,10 @@ public struct PhotoCompressor: MediaCompressor {
     }
 }
 
-// MARK: - Кодирование
+// MARK: - Encoding
 
 extension PhotoCompressor {
-    /// Синхронная часть: чтение, кодирование, проверка, правило 90%.
+    /// Synchronous part: reading, encoding, verification, the 90% rule.
     static func compress(_ input: CompressionInput, to outputURL: URL) throws -> CompressionOutcome {
         try autoreleasepool {
             let originalSize = try CompressionWorkspace.fileSize(of: input.fileURL)
@@ -92,7 +91,7 @@ extension PhotoCompressor {
             options[kCGImageDestinationImageMaxPixelSize] = targetLongSide
         }
         if removesLocation {
-            // kCFNull удаляет свойство, унаследованное от исходника.
+            // kCFNull removes a property inherited from the source.
             options[kCGImagePropertyGPSDictionary] = kCFNull
         }
         CGImageDestinationAddImageFromSource(destination, source, 0, options as CFDictionary)
@@ -101,7 +100,7 @@ extension PhotoCompressor {
         }
     }
 
-    /// Результат читается, это HEIC нужного размера, геолокация удалена, если просили.
+    /// The result is readable, a HEIC of the expected size, with location removed if requested.
     static func verify(_ url: URL, target: PhotoTarget, removesLocation: Bool) throws {
         guard let result = CGImageSourceCreateWithURL(url as CFURL, nil),
             CGImageSourceGetCount(result) > 0,
@@ -109,7 +108,7 @@ extension PhotoCompressor {
             let info = SourceInfo(result)
         else { throw CompressionError.invalidResult("Результат не читается как HEIC") }
 
-        // ImageIO округляет стороны при масштабе по-своему: допускаем пару пикселей.
+        // ImageIO rounds scaled sides its own way: allow a couple of pixels.
         func matches(_ actual: Int, _ expected: Int) -> Bool {
             abs(actual - expected) <= max(2, expected / 100)
         }
@@ -124,7 +123,7 @@ extension PhotoCompressor {
         }
     }
 
-    /// Выполнить синхронную работу на глобальной очереди, не занимая поток кооперативного пула.
+    /// Runs on a global queue without blocking a cooperative pool thread.
     static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -134,9 +133,8 @@ extension PhotoCompressor {
     }
 }
 
-/// Нужные компрессору свойства первого кадра.
 struct SourceInfo {
-    /// Стороны в пикселях как записаны в файле (до применения ориентации).
+    /// As stored in the file, before applying the orientation.
     var pixelWidth: Int
     var pixelHeight: Int
     var format: PhotoFormat

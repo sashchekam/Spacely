@@ -4,7 +4,7 @@ import SpacelyCore
 import UIKit
 
 extension PhotoLibraryClient {
-    /// Живая реализация на PhotoKit (уровень доступа `.readWrite`: приложение и читает, и сохраняет файлы).
+    /// `.readWrite` access: the app both reads and saves files.
     public static func live() -> Self {
         Self(
             authorizationStatus: {
@@ -24,7 +24,7 @@ extension PhotoLibraryClient {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
         guard var controller = window?.rootViewController else { return }
-        // Поверх открытых шторок.
+        // On top of any presented sheets.
         while let presented = controller.presentedViewController, !presented.isBeingDismissed {
             controller = presented
         }

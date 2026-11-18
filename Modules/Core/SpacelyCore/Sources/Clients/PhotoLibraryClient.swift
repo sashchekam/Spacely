@@ -2,15 +2,12 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Доступ к галерее. Живая реализация — `PhotoLibraryClient.live()` в модуле `PhotoLibrary`.
 @DependencyClient
 public struct PhotoLibraryClient: Sendable {
-    /// Текущий статус без запроса у пользователя.
     public var authorizationStatus: @Sendable () -> LibraryAccess = { .notDetermined }
-    /// Системный запрос доступа; если пользователя уже спрашивали, сразу возвращает текущий статус.
+    /// Returns the current status right away if the user has already been asked.
     public var requestAuthorization: @Sendable () async -> LibraryAccess = { .notDetermined }
-    /// Ограниченный доступ: системный экран выбора файлов, которые видит приложение.
-    /// Сканер узнаёт об изменении выбора сам (`PHPhotoLibraryChangeObserver`).
+    /// The scanner notices selection changes itself (`PHPhotoLibraryChangeObserver`).
     public var presentLimitedLibraryPicker: @Sendable () async -> Void
 }
 

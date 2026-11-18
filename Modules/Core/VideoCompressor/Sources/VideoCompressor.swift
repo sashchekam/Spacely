@@ -3,18 +3,17 @@ import Foundation
 import SpacelyCore
 import os
 
-/// Сжатие видео: `AVAssetReader` + `AVAssetWriter`, аппаратный HEVC / H.264.
+/// `AVAssetReader` + `AVAssetWriter` with hardware HEVC / H.264.
 ///
-/// Параметры дорожек (битрейт, частота кадров, HDR, звук) читаются из файла, целевые считает
-/// `VideoSettings.target(for:)` из `SpacelyCore`. Ориентация (`preferredTransform`) и пропорции
-/// сохраняются; HDR в HEVC остаётся 10-битным, в H.264 переводится в SDR. Результат проверяется:
-/// файл читается, длительность и размер кадра совпадают, размер меньше 90% оригинала.
+/// Track parameters (bitrate, frame rate, HDR, audio) are read from the file; targets come from
+/// `VideoSettings.target(for:)`. Orientation (`preferredTransform`) and aspect ratio are preserved; HDR stays 10-bit in
+/// HEVC and is converted to SDR in H.264. The result is verified: readable, same duration and frame size, smaller than
+/// 90% of the original.
 public struct VideoCompressor: MediaCompressor {
     public var outputDirectory: URL
     public var tuning: CompressionTuning
 
-    /// Насколько длительность результата может отличаться от исходной, с: прореживание кадров
-    /// и перекодирование звука сдвигают конец на долю секунды.
+    /// Seconds: frame dropping and audio re-encoding shift the end by a fraction of a second.
     static let durationTolerance: Double = 0.25
 
     private static let logger = Logger(subsystem: "Spacely", category: "VideoCompressor")
@@ -35,20 +34,20 @@ public struct VideoCompressor: MediaCompressor {
                 asset: file, originalSize: originalSize, settings: input.settings,
                 appliesSizeRule: input.appliesSizeRule, progress: progress)
         }
-        // Замедленное видео: композиция «Фото» собирается заново из копии файла, метаданные — из файла.
+        // Slow motion: the Photos composition is rebuilt from the file copy; metadata comes from the file.
         let composition = try await Self.composition(from: file, timeline: timeline)
         return try await compress(
             asset: composition, metadataSource: file, originalSize: originalSize, settings: input.settings,
             appliesSizeRule: input.appliesSizeRule, progress: progress)
     }
 
-    /// Сжать `AVAsset` — например, композицию замедленного видео.
+    /// Compresses an `AVAsset`, e.g. a slow-motion composition.
     ///
     /// - Parameters:
-    ///   - metadataSource: откуда взять метаданные файла (дату, камеру, геолокацию); по умолчанию — `asset`.
-    ///     У композиции своих метаданных нет — их берут из файла, над которым она собрана.
-    ///   - originalSize: сколько места занимает оригинал; с ним сравнивается результат (правило 90%).
-    ///   - appliesSizeRule: `false` — правило 90% применяет вызывающий (часть Live Photo).
+    ///   - metadataSource: where to take file metadata (date, camera, location) from; `asset` by default.
+    ///     A composition has no metadata of its own, so it comes from the underlying file.
+    ///   - originalSize: the original's size the result is compared with (the 90% rule).
+    ///   - appliesSizeRule: `false` when the caller applies the 90% rule (a Live Photo part).
     public func compress(
         asset: AVAsset,
         metadataSource: AVAsset? = nil,
@@ -65,14 +64,14 @@ public struct VideoCompressor: MediaCompressor {
             let fileRate = try? await metadataSource.loadTracks(withMediaType: .video).first?.load(.nominalFrameRate),
             fileRate > 0
         {
-            // У композиции частота средняя по растянутым участкам (120 кадр/с, замедленные вчетверо, — 48),
-            // а ограничение частоты нужно считать по обычным участкам — по файлу.
+            // A composition's frame rate is averaged over retimed ranges (120 fps slowed down 4× gives 48), while the
+            // limit must follow the regular ranges, i.e. the file.
             source.frameRate = max(source.frameRate ?? 0, Double(fileRate))
         }
         guard let target = settings.video.target(for: source.videoSource, tuning: tuning) else {
             throw CompressionError.unreadableSource
         }
-        // Звук композиции с растянутыми участками нужно декодировать: копия сжатых пакетов не замедлится.
+        // Audio of a composition with retimed ranges must be decoded: copied compressed packets wouldn't slow down.
         let encoding = EncodingSettings(
             source: source, target: target, allowsAudioPassthrough: !(asset is AVComposition))
         let outputURL = try CompressionWorkspace.makeOutputURL(in: outputDirectory, pathExtension: "mov")
@@ -105,10 +104,9 @@ public struct VideoCompressor: MediaCompressor {
     }
 }
 
-// MARK: - Композиция
+// MARK: - Composition
 
 extension VideoCompressor {
-    /// Собрать композицию по описанию `VideoTimeline` из дорожек файла.
     static func composition(from file: AVURLAsset, timeline: VideoTimeline) async throws -> AVComposition {
         let composition = AVMutableComposition()
         do {
@@ -153,7 +151,7 @@ extension CMTimeRange {
     }
 }
 
-// MARK: - Проверка результата
+// MARK: - Result verification
 
 extension VideoCompressor {
     static func verify(_ url: URL, source: VideoSourceInfo, target: VideoTarget) async throws {

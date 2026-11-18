@@ -65,7 +65,7 @@ struct VideoCompressorTests {
         let file = AVURLAsset(url: source)
         let videoID = try #require(try await file.loadTracks(withMediaType: .video).first).trackID
         let audioID = try #require(try await file.loadTracks(withMediaType: .audio).first).trackID
-        // 0–0,5 с как есть, 0,5–1,5 с замедлены вчетверо (до 4 с), 1,5–2 с как есть: всего 5 с.
+        // 0–0.5 s as is, 0.5–1.5 s slowed down 4× (to 4 s), 1.5–2 s as is: 5 s in total.
         func range(_ start: Int64, _ duration: Int64) -> VideoTimeline.TimeRange {
             .init(start: .init(value: start, timescale: 600), duration: .init(value: duration, timescale: 600))
         }
@@ -90,9 +90,9 @@ struct VideoCompressorTests {
         let result = try await VideoProperties(compressed.url)
         #expect(abs(result.duration - 5) < 0.1)
         #expect(result.audioCodec == kAudioFormatMPEG4AAC)
-        // Метаданные — из файла: у композиции своих нет.
+        // Metadata comes from the file: the composition has none.
         #expect(result.model == MediaFixtures.cameraModel)
-        // Обычные участки — 60 кадр/с (из 120), замедленный — 30: 0,5·60 + 4·30 + 0,5·60 = 180 кадров.
+        // Regular ranges at 60 fps (from 120), the slowed one at 30: 0.5·60 + 4·30 + 0.5·60 = 180 frames.
         #expect((170...190).contains(result.frameCount))
     }
 
@@ -272,12 +272,12 @@ struct VideoCompressorTests {
             released = transcoder
             try await transcoder.run()
         }
-        // Последний блок на очереди транскодера может ещё выполняться.
+        // The last block on the transcoder's queue may still be running.
         try await Task.sleep(for: .milliseconds(200))
         #expect(released == nil)
     }
 
-    // MARK: - Помощники
+    // MARK: - Helpers
 
     static func metadataTrackIdentifiers(_ asset: AVAsset) async throws -> [String] {
         var identifiers: [String] = []
@@ -307,7 +307,7 @@ struct VideoCompressorTests {
     }
 }
 
-// MARK: - Чистая логика
+// MARK: - Pure logic
 
 struct FrameDecimatorTests {
     private func keptFrames(sourceRate: Double, limit: Double?, seconds: Double = 2) -> Int {
@@ -425,7 +425,6 @@ struct EncodingSettingsTests {
     }
 }
 
-/// Что тесты проверяют у видеофайла.
 struct VideoProperties {
     var codec: CMVideoCodecType?
     var width: Int
@@ -462,7 +461,7 @@ struct VideoProperties {
             (CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_BitsPerComponent)
             as? NSNumber)?.intValue
 
-        // Число кадров — чтением дорожки без декодирования.
+        // Count frames by reading the track without decoding.
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         reader.add(output)

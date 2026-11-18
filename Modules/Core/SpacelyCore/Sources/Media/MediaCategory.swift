@@ -1,17 +1,14 @@
 import Foundation
 
-/// Категория медиа на главном экране.
-///
-/// `rawValue` — стабильный идентификатор для маршрутов (`spacely://browser/videos`) и хранения.
+/// `rawValue` is a stable identifier used in routes (`spacely://browser/videos`) and storage; don't change it.
 public enum MediaCategory: String, CaseIterable, Codable, Hashable, Sendable {
     case videos
-    /// Подкатегория видео: файлы больше 500 МБ.
+    /// Videos larger than 500 MB.
     case largeVideos = "large-videos"
     case raw
     case screenshots
     case photos
 
-    /// Родительская категория, если это подкатегория.
     public var parent: MediaCategory? {
         switch self {
         case .largeVideos: .videos
@@ -29,7 +26,6 @@ public enum MediaCategory: String, CaseIterable, Codable, Hashable, Sendable {
         }
     }
 
-    /// Имя SF Symbol.
     public var systemImage: String {
         switch self {
         case .videos: "video"

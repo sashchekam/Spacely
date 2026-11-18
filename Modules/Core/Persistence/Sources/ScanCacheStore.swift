@@ -2,8 +2,6 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// Кэш сканера: метаданные файлов галереи между запусками.
-/// Повторное сканирование обновляет только изменившиеся записи.
 public actor ScanCacheStore: ModelActor {
     public nonisolated let modelContainer: ModelContainer
     public nonisolated let modelExecutor: any ModelExecutor
@@ -13,12 +11,11 @@ public actor ScanCacheStore: ModelActor {
         modelExecutor = DefaultSerialModelExecutor(modelContext: ModelContext(modelContainer))
     }
 
-    /// Все файлы из кэша. Записи с неизвестными значениями (из будущих версий) пропускаются.
+    /// Records with unknown values (from newer versions) are skipped.
     public func items() throws -> [MediaItem] {
         try modelContext.fetch(FetchDescriptor<CachedAsset>()).compactMap(\.item)
     }
 
-    /// Файлы с этими `localIdentifier`, которые есть в кэше.
     public func items(ids: [String]) throws -> [MediaItem] {
         guard !ids.isEmpty else { return [] }
         return try modelContext.fetch(FetchDescriptor<CachedAsset>(predicate: #Predicate { ids.contains($0.assetID) }))
@@ -29,7 +26,6 @@ public actor ScanCacheStore: ModelActor {
         try modelContext.fetchCount(FetchDescriptor<CachedAsset>())
     }
 
-    /// Добавляет новые файлы и обновляет существующие (по `MediaItem.id`).
     public func upsert(_ items: [MediaItem]) throws {
         guard !items.isEmpty else { return }
         let ids = items.map(\.id)
@@ -51,14 +47,12 @@ public actor ScanCacheStore: ModelActor {
         try modelContext.save()
     }
 
-    /// Удаляет файлы, которых больше нет в галерее.
     public func remove(ids: [String]) throws {
         guard !ids.isEmpty else { return }
         try modelContext.delete(model: CachedAsset.self, where: #Predicate { ids.contains($0.assetID) })
         try modelContext.save()
     }
 
-    /// Полная очистка — перед повторным сканированием с нуля.
     public func removeAll() throws {
         try modelContext.delete(model: CachedAsset.self)
         try modelContext.save()

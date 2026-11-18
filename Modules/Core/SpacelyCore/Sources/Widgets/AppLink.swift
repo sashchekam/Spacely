@@ -1,18 +1,17 @@
 import Foundation
 
-/// Ссылки `spacely://…` для тех, кто открывает приложение извне и не знает `AppRoute` (он в `AppFeature`):
-/// виджеты. Разбирает их `DeepLink` в `AppFeature`, соответствие маршрутам проверяет `AppRouteTests`.
-/// Те же ссылки — у быстрых действий на иконке (`quickActions` в `Project.swift`).
+/// `spacely://…` links for openers outside the app that don't know `AppRoute` (it lives in `AppFeature`), i.e. widgets.
+/// `DeepLink` in `AppFeature` parses them; `AppRouteTests` checks they match the routes. Quick actions use the same
+/// links (`quickActions` in `Project.swift`).
 public enum AppLink {
     public static let scheme = "spacely"
 
-    /// Обзор (без доступа к галерее — онбординг или заглушка).
+    /// Without library access it shows onboarding or the placeholder.
     public static let overview = URL(string: "\(scheme)://overview")!
 
-    /// «Выбрать вручную»: обзор и `PhotosPicker`.
+    /// The overview with `PhotosPicker`.
     public static let manualSelection = URL(string: "\(scheme)://pick")!
 
-    /// Список категории.
     public static func category(_ category: MediaCategory) -> URL {
         URL(string: "\(scheme)://browser/\(category.rawValue)")!
     }

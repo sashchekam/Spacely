@@ -2,9 +2,9 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// Схема хранилища, версия 2: в кэше сканера — размер парного видео Live Photo (`pairedVideoSize`).
+/// Store schema, version 2: the scanner cache stores the Live Photo paired video size (`pairedVideoSize`).
 ///
-/// Остальные модели не изменились, но объявлены заново: у каждой версии схемы свои классы моделей.
+/// The other models are unchanged but redeclared: each schema version has its own model classes.
 enum SchemaV2: VersionedSchema {
     static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
 
@@ -12,7 +12,6 @@ enum SchemaV2: VersionedSchema {
         [CachedAsset.self, QueuedBatch.self, QueuedJob.self, HistoryEntry.self]
     }
 
-    /// Кэш сканера: метаданные файла галереи (`MediaItem`).
     @Model final class CachedAsset {
         @Attribute(.unique)
         var assetID: String
@@ -21,9 +20,9 @@ enum SchemaV2: VersionedSchema {
         var pixelWidth: Int
         var pixelHeight: Int
         var duration: Double
-        /// Вместе с парным видео Live Photo.
+        /// Including the Live Photo paired video.
         var fileSize: Int64
-        /// Новое в V2.
+        /// New in V2.
         var pairedVideoSize: Int64 = 0
         var isFileSizeEstimated: Bool
         var creationDate: Date?
@@ -44,12 +43,10 @@ enum SchemaV2: VersionedSchema {
         }
     }
 
-    /// Пачка в очереди сжатия (`CompressionBatch` без задач).
     @Model final class QueuedBatch {
         @Attribute(.unique)
         var batchID: UUID
         var createdAt: Date
-        /// `CompressionSettings` в JSON.
         var settingsData: Data
         var saveModeRaw: String
 
@@ -61,7 +58,7 @@ enum SchemaV2: VersionedSchema {
         }
     }
 
-    /// Задача очереди (`CompressionJob`); с пачкой связана через `batchID`.
+    /// Linked to its batch via `batchID`.
     @Model final class QueuedJob {
         @Attribute(.unique)
         var jobID: UUID
@@ -86,7 +83,6 @@ enum SchemaV2: VersionedSchema {
         }
     }
 
-    /// История сжатий (`CompressionRecord`).
     @Model final class HistoryEntry {
         @Attribute(.unique)
         var resultAssetID: String

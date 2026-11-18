@@ -4,7 +4,6 @@ import SpacelyCore
 import SwiftData
 
 extension LibraryScannerClient {
-    /// Клиент поверх готового сканера.
     public static func live(scanner: LibraryScanner) -> Self {
         Self(
             updates: { scanner.updates() },
@@ -12,11 +11,11 @@ extension LibraryScannerClient {
         )
     }
 
-    /// Сканер галереи PhotoKit: кэш — в `modelContainer` (он один на процесс, см. `ModelContainer.spacely`),
-    /// токен изменений — в `UserDefaults`.
+    /// The cache lives in `modelContainer` (one per process, see `ModelContainer.spacely`), the change token in
+    /// `UserDefaults`.
     ///
-    /// - Parameter history: тот же экземпляр, в который пишет очередь сжатия, — иначе сканер не узнает
-    ///   о новых сжатых файлах до следующего изменения галереи.
+    /// - Parameter history: the same instance the compression queue writes to; otherwise the scanner won't learn about
+    ///   new compressed files until the next library change.
     public static func live(modelContainer: ModelContainer, history: HistoryStore) -> Self {
         live(
             scanner: LibraryScanner(

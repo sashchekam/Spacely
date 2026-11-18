@@ -3,14 +3,13 @@ import Photos
 import SpacelyCore
 import os
 
-/// Запись результатов сжатия в галерею через PhotoKit.
+/// Saves compression results to the library.
 ///
-/// В обоих режимах («Заменить» и «Копия») создаётся новый ассет: правка «на месте» через
-/// `PHContentEditingOutput` хранит оригинал и место не освобождает. Метаданные, которых нет в файле
-/// (дата и место съёмки в том виде, как их видит «Фото», избранное, скрытое, альбомы), переносятся
-/// в том же `performChanges`, что и создание. EXIF уже внутри файла — его переносят компрессоры.
-/// Live Photo сохраняется одним ассетом из кадра (`.photo`) и парного видео (`.pairedVideo`): «Фото» собирают
-/// пару по общему идентификатору в метаданных обоих файлов.
+/// Both modes (Replace and Copy) create a new asset: editing in place via `PHContentEditingOutput` keeps the original
+/// and frees no space. Metadata not stored in the file (date and location as Photos sees them, favorite, hidden,
+/// albums) is transferred in the same `performChanges` as the creation; EXIF is already in the file. A Live Photo is
+/// saved as one asset from the still (`.photo`) and the paired video (`.pairedVideo`): Photos pairs them by the
+/// identifier in both files' metadata.
 public struct PhotoKitLibraryWriter: MediaLibraryWriter {
     private static let logger = Logger(subsystem: "Spacely", category: "LibraryWriter")
 
@@ -43,7 +42,8 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
                 let creation = PHAssetCreationRequest.forAsset()
                 for resource in resources {
                     let options = PHAssetResourceCreationOptions()
-                    // Файл переезжает в галерею без копии: временный файл исчезает, место не удваивается.
+                    // The file moves into the library without a copy: the temporary file disappears and space isn't
+                    // doubled.
                     options.shouldMoveFile = true
                     options.originalFilename = resource.filename
                     creation.addResource(with: resource.type, fileURL: resource.fileURL, options: options)
@@ -66,8 +66,8 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
         guard let id = createdID.withLock({ $0 }) else {
             throw LibraryError.saveFailed("Новый файл не появился в галерее")
         }
-        // Скрытый результат при заблокированном альбоме «Скрытые» PhotoKit не отдаёт — его не проверяем,
-        // иначе сохранённый файл посчитался бы ошибкой, а повтор создал бы дубль.
+        // PhotoKit doesn't return a hidden result while the Hidden album is locked, so it isn't checked; otherwise a
+        // saved file would count as an error and a retry would create a duplicate.
         if !metadata.isHidden, Self.asset(withID: id) == nil {
             throw LibraryError.saveFailed("Новый файл не появился в галерее")
         }
@@ -75,7 +75,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
     }
 
     public func deleteAssets(withIDs ids: [String]) async throws {
-        // Без найденных файлов `performChanges` не нужен — и системный диалог не появится.
+        // Without existing assets `performChanges` isn't needed, so no system alert appears.
         guard !ids.isEmpty, Self.fetchAssets(withIDs: ids).count > 0 else { return }
         do {
             try await PHPhotoLibrary.shared().performChanges {
@@ -94,7 +94,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
 // MARK: - PhotoKit
 
 extension PhotoKitLibraryWriter {
-    /// Ассеты по `localIdentifier`, включая скрытые и файлы общих альбомов.
+    /// Including hidden assets and shared album files.
     static func fetchAssets(withIDs ids: [String]) -> PHFetchResult<PHAsset> {
         let options = PHFetchOptions()
         options.includeHiddenAssets = true
@@ -106,8 +106,7 @@ extension PhotoKitLibraryWriter {
         fetchAssets(withIDs: [id]).firstObject
     }
 
-    /// Имя файла оригинала, как его показывает «Фото» в «Информации» (`IMG_1234.HEIC`); у парного видео
-    /// Live Photo — его собственное (`IMG_1234.MOV`).
+    /// As Photos shows it in Info (`IMG_1234.HEIC`); a Live Photo's paired video has its own (`IMG_1234.MOV`).
     static func originalFilename(of asset: PHAsset, type: PHAssetResourceType) -> String? {
         let resources = PHAssetResource.assetResources(for: asset)
         let preferred: [PHAssetResourceType] =
@@ -120,7 +119,6 @@ extension PhotoKitLibraryWriter {
         return (resource ?? resources.first)?.originalFilename
     }
 
-    /// Отказ в системном диалоге — `deletionDeclined`, остальное — `deletionFailed`.
     static func deletionError(_ error: any Error) -> LibraryError {
         let nsError = error as NSError
         let isUserCancelled =
@@ -130,7 +128,6 @@ extension PhotoKitLibraryWriter {
     }
 }
 
-/// Файл нового ассета.
 private struct NewResource: Sendable {
     var type: PHAssetResourceType
     var fileURL: URL

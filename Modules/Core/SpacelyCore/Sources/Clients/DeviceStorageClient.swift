@@ -2,10 +2,9 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Хранилище устройства для индикатора на обзоре: «Занято 112 из 128 ГБ · свободно 16 ГБ».
 public struct DeviceStorage: Hashable, Sendable {
     public var totalCapacity: Int64
-    /// Свободно с учётом места, которое система освободит по запросу (как в «Настройки → Хранилище»).
+    /// Includes space the system frees on demand (as in Settings → Storage).
     public var availableCapacity: Int64
 
     public init(totalCapacity: Int64, availableCapacity: Int64) {
@@ -16,7 +15,6 @@ public struct DeviceStorage: Hashable, Sendable {
     public var usedCapacity: Int64 { totalCapacity - availableCapacity }
 }
 
-/// Объём и свободное место на устройстве. Живая реализация — `DeviceStorageClient.live`.
 @DependencyClient
 public struct DeviceStorageClient: Sendable {
     public var current: @Sendable () async throws -> DeviceStorage
@@ -25,7 +23,7 @@ public struct DeviceStorageClient: Sendable {
 extension DeviceStorageClient: TestDependencyKey {
     public static let testValue = DeviceStorageClient()
 
-    /// iPhone на 128 ГБ, свободно 16 ГБ — как в макетах.
+    /// A 128 GB iPhone with 16 GB free, as in the designs.
     public static let previewValue = DeviceStorageClient(
         current: { DeviceStorage(totalCapacity: 128_000_000_000, availableCapacity: 16_000_000_000) }
     )
@@ -34,9 +32,9 @@ extension DeviceStorageClient: TestDependencyKey {
 }
 
 extension DeviceStorage {
-    /// `volumeTotalCapacity` и `volumeAvailableCapacityForImportantUsage` тома с домашней папкой
-    /// (required reason API «Disk space» объявлен в `PrivacyInfo.xcprivacy` приложения и виджетов).
-    /// Виджеты читают его сами — без клиента зависимостей.
+    /// The home volume's `volumeTotalCapacity` and `volumeAvailableCapacityForImportantUsage` (the "Disk space"
+    /// required reason API is declared in the app's and widgets' `PrivacyInfo.xcprivacy`). Widgets call it directly,
+    /// without the dependency client.
     public static func current() throws -> DeviceStorage {
         let values = try URL.homeDirectory.resourceValues(forKeys: [
             .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,

@@ -1,10 +1,10 @@
 import Foundation
 import os
 
-/// Рассылка сигнала «данные изменились» всем подписчикам.
+/// Broadcasts "data changed" to all subscribers.
 ///
-/// Подписка регистрируется сразу при вызове `stream()` (без перехода на актор), поэтому изменение
-/// сразу после подписки не теряется. Подписчику важен сам факт изменения: непрочитанные сигналы сливаются в один.
+/// The subscription is registered synchronously in `stream()` (without hopping to an actor), so a change right after
+/// subscribing isn't lost. Unread signals coalesce into one.
 final class ChangeBroadcaster: Sendable {
     private let continuations = OSAllocatedUnfairLock(initialState: [UUID: AsyncStream<Void>.Continuation]())
 

@@ -4,24 +4,23 @@ import SpacelyCore
 import SwiftData
 import os
 
-/// Очередь сжатия: одна пачка за раз, состояние — в SwiftData (`QueueStore`).
+/// Compression queue: one batch at a time, state persisted in SwiftData (`QueueStore`).
 ///
-/// Порядок обработки файла:
-/// 1. Копия оригинала без загрузки (`allowsDownload: false`); если он только в iCloud — проверка места
-///    с учётом загрузки и повтор с загрузкой.
-/// 2. Проверка места: прогноз результата + 500 МБ запаса (+ загрузка). Место резервируется за файлом,
-///    пока он в работе; если его не хватает, а другие файлы ещё сжимаются, — файл ждёт их.
-/// 3. Сжатие во временный файл, копия оригинала удаляется. Live Photo (с «Сохранять Live Photo») — пара
-///    «кадр + видео» (`LivePhotoCompressor`), замедленное видео — композицией «Фото» (`VideoTimeline`).
-/// 4. Запись в галерею с метаданными оригинала и запись в историю (`HistoryStore`) — по ней сканер
-///    сразу помечает результат «Уже сжато». После записи файл не отменяется: он уже в галерее.
+/// Per-file pipeline:
+/// 1. Copy the original without downloading (`allowsDownload: false`); if it's iCloud-only, check space
+///    including the download and retry with downloading.
+/// 2. Check space: estimated result + 500 MB reserve (+ download). The space is reserved for the file while
+///    it's in progress; if it's short while other files are still compressing, the file waits for them.
+/// 3. Compress into a temporary file and delete the original's copy. A Live Photo (with "Keep Live Photos") is
+///    compressed as a pair (`LivePhotoCompressor`), slow-motion video via the Photos composition (`VideoTimeline`).
+/// 4. Save to the library with the original's metadata and record it in `HistoryStore`, so the scanner marks the
+///    result as already compressed. Once saved, the file can't be cancelled.
 ///
-/// Видео сжимаются по одному (аппаратный кодек не ускоряется от параллелизма), фото — до 4 одновременно.
-/// Ошибка одного файла не останавливает очередь. При перегреве и по окончании времени в фоне файлы
-/// в работе отменяются и начнутся заново; готовые сохранены. После выгрузки из памяти пачка ждёт
-/// «Продолжить» (`.paused(.interrupted)`).
+/// Videos are compressed one at a time (the hardware encoder doesn't scale), photos up to 4 at once. A failed
+/// file doesn't stop the queue. On overheating or when background time runs out, running files are cancelled and
+/// restarted later; finished ones are kept. After the app is terminated, the batch waits for "Resume"
+/// (`.paused(.interrupted)`).
 public actor CompressionQueue {
-    /// Чем очередь работает с файлами и системой. Живые реализации подставляет `App`, в тестах — фейки.
     public struct Services: Sendable {
         public var photoCompressor: any MediaCompressor
         public var videoCompressor: any MediaCompressor
@@ -51,15 +50,12 @@ public actor CompressionQueue {
     }
 
     public struct Configuration: Sendable {
-        /// Временная папка: копии оригиналов (`Originals/`) и результаты компрессоров. Очищается при запуске.
+        /// Original copies (`Originals/`) and compressor results. Cleared at launch.
         public var workspace: URL
-        /// Сколько видео одновременно.
         public var maxConcurrentVideos: Int
-        /// Сколько фото одновременно.
         public var maxConcurrentPhotos: Int
-        /// Коэффициенты прогноза — для проверки места.
         public var tuning: CompressionTuning
-        /// Как часто публиковать прогресс: состояние с большой пачкой не рассылается на каждый процент.
+        /// A large batch's state isn't broadcast on every percent.
         public var publishInterval: Duration
 
         public init(
@@ -90,20 +86,20 @@ public actor CompressionQueue {
     private var monitors: [Task<Void, Never>] = []
     private var status: CompressionQueueState.Status = .idle
     private var batch: CompressionBatch?
-    /// Метаданные файлов пачки — для прогноза (проверка места) и признаков (скриншот).
+    /// Used for estimates (space checks) and traits (screenshot).
     private var items: [String: MediaItem] = [:]
     private var activeJobs: [CompressionJob.ID: JobActivity] = [:]
     private var running: [CompressionJob.ID: RunningJob] = [:]
-    /// Место, занятое файлами в работе: прогноз результата + загрузка из iCloud.
+    /// Estimated result + iCloud download.
     private var reservations: [CompressionJob.ID: Int64] = [:]
-    /// Файлу не хватило места, пока сжимались другие: новые не запускаются, пока кто-то не закончит.
+    /// A file ran out of space while others were compressing: nothing new starts until one finishes.
     private var waitsForSpace = false
     private var isCancelling = false
     private var isActivityStarted = false
     private var subscribers: [UUID: AsyncStream<CompressionQueueState>.Continuation] = [:]
     private var publishTask: Task<Void, Never>?
 
-    /// - Parameter history: тот же экземпляр, что у сканера: по его сигналу сканер помечает результат «Уже сжато».
+    /// - Parameter history: the same instance as the scanner's, so the scanner marks results as already compressed.
     public init(
         modelContainer: ModelContainer,
         history: HistoryStore,
@@ -125,9 +121,9 @@ public actor CompressionQueue {
         progressContinuation.finish()
     }
 
-    // MARK: - Интерфейс
+    // MARK: - Interface
 
-    /// Текущее состояние и все следующие. Подписчику важно только последнее, промежуточные отбрасываются.
+    /// Only the latest state matters to a subscriber; intermediate ones are dropped.
     public nonisolated func updates() -> AsyncStream<CompressionQueueState> {
         let (stream, continuation) = AsyncStream.makeStream(
             of: CompressionQueueState.self, bufferingPolicy: .bufferingNewest(1))
@@ -139,8 +135,7 @@ public actor CompressionQueue {
         return stream
     }
 
-    /// Поставить файлы в очередь и начать сжатие. Повторы и файлы, которые очередь не берёт
-    /// (`MediaItem.queueRestriction`), пропускаются.
+    /// Duplicates and files the queue doesn't take (`MediaItem.queueRestriction`) are skipped.
     @discardableResult
     public func enqueue(_ items: [MediaItem], settings: CompressionSettings, saveMode: SaveMode) async throws
         -> CompressionBatch
@@ -160,7 +155,7 @@ public actor CompressionQueue {
             jobs: accepted.map { CompressionJob(id: UUID(), assetID: $0.id, kind: $0.kind, originalSize: $0.fileSize) }
         )
         let previous = batch
-        // Пачка занимает очередь сразу: повторная постановка во время записи получит `batchInProgress`.
+        // The batch occupies the queue right away: enqueueing again while it's being saved gets `batchInProgress`.
         batch = newBatch
         do {
             if let previous {
@@ -177,15 +172,14 @@ public actor CompressionQueue {
         return newBatch
     }
 
-    /// Продолжить после паузы. Если устройство всё ещё перегрето — пауза остаётся.
+    /// Stays paused if the device is still overheated.
     public func resume() async {
         await prepare()
         guard case .paused = status else { return }
         run()
     }
 
-    /// Отменить оставшиеся файлы. Файлы в работе прерываются (кроме уже записанных в галерею),
-    /// сжатые остаются; пачка завершается.
+    /// Running files are interrupted (except those already saved to the library); compressed ones are kept.
     public func cancel() async {
         await prepare()
         guard var current = batch, !current.isFinished else { return }
@@ -206,7 +200,6 @@ public actor CompressionQueue {
         }
     }
 
-    /// Сжать заново файлы с ошибкой (после завершения пачки).
     public func retryFailed() async {
         await prepare()
         guard status == .finished, var current = batch else { return }
@@ -224,9 +217,7 @@ public actor CompressionQueue {
         run()
     }
 
-    /// Удалить оригиналы сжатых файлов пачки одним системным подтверждением.
-    ///
-    /// Отказ — `LibraryError.deletionDeclined`. Уже удалённые оригиналы пропускает `MediaLibraryWriter`.
+    /// One system confirmation for all originals. Declining throws `LibraryError.deletionDeclined`.
     public func deleteOriginals() async throws {
         await prepare()
         guard let batch else { return }
@@ -242,7 +233,6 @@ public actor CompressionQueue {
         logger.info("Удалено оригиналов: \(ids.count)")
     }
 
-    /// Убрать завершённую пачку (экран результата закрыт).
     public func close() async {
         await prepare()
         guard let current = batch, current.isFinished, running.isEmpty else { return }
@@ -257,9 +247,8 @@ public actor CompressionQueue {
         }
     }
 
-    // MARK: - Запуск
+    // MARK: - Startup
 
-    /// Первое обращение: очистка временной папки, прерванная пачка, наблюдение за перегревом и фоном.
     private func prepare() async {
         if preparation == nil {
             preparation = Task { await load() }
@@ -268,7 +257,7 @@ public actor CompressionQueue {
     }
 
     private func load() async {
-        // Недописанные файлы прошлого запуска: ни один файл ещё не в работе.
+        // Leftovers from the previous launch: no file is in progress yet.
         try? FileManager.default.removeItem(at: configuration.workspace)
         startMonitoring()
         do {
@@ -289,8 +278,8 @@ public actor CompressionQueue {
         }
     }
 
-    /// Файл записан в галерею, а статус задачи не сохранился (приложение выгрузили в этот момент):
-    /// по истории задача считается готовой, иначе повтор создал бы дубль.
+    /// The file was saved to the library, but the job status wasn't (the app was terminated at that moment). The
+    /// history marks the job as completed, otherwise a retry would create a duplicate.
     private func recoverSavedJobs(in batch: CompressionBatch) async -> CompressionBatch {
         var batch = batch
         let unfinished = batch.jobs.filter { !$0.status.isFinished }.map(\.assetID)
@@ -337,9 +326,8 @@ public actor CompressionQueue {
         ]
     }
 
-    // MARK: - Состояние очереди
+    // MARK: - Queue state
 
-    /// Начать или продолжить пачку.
     private func run() {
         guard batch != nil else {
             status = .idle
@@ -354,7 +342,7 @@ public actor CompressionQueue {
         publish(immediately: true)
     }
 
-    /// Пауза: файлы в работе отменяются и вернутся в очередь.
+    /// Running files are cancelled and go back to the queue.
     private func pause(_ reason: CompressionQueueState.PauseReason) {
         guard status == .running else { return }
         logger.notice("Пауза: \(String(describing: reason), privacy: .public)")
@@ -384,7 +372,6 @@ public actor CompressionQueue {
         pause(.backgroundTimeExpired)
     }
 
-    /// Запустить файлы, для которых есть место в лимитах; завершить пачку, если всё обработано.
     private func schedule() {
         if status == .running, !isCancelling, !waitsForSpace, let batch {
             var videos = running.values.filter { $0.kind == .video }.count
@@ -435,7 +422,7 @@ public actor CompressionQueue {
         }
     }
 
-    // MARK: - Файл
+    // MARK: - Job
 
     private func launch(jobAt index: Int) {
         guard let current = batch else { return }
@@ -470,7 +457,7 @@ public actor CompressionQueue {
         do {
             let estimate = estimatedResultSize(of: job, item: item, settings: settings)
             let originals = configuration.workspace.appending(path: "Originals", directoryHint: .isDirectory)
-            // Парное видео загрузчик скопирует, только если это Live Photo, — признак из кэша не нужен.
+            // The loader copies the paired video only for a Live Photo, so the cached trait isn't needed.
             let includesPairedVideo = job.kind == .photo && settings.keepsLivePhotos
             if let local = try await loadLocalOriginal(
                 of: job, into: originals, includesPairedVideo: includesPairedVideo)
@@ -489,7 +476,7 @@ public actor CompressionQueue {
             let outcome = try await compress(
                 source, kind: job.kind, settings: settings, traits: item?.traits ?? [],
                 progress: { reporter.report(.compressing($0)) })
-            // Копии оригинала больше не нужны — место освобождается до записи в галерею.
+            // The original's copies are no longer needed: free the space before saving to the library.
             for url in source.fileURLs {
                 CompressionWorkspace.removeItem(at: url)
             }
@@ -510,7 +497,7 @@ public actor CompressionQueue {
                     SaveRequest(
                         fileURL: file.url, pairedVideoURL: file.pairedVideoURL, kind: job.kind,
                         originalAssetID: job.assetID, removesLocation: settings.removesLocation))
-                // Файл уже в галерее: дальше — без отмены, иначе повтор создал бы дубль.
+                // The file is in the library: no cancellation from here on, otherwise a retry would create a duplicate.
                 job.status = .completed
                 job.resultSize = file.resultSize
                 job.resultAssetID = resultID
@@ -522,7 +509,7 @@ public actor CompressionQueue {
         } catch is SpaceShortage {
             return .waitingForSpace
         } catch {
-            // Ошибка из-за отмены (например, кодировщик остановлен) — тоже прерывание, а не неудача.
+            // A failure caused by cancellation (e.g. a stopped encoder) is an interruption too, not a failure.
             if Task.isCancelled { return .interrupted }
             logger.error(
                 "Файл не сжат (\(job.kind.rawValue, privacy: .public)): \(String(describing: error), privacy: .public)")
@@ -532,7 +519,7 @@ public actor CompressionQueue {
         }
     }
 
-    /// Копия оригинала без загрузки; `nil` — оригинал только в iCloud.
+    /// `nil` if the original is iCloud-only.
     private func loadLocalOriginal(
         of job: CompressionJob, into directory: URL, includesPairedVideo: Bool
     ) async throws -> LoadedOriginal? {
@@ -545,7 +532,6 @@ public actor CompressionQueue {
         }
     }
 
-    /// Сжать копию оригинала: Live Photo — парой, остальное — компрессором по типу.
     private func compress(
         _ original: LoadedOriginal,
         kind: MediaKind,
@@ -566,7 +552,7 @@ public actor CompressionQueue {
             progress: progress)
     }
 
-    /// Прогноз размера результата; без метаданных — размер оригинала (с запасом).
+    /// Without metadata, the original size (with a margin).
     private func estimatedResultSize(of job: CompressionJob, item: MediaItem?, settings: CompressionSettings) -> Int64 {
         guard let item,
             let estimate = SavingsEstimator(settings: settings, tuning: configuration.tuning).estimate(for: item)
@@ -574,10 +560,8 @@ public actor CompressionQueue {
         return estimate.estimatedSize
     }
 
-    /// Зарезервировать место под файл с учётом файлов в работе.
-    ///
-    /// Если места нет, а другие файлы ещё сжимаются, — `SpaceShortage`: файл подождёт, пока они закончат.
-    /// Если других нет — `LibraryError.insufficientSpace`.
+    /// Throws `SpaceShortage` if other files are still compressing (this one waits for them), otherwise
+    /// `LibraryError.insufficientSpace`.
     private func reserveSpace(estimate: Int64, download: Int64, for jobID: CompressionJob.ID) throws {
         let reservedByOthers = reservations.reduce(0) { $0 + ($1.key == jobID ? 0 : $1.value) }
         do {
@@ -620,7 +604,7 @@ public actor CompressionQueue {
             waitsForSpace = false
         case .waitingForSpace:
             job.status = .pending
-            // Ждать есть кого, только если другие файлы ещё в работе; иначе следующая попытка решит сама.
+            // Waiting makes sense only while other files are running; otherwise the next attempt decides.
             waitsForSpace = !running.isEmpty
         }
         batch?.jobs[index] = job
@@ -643,7 +627,7 @@ public actor CompressionQueue {
         }
     }
 
-    // MARK: - Подписчики
+    // MARK: - Subscribers
 
     private func subscribe(_ id: UUID, _ continuation: AsyncStream<CompressionQueueState>.Continuation) async {
         await prepare()
@@ -659,7 +643,7 @@ public actor CompressionQueue {
         CompressionQueueState(status: status, batch: batch, activeJobs: activeJobs)
     }
 
-    /// Разослать состояние. Прогресс копится и уходит не чаще `publishInterval`; смена статуса — сразу.
+    /// Progress is throttled to `publishInterval`; status changes go out immediately.
     private func publish(immediately: Bool = false) {
         if immediately {
             publishNow()
@@ -688,20 +672,19 @@ public actor CompressionQueue {
     }
 }
 
-// MARK: - Вспомогательные типы
+// MARK: - Supporting types
 
 private struct RunningJob {
     var kind: MediaKind
-    /// Запуск задачи: после паузы та же задача запускается заново с новым `runID`.
+    /// After a pause the same job is restarted with a new `runID`.
     var runID: UUID
     var task: Task<Void, Never>
 }
 
 private enum JobResult: Sendable {
     case finished(CompressionJob)
-    /// Отменено (пауза или «Отменить»): файл вернётся в очередь или будет отмечен отменённым.
+    /// Paused or cancelled: the file goes back to the queue or is marked as cancelled.
     case interrupted
-    /// Места не хватило, пока сжимались другие файлы.
     case waitingForSpace
 }
 
@@ -713,7 +696,7 @@ struct ProgressEvent: Sendable {
     var activity: JobActivity
 }
 
-/// Прогресс из колбэков загрузчика и компрессора (с любого потока): шаги меньше 1% не отправляются.
+/// Called from any thread; steps under 1% aren't reported.
 private final class ProgressReporter: Sendable {
     private let jobID: CompressionJob.ID
     private let runID: UUID

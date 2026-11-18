@@ -2,25 +2,21 @@ import BackgroundTasks
 import UIKit
 import os
 
-/// Живая реализация `QueueActivity`.
-///
-/// - iOS 26+: `BGContinuedProcessingTask` — сжатие продолжается после сворачивания, система показывает
-///   индикатор «Готово N из M». Если система не может запустить задачу сразу, — как на iOS 17–25.
-/// - iOS 17–25: `beginBackgroundTask` — после сворачивания ~30 с на досжатие, затем очередь на паузе
-///   до возврата в приложение.
-/// - Пока очередь работает, экран не гаснет (`isIdleTimerDisabled`).
+/// - iOS 26+: `BGContinuedProcessingTask` keeps compressing in the background with a system progress indicator.
+///   If the system can't start the task right away, falls back to the iOS 17–25 behavior.
+/// - iOS 17–25: `beginBackgroundTask` gives ~30 s to finish after backgrounding, then the queue pauses until
+///   the app returns.
+/// - The screen stays on while the queue runs (`isIdleTimerDisabled`).
 @MainActor
 public final class SystemQueueActivity: QueueActivity {
-    /// Префикс идентификатора задачи: `<bundle id>.compression` — в Info.plist разрешено `<bundle id>.compression.*`.
+    /// Info.plist allows `<bundle id>.compression.*`.
     private let identifierPrefix: String
     private let logger = Logger(subsystem: "Spacely", category: "CompressionQueue")
 
     private var isActive = false
     private var onExpiration: (@Sendable () -> Void)?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
-    /// Идентификатор отправленного запроса `BGContinuedProcessingTaskRequest`.
     private var continuedTaskID: String?
-    /// Запущенная `BGContinuedProcessingTask` (iOS 26).
     private var continuedTask: BGTask?
     private var completed = 0
     private var total = 0
@@ -64,7 +60,7 @@ public final class SystemQueueActivity: QueueActivity {
         }
     }
 
-    // MARK: - Главный поток
+    // MARK: - Main thread
 
     private func start(onExpiration: @escaping @Sendable () -> Void) {
         stop()
@@ -105,7 +101,7 @@ public final class SystemQueueActivity: QueueActivity {
         endBackgroundTask()
     }
 
-    /// Система забирает время: очередь встаёт на паузу, задача завершается сразу — иначе iOS завершит процесс.
+    /// The task must end right away, otherwise iOS terminates the process.
     private func expire() {
         guard isActive else { return }
         logger.notice("Время в фоне кончилось — очередь на паузе")
@@ -123,7 +119,7 @@ public final class SystemQueueActivity: QueueActivity {
 
     private func beginBackgroundTask() {
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Spacely.compression") {
-            // Вызывается на главном потоке.
+            // Called on the main thread.
             MainActor.assumeIsolated { self.expire() }
         }
     }
@@ -139,8 +135,8 @@ public final class SystemQueueActivity: QueueActivity {
     @available(iOS 26, *)
     private func submitContinuedProcessingTask() -> Bool {
         let id = "\(identifierPrefix).\(UUID().uuidString)"
-        // Обработчики `BGContinuedProcessingTask` разрешено регистрировать после запуска; один идентификатор —
-        // один обработчик, поэтому у каждого запуска очереди свой.
+        // `BGContinuedProcessingTask` handlers may be registered after launch; one identifier allows one handler, so
+        // each queue run gets its own.
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main) { task in
             MainActor.assumeIsolated { self.continuedTaskLaunched(task, id: id) }
         }
@@ -149,7 +145,8 @@ public final class SystemQueueActivity: QueueActivity {
             return false
         }
         let request = BGContinuedProcessingTaskRequest(identifier: id, title: title, subtitle: subtitle)
-        // Запустить сразу или не запускать: иначе задача встанет в системную очередь, а сжатие уже идёт.
+        // Start now or not at all: otherwise the task would wait in the system queue while compression is already
+        // running.
         request.strategy = .fail
         do {
             try BGTaskScheduler.shared.submit(request)

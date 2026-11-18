@@ -4,7 +4,6 @@ import Testing
 
 @testable import WidgetData
 
-/// Что показывает виджет «Можно освободить» в зависимости от снимка и его возраста.
 struct SavingsWidgetContentTests {
     let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
 

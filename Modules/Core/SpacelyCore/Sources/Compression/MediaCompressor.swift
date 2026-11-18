@@ -1,31 +1,27 @@
 import Foundation
 
-/// Компрессор одного файла — общий протокол `PhotoCompressor` и `VideoCompressor`.
+/// Common protocol of `PhotoCompressor` and `VideoCompressor`.
 ///
-/// Вход — локальный файл оригинала (уже загруженный из iCloud) и настройки пачки, выход — временный файл
-/// результата. Оригинал компрессор не меняет. Отмена — через отмену задачи: компрессор удаляет
-/// недописанный файл и бросает `CancellationError`.
+/// Input is a local copy of the original (already downloaded from iCloud), output is a temporary result file. The
+/// original isn't modified. Cancel by cancelling the task: the compressor deletes the partial file and throws
+/// `CancellationError`.
 public protocol MediaCompressor: Sendable {
-    /// Сжать файл.
-    ///
-    /// - Parameter progress: доля выполненной работы, 0…1. Вызывается с произвольного потока.
+    /// - Parameter progress: 0…1, called from any thread.
     func compress(
         _ input: CompressionInput,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> CompressionOutcome
 }
 
-/// Что сжать.
 public struct CompressionInput: Hashable, Sendable {
-    /// Локальный файл оригинала.
     public var fileURL: URL
     public var settings: CompressionSettings
-    /// Признаки из галереи, которых нет в самом файле (скриншот).
+    /// Library traits not stored in the file itself (screenshot).
     public var traits: MediaTraits
-    /// Видео: как «Фото» собирают его из файла (замедленное видео); `nil` — сжимается сам файл.
+    /// Video: how Photos assembles it from the file (slow motion); `nil` compresses the file as is.
     public var timeline: VideoTimeline?
-    /// `false` — правило 90% применяет вызывающий: компрессор отдаёт результат любого размера.
-    /// Так сжимаются части Live Photo — правило действует для пары целиком.
+    /// `false`: the caller applies the 90% rule and the compressor returns a result of any size. Used for Live Photo
+    /// parts, where the rule applies to the pair.
     public var appliesSizeRule: Bool
 
     public init(
@@ -42,26 +38,23 @@ public struct CompressionInput: Hashable, Sendable {
         self.appliesSizeRule = appliesSizeRule
     }
 
-    /// Оставить ли результат: правило 90% или его отключение (`appliesSizeRule`).
     public func accepts(originalSize: Int64, resultSize: Int64) -> Bool {
         !appliesSizeRule || CompressionRules.isResultAccepted(originalSize: originalSize, resultSize: resultSize)
     }
 }
 
-/// Результат сжатия одного файла.
 public enum CompressionOutcome: Hashable, Sendable {
-    /// Готовый файл: его нужно записать в галерею, затем удалить.
+    /// Must be saved to the library and then deleted.
     case compressed(CompressedFile)
-    /// Результат не меньше 90% оригинала и уже удалён — файл помечается «Уже оптимален».
+    /// The result wasn't smaller than 90% of the original and is already deleted.
     case alreadyOptimal(originalSize: Int64, resultSize: Int64)
 }
 
-/// Сжатый файл во временной папке компрессора.
 public struct CompressedFile: Hashable, Sendable {
     public var url: URL
-    /// Парное видео Live Photo — сохраняется в галерею вместе с кадром (`url`).
+    /// Saved to the library together with the still (`url`).
     public var pairedVideoURL: URL?
-    /// Размеры — вместе с парным видео.
+    /// Including the paired video.
     public var originalSize: Int64
     public var resultSize: Int64
 
@@ -74,45 +67,38 @@ public struct CompressedFile: Hashable, Sendable {
 
     public var savedBytes: Int64 { max(0, originalSize - resultSize) }
 
-    /// Все файлы результата: кадр и парное видео.
     public var fileURLs: [URL] { [url] + (pairedVideoURL.map { [$0] } ?? []) }
 }
 
-/// Почему файл не удалось сжать. Очередь показывает её в списке неудач и продолжает работу.
+/// The queue shows it in the failures list and keeps going.
 public enum CompressionError: Error, Hashable, Sendable {
-    /// Файл не открывается, в нём нет кадра или видеодорожки.
     case unreadableSource
-    /// Формат не сжимается (GIF и анимации).
+    /// GIFs and animations.
     case unsupportedFormat
-    /// Кодировщик не смог записать результат.
     case encodingFailed(String)
-    /// Результат записан, но не прошёл проверку (не читается, другая длительность или размер кадра).
+    /// The result is unreadable or has a different duration or frame size.
     case invalidResult(String)
 }
 
-/// Временная папка для результатов сжатия.
-///
-/// Файлы в ней живут от сжатия до записи в галерею; очередь чистит папку при запуске,
-/// чтобы после прерывания не копились недописанные файлы.
+/// Files live here from compression until saving to the library; the queue clears the directory at launch so partial
+/// files don't pile up after interruptions.
 public enum CompressionWorkspace {
     public static var defaultDirectory: URL {
         URL.temporaryDirectory.appending(path: "Compression", directoryHint: .isDirectory)
     }
 
-    /// Новый путь для результата в `directory` (папка создаётся при необходимости).
+    /// Creates the directory if needed.
     public static func makeOutputURL(in directory: URL, pathExtension: String) throws -> URL {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appending(path: "\(UUID().uuidString).\(pathExtension)")
     }
 
-    /// Размер файла на диске, байт.
     public static func fileSize(of url: URL) throws -> Int64 {
         let values = try url.resourceValues(forKeys: [.fileSizeKey])
         guard let size = values.fileSize else { throw CompressionError.unreadableSource }
         return Int64(size)
     }
 
-    /// Удалить файл, если он есть (недописанный результат после ошибки или отмены).
     public static func removeItem(at url: URL) {
         try? FileManager.default.removeItem(at: url)
     }

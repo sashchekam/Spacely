@@ -1,33 +1,27 @@
 import Foundation
 
-/// Состояние очереди сжатия для интерфейса: пачка, чем занята очередь, файлы в работе.
 public struct CompressionQueueState: Equatable, Sendable {
     public enum Status: Hashable, Sendable {
-        /// Пачки нет.
         case idle
-        /// Файлы сжимаются.
         case running
-        /// Очередь остановлена; готовые файлы сохранены, текущие начнутся заново.
+        /// Finished files are saved, running ones restart.
         case paused(PauseReason)
-        /// Все файлы обработаны. Пачка остаётся до `close` — для экрана результата и удаления оригиналов.
+        /// The batch stays until `close` for the result screen and deleting originals.
         case finished
     }
 
     public enum PauseReason: Hashable, Sendable {
-        /// Прошлый запуск прервался (выгрузка из памяти, перезапуск):
-        /// «Сжатие прервано: готово N из M. Продолжить?» Продолжает пользователь.
+        /// The previous launch was interrupted (termination, relaunch). The user resumes it.
         case interrupted
-        /// Устройство перегрелось (`thermalState` `.serious` / `.critical`). Очередь продолжит сама, когда остынет.
+        /// `thermalState` `.serious` / `.critical`. Resumes by itself after cooling down.
         case overheated
-        /// Время в фоне кончилось (iOS 17–25 — ~30 с, iOS 26 — система остановила задачу).
-        /// Очередь продолжит сама, когда приложение снова откроют.
+        /// iOS 17–25: ~30 s; iOS 26: the system stopped the task. Resumes by itself when the app is opened again.
         case backgroundTimeExpired
     }
 
     public var status: Status
-    /// Текущая или последняя пачка; `nil` — очередь пуста.
+    /// `nil` when the queue is empty.
     public var batch: CompressionBatch?
-    /// Файлы в работе: что с ними происходит.
     public var activeJobs: [CompressionJob.ID: JobActivity]
 
     public init(
@@ -40,7 +34,7 @@ public struct CompressionQueueState: Equatable, Sendable {
 
     public static let idle = CompressionQueueState()
 
-    /// Общий прогресс пачки по объёму файлов, 0…1: готовые файлы целиком, файлы в работе — по доле сжатия.
+    /// By file size, 0…1: finished files count fully, running ones by their compression progress.
     public var fractionCompleted: Double {
         guard let batch else { return 0 }
         let total = batch.jobs.reduce(0.0) { $0 + Double(max(1, $1.originalSize)) }
@@ -54,18 +48,16 @@ public struct CompressionQueueState: Equatable, Sendable {
     }
 }
 
-/// Что сейчас происходит с файлом в работе.
 public enum JobActivity: Hashable, Sendable {
-    /// Копия оригинала во временную папку.
+    /// Copying the original into the temporary directory.
     case preparing
-    /// Загрузка оригинала из iCloud, 0…1.
+    /// iCloud download, 0…1.
     case downloading(Double)
-    /// Сжатие, 0…1.
+    /// 0…1.
     case compressing(Double)
-    /// Запись результата в галерею.
     case saving
 
-    /// Доля файла в общем прогрессе: считается только сжатие — оно занимает почти всё время.
+    /// Only compression counts: it takes almost all the time.
     var fractionOfJob: Double {
         switch self {
         case .preparing, .downloading: 0
@@ -76,24 +68,21 @@ public enum JobActivity: Hashable, Sendable {
 }
 
 extension CompressionBatch {
-    /// Сжатые файлы (без «Уже оптимален»).
+    /// Excluding already optimal ones.
     public var completedJobs: [CompressionJob] { jobs.filter { $0.status == .completed } }
 
-    /// Файлы с ошибкой — список неудач с «Повторить».
     public var failedJobs: [CompressionJob] { jobs.filter { $0.status == .failed } }
 
-    /// Сколько места освободится после удаления оригиналов сжатых файлов.
+    /// After the originals of compressed files are deleted.
     public var savedBytes: Int64 {
         completedJobs.reduce(0) { $0 + max(0, $1.originalSize - ($1.resultSize ?? $1.originalSize)) }
     }
 }
 
-/// Почему очередь не приняла пачку.
 public enum CompressionQueueError: Error, Hashable, Sendable {
-    /// Предыдущая пачка ещё не обработана: её нужно продолжить или отменить.
+    /// It has to be resumed or cancelled first.
     case batchInProgress
-    /// Среди файлов нет ни одного, который очередь умеет сжимать (`MediaItem.queueRestriction`).
+    /// None of the files can be compressed by the queue (`MediaItem.queueRestriction`).
     case nothingToCompress
-    /// Файлов больше `CompressionRules.maxBatchSize`.
     case tooManyFiles
 }

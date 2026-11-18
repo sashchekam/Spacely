@@ -2,11 +2,9 @@ import Foundation
 import Photos
 import SpacelyCore
 
-/// Галерея через PhotoKit — источник файлов для сканера.
-///
-/// Изменения между запусками читаются через историю изменений (`fetchPersistentChanges`, iOS 16+),
-/// а `PHPhotoLibraryChangeObserver` служит только сигналом «пора перечитать историю». Так первый запуск,
-/// повторный запуск и изменения на лету обрабатываются одним путём.
+/// Changes between launches are read from the persistent change history (`fetchPersistentChanges`, iOS 16+), while
+/// `PHPhotoLibraryChangeObserver` only signals that it's time to reread it. This way first launch, relaunch and live
+/// changes take the same path.
 public struct PhotoKitLibrary: MediaLibrarySource {
     public var fileSizeProvider: FileSizeProvider
     public var tuning: CompressionTuning
@@ -38,7 +36,7 @@ public struct PhotoKitLibrary: MediaLibrarySource {
 
     public func items(for ids: [String]) async -> [MediaItem] {
         guard !ids.isEmpty else { return [] }
-        // Метаданные пачки читаются в одном пуле: PhotoKit создаёт много временных объектов.
+        // PhotoKit creates many temporary objects: read the batch in one pool.
         return autoreleasepool {
             let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.fetchOptions())
             var items: [MediaItem] = []
@@ -78,15 +76,14 @@ public struct PhotoKitLibrary: MediaLibrarySource {
         return stream
     }
 
-    /// Какие файлы видит сканер.
     static func fetchOptions() -> PHFetchOptions {
         let options = PHFetchOptions()
-        // Своя галерея и общие альбомы (последние не выбираются по умолчанию). Файлы, синхронизированные
-        // с компьютера через Finder, не берём: их нельзя ни изменить, ни удалить.
+        // The user's library and shared albums (the latter aren't fetched by default). Files synced from a computer via
+        // Finder are skipped: they can't be modified or deleted.
         options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared]
         options.predicate = NSPredicate(
             format: "mediaType IN %@", [PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue])
-        // Скрытые файлы не сканируем: пользователь спрятал их намеренно.
+        // Hidden files aren't scanned: the user hid them on purpose.
         options.includeHiddenAssets = false
         return options
     }
@@ -101,11 +98,10 @@ public struct PhotoKitLibrary: MediaLibrarySource {
 }
 
 public enum PhotoKitLibraryError: Error, Equatable {
-    /// Сохранённый токен изменений не читается — нужно сканирование с нуля.
     case unreadableChangeToken
 }
 
-/// Пересылает уведомления PhotoKit в `AsyncStream`. PhotoKit вызывает его на своей последовательной очереди.
+/// PhotoKit calls it on its own serial queue.
 private final class ChangeObserver: NSObject, PHPhotoLibraryChangeObserver, Sendable {
     private let continuation: AsyncStream<Void>.Continuation
 

@@ -1,27 +1,24 @@
 import Foundation
 
-/// Файл галереи глазами домена: только метаданные, без PhotoKit.
-///
-/// Сканер строит его из `PHAsset` и ресурсов ассета; вся логика расчётов работает с ним,
-/// поэтому тестируется без доступа к галерее.
+/// A library file as the domain sees it: metadata only, no PhotoKit, so all calculations are testable without library
+/// access.
 public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
-    /// `PHAsset.localIdentifier`.
     public var id: String
     public var kind: MediaKind
-    /// Формат исходного фото; у видео — `nil`.
+    /// `nil` for videos.
     public var photoFormat: PhotoFormat?
     public var pixelWidth: Int
     public var pixelHeight: Int
-    /// Длительность видео в секундах; у фото — 0.
+    /// Seconds; 0 for photos.
     public var duration: TimeInterval
-    /// Сколько места занимает файл, байт: основной ресурс (фото или видео) и парное видео Live Photo.
+    /// Bytes: the primary resource (photo or video) plus the Live Photo paired video.
     ///
-    /// Правки в «Фото» не учитываются: отрисованные версии принадлежат «Фото» и после замены исчезнут вместе
-    /// с оригиналом, но их размер публичным API не узнать.
+    /// Edits in Photos aren't counted: rendered versions belong to Photos and disappear with the original on replace,
+    /// but there's no public API for their size.
     public var fileSize: Int64
-    /// Парное видео Live Photo, байт; входит в `fileSize`. У остальных файлов — 0.
+    /// Bytes, included in `fileSize`; 0 for other files.
     public var pairedVideoSize: Int64
-    /// Размер не прочитан, а оценён по длительности, разрешению и типу (запасной путь `FileSizeProvider`).
+    /// The size wasn't read but estimated from duration, resolution and type (the `FileSizeProvider` fallback).
     public var isFileSizeEstimated: Bool
     public var creationDate: Date?
     public var traits: MediaTraits
@@ -54,15 +51,11 @@ public struct MediaItem: Identifiable, Hashable, Codable, Sendable {
 }
 
 extension MediaItem {
-    /// Размер основного ресурса — фото без парного видео Live Photo или видео.
     public var primaryFileSize: Int64 { fileSize - pairedVideoSize }
 
-    /// Live Photo с парным видео известного размера.
     public var hasPairedVideo: Bool { pairedVideoSize > 0 }
 
-    /// Основная категория на главном экране; `nil` — файл не сжимается (GIF).
-    ///
-    /// Подкатегория «Крупные видео» сюда не входит — см. `categories`.
+    /// `nil` if the file isn't compressible (GIF). Doesn't include the "Large videos" subcategory, see `categories`.
     public var category: MediaCategory? {
         switch kind {
         case .video:
@@ -76,7 +69,6 @@ extension MediaItem {
         }
     }
 
-    /// Все категории файла, включая подкатегорию «Крупные видео».
     public var categories: Set<MediaCategory> {
         guard let category else { return [] }
         var result: Set<MediaCategory> = [category]

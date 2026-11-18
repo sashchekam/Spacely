@@ -1,8 +1,8 @@
 import Foundation
 
-/// Пресет сжатия — один на видео и фото (значения — в `VideoSettings(preset:)` и `PhotoSettings(preset:)`).
+/// One preset for both video and photo (values in `VideoSettings(preset:)` and `PhotoSettings(preset:)`).
 ///
-/// `rawValue` хранится в настройках пользователя — не меняй его у существующих значений.
+/// `rawValue` is stored in user settings; don't change existing values.
 public enum CompressionPreset: String, CaseIterable, Codable, Hashable, Sendable {
     case highQuality = "high-quality"
     case balanced

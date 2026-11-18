@@ -1,38 +1,32 @@
 import Foundation
 import SpacelyCore
 
-/// Источник файлов галереи для сканера. Живая реализация — `PhotoKitLibrary`, в тестах — фейк.
+/// Library source for the scanner.
 ///
-/// Токен изменений непрозрачен для сканера: это архив `PHPersistentChangeToken`, который
-/// хранится между запусками и позволяет обработать только изменения с прошлого раза.
+/// The change token is opaque to the scanner: it's an archived `PHPersistentChangeToken` stored between launches to
+/// process only the changes since last time.
 public protocol MediaLibrarySource: Sendable {
-    /// Есть ли доступ на чтение. Не вызывает системный запрос доступа.
+    /// Doesn't trigger the system access prompt.
     var canRead: Bool { get }
 
-    /// Токен текущего состояния галереи — запоминается перед сканированием с нуля.
+    /// Saved before a full scan.
     func currentChangeToken() async -> Data?
 
-    /// `localIdentifier` всех файлов, которые учитывает сканер.
     func allAssetIDs() async -> [String]
 
-    /// Метаданные файлов. Удалённые и недоступные (скрытые, вне ограниченного доступа) пропускаются.
+    /// Deleted and unavailable assets (hidden, outside limited access) are skipped.
     func items(for ids: [String]) async -> [MediaItem]
 
-    /// Какие файлы добавлены, изменены или удалены после `token`.
-    ///
-    /// Бросает ошибку, если токен устарел или не читается, — тогда нужно сканирование с нуля.
+    /// Throws if the token is expired or unreadable; a full scan is needed then.
     func changes(since token: Data) async throws -> LibraryChanges
 
-    /// Сигнал «галерея изменилась». Поток живёт, пока его читают; частые сигналы склеиваются.
+    /// The stream lives while it's being read; frequent signals are coalesced.
     func changeNotifications() -> AsyncStream<Void>
 }
 
-/// Изменения галереи после токена.
 public struct LibraryChanges: Hashable, Sendable {
-    /// Добавленные, изменённые и удалённые файлы — вместе: сканер перечитывает каждый,
-    /// и всё, что не нашлось, удаляет из кэша.
+    /// Added, changed and deleted together: the scanner rereads each and removes whatever wasn't found from the cache.
     public var assetIDs: Set<String>
-    /// Токен после этих изменений.
     public var token: Data
 
     public init(assetIDs: Set<String>, token: Data) {

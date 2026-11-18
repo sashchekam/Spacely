@@ -1,8 +1,8 @@
 import Foundation
 
 extension Sequence where Element == MediaItem {
-    /// Файлы категории, которые выбираются по умолчанию (без действующих исключений) и которые очередь
-    /// сожмёт с этими настройками (`MediaItem.queueRestriction`). Крупные — первыми: экономия видна сразу.
+    /// Category files selected by default (no active exclusions) that the queue will compress with these settings
+    /// (`MediaItem.queueRestriction`). Largest first, so the savings are visible right away.
     public func defaultSelection(
         in category: MediaCategory,
         settings: CompressionSettings = CompressionSettings(),

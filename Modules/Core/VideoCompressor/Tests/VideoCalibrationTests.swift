@@ -7,11 +7,10 @@ import UniformTypeIdentifiers
 
 @testable import VideoCompressor
 
-/// Калибровка прогноза для видео на реальных файлах (`scripts/sim.sh calibrate`); в обычном прогоне пропускается.
+/// Video estimate calibration on real files (`scripts/sim.sh calibrate`); skipped in regular runs.
 ///
-/// Прогноз сканера (целевой битрейт × длительность по `MediaItem`, без чтения дорожек) сравнивается
-/// с фактическим размером по каждому пресету и с H.264; отдельно — насколько кодировщик попадает
-/// в целевой битрейт и с какой скоростью идёт сжатие.
+/// The scanner's estimate (target bitrate × duration from `MediaItem`, without reading tracks) is compared with the
+/// actual size for each preset and H.264, plus how well the encoder hits the target bitrate and how fast it runs.
 @Suite(.enabled(if: Calibration.isEnabled), .serialized)
 struct VideoCalibrationTests {
     @Test("Калибровка видео на Fixtures/")
@@ -43,7 +42,7 @@ struct VideoCalibrationTests {
                 skipped.append(name)
                 continue
             }
-            // То, что видит сканер: размер кадра, длительность и размер файла.
+            // What the scanner sees: frame size, duration and file size.
             let item = MediaItem(
                 id: name, kind: .video, pixelWidth: info.pixelWidth, pixelHeight: info.pixelHeight,
                 duration: info.duration, fileSize: fileSize, traits: info.isHDR ? .hdr : [])

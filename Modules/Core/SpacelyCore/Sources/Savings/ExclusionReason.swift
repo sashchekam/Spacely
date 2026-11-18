@@ -1,20 +1,19 @@
 import Foundation
 
-/// Почему файл не выбирается по умолчанию. Любую причину можно отключить в настройках.
+/// Why a file isn't selected by default. Each reason can be turned off in settings.
 ///
-/// `rawValue` хранится в настройках пользователя — не меняй его у существующих значений.
+/// `rawValue` is stored in user settings; don't change existing values.
 public enum ExclusionReason: String, CaseIterable, Codable, Hashable, Sendable {
-    /// Ожидаемая экономия меньше 20% — «Не стоит сжимать».
+    /// Expected savings below 20%.
     case lowSavings = "low-savings"
-    /// Замедленное видео: эффект «впекается», теряется редактируемость.
+    /// The effect gets baked in and editability is lost.
     case slowMotion = "slow-motion"
-    /// Кинематографическое видео: теряется управляемая глубина резкости.
+    /// The adjustable depth of field is lost.
     case cinematic
-    /// Пространственное видео: теряется стерео.
+    /// Stereo is lost.
     case spatial
-    /// Файл из общего альбома: перенести его в новый ассет нельзя.
+    /// Can't be transferred to a new asset.
     case sharedAlbum = "shared-album"
-    /// Файл уже сжат приложением.
     case alreadyCompressed = "already-compressed"
 
     public var title: LocalizedStringResource {
@@ -28,7 +27,7 @@ public enum ExclusionReason: String, CaseIterable, Codable, Hashable, Sendable {
         }
     }
 
-    /// Все причины, которые относятся к файлу, — независимо от настроек (для бейджей и фильтров).
+    /// Regardless of settings (for badges and filters).
     public static func reasons(for item: MediaItem, estimate: SavingsEstimate) -> Set<ExclusionReason> {
         var reasons: Set<ExclusionReason> = []
         if !estimate.isWorthCompressing { reasons.insert(.lowSavings) }
@@ -46,7 +45,7 @@ public enum ExclusionReason: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
-/// Какие причины исключения действуют (настройки «Исключения»). По умолчанию — все.
+/// All are active by default.
 public struct ExclusionSettings: Codable, Hashable, Sendable {
     public var activeReasons: Set<ExclusionReason>
 
@@ -56,7 +55,6 @@ public struct ExclusionSettings: Codable, Hashable, Sendable {
 
     public static let `default` = ExclusionSettings()
 
-    /// Включена ли причина — для переключателей в настройках.
     public func isActive(_ reason: ExclusionReason) -> Bool {
         activeReasons.contains(reason)
     }
@@ -69,8 +67,8 @@ public struct ExclusionSettings: Codable, Hashable, Sendable {
         }
     }
 
-    // В настройках хранятся отключённые причины: новая причина в следующей версии будет включена
-    // по умолчанию, а неизвестная (удалённая) — пропущена при чтении.
+    // Settings store the disabled reasons: a reason added in a later version is on by default, and an unknown (removed)
+    // one is skipped on decoding.
     private enum CodingKeys: String, CodingKey {
         case disabledReasons = "disabled"
     }
@@ -87,7 +85,6 @@ public struct ExclusionSettings: Codable, Hashable, Sendable {
         try container.encode(disabled, forKey: .disabledReasons)
     }
 
-    /// Выбирается ли файл автоматически («Можно освободить», «Выбрать все»).
     public func isSelectedByDefault(_ item: MediaItem, estimate: SavingsEstimate) -> Bool {
         ExclusionReason.reasons(for: item, estimate: estimate).isDisjoint(with: activeReasons)
     }

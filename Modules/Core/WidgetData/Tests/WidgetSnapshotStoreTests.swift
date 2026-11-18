@@ -5,7 +5,6 @@ import os
 
 @testable import WidgetData
 
-/// Снимок в общем контейнере: запись, чтение и когда виджеты перезагружаются.
 struct WidgetSnapshotStoreTests {
     let store = WidgetSnapshotStore(
         fileURL: FileManager.default.temporaryDirectory.appending(path: "WidgetSnapshot-\(UUID().uuidString).json"))
@@ -18,7 +17,6 @@ struct WidgetSnapshotStoreTests {
         #expect(store.load() == record)
     }
 
-    /// Без контейнера App Group (сборка без entitlement) запись молча ничего не делает.
     @Test func storeWithoutContainerIsEmpty() throws {
         let store = WidgetSnapshotStore(fileURL: nil)
         try store.save(WidgetSnapshotStore.Record(snapshot: .preview, date: start))
@@ -40,7 +38,7 @@ struct WidgetSnapshotStoreTests {
         #expect(reloads.withLock { $0 } == 1)
     }
 
-    /// Сканер догоняет галерею и обзор присылает те же суммы — виджеты не перезагружаются зря.
+    /// The scanner catches up and the overview sends the same totals: widgets aren't reloaded needlessly.
     @Test func sameSnapshotWithinIntervalChangesNothing() async {
         let reloads = OSAllocatedUnfairLock(initialState: 0)
         let now = OSAllocatedUnfairLock(initialState: start)
@@ -55,7 +53,7 @@ struct WidgetSnapshotStoreTests {
         #expect(reloads.withLock { $0 } == 1)
     }
 
-    /// Через час тот же снимок перезаписывается ради даты — виджет перестаёт считать его устаревшим.
+    /// After an hour the same snapshot is rewritten for the date, so the widget no longer considers it stale.
     @Test func sameSnapshotAfterIntervalRefreshesDate() async {
         let reloads = OSAllocatedUnfairLock(initialState: 0)
         let now = OSAllocatedUnfairLock(initialState: start)
@@ -82,7 +80,6 @@ struct WidgetSnapshotStoreTests {
         #expect(reloads.withLock { $0 } == 2)
     }
 
-    /// Обзор отменяет снимок, который ещё не записан, когда присылает новый.
     @Test func cancelledUpdateIsSkipped() async {
         let reloads = OSAllocatedUnfairLock(initialState: 0)
         let client = WidgetSnapshotClient.live(store: store, now: { start }, reload: { reloads.withLock { $0 += 1 } })

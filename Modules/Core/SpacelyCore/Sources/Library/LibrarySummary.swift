@@ -1,14 +1,11 @@
 import Foundation
 
-/// Сводка по одной категории — карточка на обзоре.
 public struct CategorySummary: Equatable, Sendable {
     public var category: MediaCategory
-    /// Все файлы категории, включая исключённые по умолчанию.
+    /// Including files excluded by default.
     public var itemCount: Int
     public var totalSize: Int64
-    /// Файлы, которые выбираются по умолчанию (без исключений).
     public var selectedCount: Int
-    /// Прогноз сжатия выбранных по умолчанию файлов: «≈ X» на карточке — `selected.savedBytes`.
     public var selected: SavingsEstimate
 
     public init(
@@ -26,21 +23,18 @@ public struct CategorySummary: Equatable, Sendable {
     }
 }
 
-/// Суммы экономии по категориям и «Можно освободить ≈ X» для обзора.
-///
-/// Считается по метаданным (`MediaItem`) без PhotoKit. Файл из «Крупных видео» входит и в «Видео»,
-/// но в общий итог попадает один раз.
+/// Per-category savings and the overview's total, computed from `MediaItem` metadata without PhotoKit. A file in "Large
+/// videos" is also in "Videos" but counts once in the total.
 public struct LibrarySummary: Equatable, Sendable {
-    /// Все категории в порядке `MediaCategory.allCases`, включая пустые.
+    /// In `MediaCategory.allCases` order, including empty ones.
     public private(set) var categories: [CategorySummary]
-    /// Сколько файлов выбирается по умолчанию во всех категориях.
     public var selectedCount: Int
-    /// «Можно освободить ≈ X» — `selected.savedBytes`; каждый файл учтён один раз.
+    /// Each file is counted once.
     public var selected: SavingsEstimate
 
     /// - Parameters:
-    ///   - estimator: настройки сжатия по умолчанию (пресет из настроек пользователя).
-    ///   - exclusions: какие причины исключения действуют.
+    ///   - estimator: default compression settings (the preset from user settings).
+    ///   - exclusions: active exclusion reasons.
     public init(
         items: some Sequence<MediaItem>,
         estimator: SavingsEstimator = SavingsEstimator(),

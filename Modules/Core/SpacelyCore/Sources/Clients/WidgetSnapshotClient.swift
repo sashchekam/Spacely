@@ -2,9 +2,8 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Передаёт виджетам суммы обзора (`WidgetSnapshot`). Живая реализация — `WidgetSnapshotClient.live()`
-/// в модуле `WidgetData`: снимок в общем контейнере App Group и перезагрузка таймлайнов WidgetKit,
-/// если что-то изменилось.
+/// Sends the overview totals to widgets (`WidgetSnapshot`). The live implementation (`WidgetData`) stores the snapshot
+/// in the App Group container and reloads WidgetKit timelines if anything changed.
 @DependencyClient
 public struct WidgetSnapshotClient: Sendable {
     public var update: @Sendable (_ snapshot: WidgetSnapshot) async -> Void

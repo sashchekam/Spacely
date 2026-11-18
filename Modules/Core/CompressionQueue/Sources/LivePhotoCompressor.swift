@@ -1,17 +1,16 @@
 import Foundation
 import SpacelyCore
 
-/// Live Photo: кадр и парное видео сжимаются по отдельности и сохраняются парой одним ассетом.
+/// The still and the paired video are compressed separately and saved as one asset.
 ///
-/// Части сжимаются без правила 90% — оно применяется к паре целиком: если пара почти не уменьшилась,
-/// результат отбрасывается («Уже оптимален»). Части пары берутся сжатыми всегда, а не «какая меньше»:
-/// так из обеих удаляется геолокация, если её просили удалить. Идентификатор пары переносят компрессоры
-/// вместе с метаданными (`MakerApple` в кадре, `content.identifier` и момент кадра в видео).
+/// The 90% rule applies to the pair as a whole, not to its parts. Both parts are always taken compressed (not
+/// "whichever is smaller"), so location is stripped from both when requested. Compressors carry the pair identifier
+/// over with the metadata (`MakerApple` in the still, `content.identifier` and the still time in the video).
 struct LivePhotoCompressor: Sendable {
     var photo: any MediaCompressor
     var video: any MediaCompressor
 
-    /// Доля прогресса на кадр: видео кодируется дольше.
+    /// Video encoding takes longer.
     static let photoShare = 0.2
 
     func compress(
@@ -49,7 +48,7 @@ struct LivePhotoCompressor: Sendable {
                 url: photoFile.url, pairedVideoURL: videoFile.url, originalSize: originalSize, resultSize: resultSize))
     }
 
-    /// Без правила 90% компрессор всегда отдаёт файл.
+    /// Without the 90% rule the compressor always returns a file.
     private static func file(from outcome: CompressionOutcome) throws -> CompressedFile {
         guard case .compressed(let file) = outcome else {
             throw CompressionError.invalidResult("Часть Live Photo не сжата")

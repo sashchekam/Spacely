@@ -2,7 +2,7 @@ import Foundation
 import SpacelyCore
 import SwiftData
 
-/// Очередь сжатия на диске: переживает сворачивание, выгрузку из памяти и перезапуск.
+/// Survives backgrounding, termination and relaunch.
 public actor QueueStore: ModelActor {
     public nonisolated let modelContainer: ModelContainer
     public nonisolated let modelExecutor: any ModelExecutor
@@ -12,7 +12,7 @@ public actor QueueStore: ModelActor {
         modelExecutor = DefaultSerialModelExecutor(modelContext: ModelContext(modelContainer))
     }
 
-    /// Сохраняет пачку целиком; существующая пачка с тем же `id` заменяется.
+    /// Replaces an existing batch with the same `id`.
     public func save(_ batch: CompressionBatch) throws {
         try deleteRecords(batchID: batch.id)
         modelContext.insert(
@@ -35,15 +35,14 @@ public actor QueueStore: ModelActor {
         return try modelContext.fetch(descriptor).first.map(makeBatch)
     }
 
-    /// Последняя пачка, завершённая или нет. Очередь хранит одну пачку: завершённая остаётся до закрытия
-    /// экрана результата — после перезапуска из неё можно удалить оригиналы.
+    /// Finished or not. A finished batch stays until the result screen is closed, so originals can still be deleted
+    /// after a relaunch.
     public func latestBatch() throws -> CompressionBatch? {
         var descriptor = FetchDescriptor<QueuedBatch>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 1
         return try modelContext.fetch(descriptor).first.map(makeBatch)
     }
 
-    /// Последняя незавершённая пачка — для баннера «Сжатие прервано: готово N из M».
     public func unfinishedBatch() throws -> CompressionBatch? {
         let unfinished = CompressionJob.Status.allCases.filter { !$0.isFinished }.map(\.rawValue)
         let jobs = try modelContext.fetch(
@@ -58,7 +57,6 @@ public actor QueueStore: ModelActor {
         return try modelContext.fetch(descriptor).first.map(makeBatch)
     }
 
-    /// Обновляет статус и результат задачи.
     public func update(_ job: CompressionJob) throws {
         let id = job.id
         guard
@@ -69,7 +67,6 @@ public actor QueueStore: ModelActor {
         try modelContext.save()
     }
 
-    /// После прерывания задачи, которые сжимались, начинаются заново.
     public func resetInterruptedJobs(batchID: UUID) throws {
         let running = CompressionJob.Status.running.rawValue
         let records = try modelContext.fetch(
@@ -108,7 +105,7 @@ public actor QueueStore: ModelActor {
 
 public enum QueueStoreError: Error, Equatable {
     case jobNotFound(UUID)
-    /// Запись создана будущей версией приложения и не читается.
+    /// Written by a newer app version.
     case unknownValue(String)
 }
 

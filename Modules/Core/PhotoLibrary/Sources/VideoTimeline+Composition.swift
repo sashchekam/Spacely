@@ -2,10 +2,10 @@ import AVFoundation
 import SpacelyCore
 
 extension VideoTimeline {
-    /// Описание композиции «Фото» (замедленное видео): все участки берутся из одного файла.
+    /// Describes a Photos composition (slow-motion video) whose ranges all come from one file.
     ///
-    /// `nil` — композиция собрана из нескольких файлов или в ней нет видео: такие очередь не сжимает.
-    /// Микс звука (`AVAudioMix`) не переносится: громкость в замедленном участке останется исходной.
+    /// `nil` if the composition uses several files or has no video: the queue doesn't compress those. The audio mix
+    /// (`AVAudioMix`) isn't carried over: the slowed range keeps the original volume.
     static func described(_ composition: AVComposition) -> (sourceURL: URL, timeline: VideoTimeline)? {
         var sourceURL: URL?
         var tracks: [Track] = []
@@ -28,7 +28,7 @@ extension VideoTimeline {
                 sourceTrackID = segment.sourceTrackID
                 segments.append(Segment(source: source, target: target))
             }
-            // Дорожка без единого участка из файла ничего не добавляет.
+            // A track with no ranges from the file adds nothing.
             guard let sourceTrackID else { continue }
             hasVideo = hasVideo || track.mediaType == .video
             tracks.append(Track(sourceTrackID: sourceTrackID, segments: segments))

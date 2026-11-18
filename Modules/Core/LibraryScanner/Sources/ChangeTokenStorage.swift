@@ -1,10 +1,10 @@
 import Foundation
 
-/// Где сканер хранит токен изменений галереи между запусками.
+/// The library change token between launches.
 ///
-/// Токен сохраняется только после того, как изменения записаны в кэш: если приложение выгрузят раньше,
-/// следующий запуск применит те же изменения ещё раз (это безопасно). Пустой кэш при наличии токена
-/// сканер не считает актуальным и сканирует галерею с нуля.
+/// The token is saved only after the changes are written to the cache: if the app is terminated earlier, the next
+/// launch applies the same changes again, which is safe. An empty cache with a token isn't trusted and triggers a full
+/// scan.
 public struct ChangeTokenStorage: Sendable {
     public var load: @Sendable () -> Data?
     public var save: @Sendable (Data?) -> Void
@@ -14,12 +14,12 @@ public struct ChangeTokenStorage: Sendable {
         self.save = save
     }
 
-    /// Версия формата кэша сканера. Когда сканер начинает читать о файле больше (V2 — размер парного видео
-    /// Live Photo), версия растёт: токен хранится под новым ключом, без токена сканер проходит галерею
-    /// с нуля и перезаписывает кэш — старые записи не остаются с недостающими значениями.
+    /// Bump when the scanner starts reading more about each file (V2: Live Photo paired video size). The token is
+    /// stored under a new key, so the scanner rescans from scratch and overwrites the cache, leaving no records with
+    /// missing values.
     public static let cacheFormatVersion = 2
 
-    /// `UserDefaults.standard` (причина CA92.1 в Privacy Manifest уже объявлена).
+    /// The CA92.1 reason is already declared in the Privacy Manifest.
     public static func userDefaults(
         key: String = "LibraryScanner.changeToken.v\(cacheFormatVersion)"
     ) -> Self {

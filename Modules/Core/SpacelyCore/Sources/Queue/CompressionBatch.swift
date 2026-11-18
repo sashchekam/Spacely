@@ -1,12 +1,11 @@
 import Foundation
 
-/// Пачка файлов, запущенная на сжатие с одними настройками. Хранится в SwiftData, переживает выгрузку из памяти.
+/// Files compressed with the same settings. Persisted in SwiftData, survives termination.
 public struct CompressionBatch: Identifiable, Hashable, Codable, Sendable {
     public var id: UUID
     public var createdAt: Date
     public var settings: CompressionSettings
     public var saveMode: SaveMode
-    /// Задачи в порядке обработки.
     public var jobs: [CompressionJob]
 
     public init(
@@ -23,26 +22,21 @@ public struct CompressionBatch: Identifiable, Hashable, Codable, Sendable {
         self.jobs = jobs
     }
 
-    /// Сколько файлов обработано (успешно, «Уже оптимален», с ошибкой или отменено).
+    /// Compressed, already optimal, failed or cancelled.
     public var finishedCount: Int { jobs.filter(\.status.isFinished).count }
 
-    /// Все задачи обработаны — баннер «Сжатие прервано» не нужен.
     public var isFinished: Bool { jobs.allSatisfy(\.status.isFinished) }
 }
 
-/// Задача очереди: один файл.
 public struct CompressionJob: Identifiable, Hashable, Codable, Sendable {
     public var id: UUID
-    /// `localIdentifier` оригинала.
     public var assetID: String
     public var kind: MediaKind
     public var status: Status
     public var originalSize: Int64
-    /// Размер результата, байт (после успешного сжатия).
+    /// Bytes.
     public var resultSize: Int64?
-    /// `localIdentifier` созданного ассета.
     public var resultAssetID: String?
-    /// Причина ошибки для списка неудач.
     public var failureMessage: String?
 
     public init(
@@ -65,13 +59,13 @@ public struct CompressionJob: Identifiable, Hashable, Codable, Sendable {
         self.failureMessage = failureMessage
     }
 
-    /// `rawValue` хранится в SwiftData — не меняй его у существующих значений.
+    /// `rawValue` is stored in SwiftData; don't change existing values.
     public enum Status: String, CaseIterable, Codable, Hashable, Sendable {
         case pending
-        /// Сжимается; после прерывания начинается заново.
+        /// Restarts after an interruption.
         case running
         case completed
-        /// Результат не меньше 90% оригинала и отброшен.
+        /// The result wasn't smaller than 90% of the original and was discarded.
         case alreadyOptimal = "already-optimal"
         case failed
         case cancelled

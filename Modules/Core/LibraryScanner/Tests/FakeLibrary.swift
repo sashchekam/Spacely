@@ -2,12 +2,11 @@ import Foundation
 import PhotoLibrary
 import SpacelyCore
 
-/// Галерея в памяти с историей изменений — как `PhotoKitLibrary`, но управляется тестом.
+/// In-memory library with change history, like `PhotoKitLibrary` but driven by the test.
 final class FakeLibrary: MediaLibrarySource, @unchecked Sendable {
     struct Calls: Equatable {
-        /// Сколько раз сканер запрашивал список всех файлов (= сканирований с нуля).
+        /// Number of full scans.
         var allAssetIDs = 0
-        /// Какие файлы сканер перечитывал.
         var itemIDs: [String] = []
     }
 
@@ -28,9 +27,8 @@ final class FakeLibrary: MediaLibrarySource, @unchecked Sendable {
     var calls: Calls { lock.withLock { _calls } }
     var observerCount: Int { lock.withLock { observers.count } }
 
-    // MARK: - Действия пользователя
+    // MARK: - User actions
 
-    /// Добавляет или изменяет файлы и сообщает об изменении наблюдателям.
     func upsert(_ items: [MediaItem]) {
         change(Set(items.map(\.id))) {
             for item in items {
@@ -47,7 +45,7 @@ final class FakeLibrary: MediaLibrarySource, @unchecked Sendable {
         }
     }
 
-    /// Изменения без уведомлений — пока приложение не запущено.
+    /// Changes without notifications, while the app isn't running.
     func changeWhileTerminated(upsert items: [MediaItem] = [], delete ids: [String] = []) {
         lock.withLock {
             for item in items {
@@ -60,12 +58,12 @@ final class FakeLibrary: MediaLibrarySource, @unchecked Sendable {
         }
     }
 
-    /// История изменений больше не читается (как устаревший `PHPersistentChangeToken`).
+    /// The change history can no longer be read (like an expired `PHPersistentChangeToken`).
     func expireHistory() {
         lock.withLock { isHistoryExpired = true }
     }
 
-    /// Приложение выгружено: наблюдатели отключаются, цикл сканера завершается.
+    /// The app is terminated: observers detach and the scanner loop ends.
     func terminateObservers() {
         let continuations = lock.withLock {
             defer { observers = [:] }

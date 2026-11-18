@@ -1,6 +1,5 @@
 import Foundation
 
-/// Что известно об исходном фото.
 public struct PhotoSource: Hashable, Sendable {
     public var pixelWidth: Int
     public var pixelHeight: Int
@@ -16,7 +15,7 @@ public struct PhotoSource: Hashable, Sendable {
         self.isScreenshot = isScreenshot
     }
 
-    /// Кадр файла галереи; парное видео Live Photo сюда не входит.
+    /// The library item's still; a Live Photo's paired video isn't included.
     public init(_ item: MediaItem) {
         self.init(
             pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight, fileSize: item.primaryFileSize,
@@ -24,20 +23,20 @@ public struct PhotoSource: Hashable, Sendable {
     }
 }
 
-/// Параметры кодирования фото в HEIC. Цветовой профиль, HDR-данные и EXIF сохраняются всегда.
+/// HEIC encoding parameters. The color profile, HDR data and EXIF are always preserved.
 public struct PhotoTarget: Hashable, Sendable {
-    /// Качество HEIC, 0…1.
+    /// 0…1.
     public var quality: Double
     public var pixelWidth: Int
     public var pixelHeight: Int
-    /// RAW конвертируется в HEIC — нужно предупреждение «Возможности RAW-обработки будут потеряны».
+    /// RAW is converted to HEIC, which requires the "RAW editing capabilities will be lost" warning.
     public var losesRAWCapabilities: Bool
-    /// Скриншот: качество и разрешение подобраны так, чтобы текст оставался чётким.
+    /// Quality and resolution are chosen so that text stays sharp.
     public var isScreenshot: Bool
 }
 
 extension PhotoSettings {
-    /// Целевые параметры; `nil` — формат не сжимается (GIF) или у файла нет размера кадра.
+    /// `nil` if the format isn't compressible (GIF) or the file has no frame size.
     public func target(for source: PhotoSource) -> PhotoTarget? {
         guard source.format.isCompressible, source.pixelWidth > 0, source.pixelHeight > 0 else { return nil }
         if source.isScreenshot {
@@ -64,9 +63,9 @@ extension PhotoSettings {
 }
 
 extension PhotoTarget {
-    /// Ожидаемый размер HEIC, байт: размер оригинала × доля по формату × поправки на качество и разрешение.
+    /// Original size × the format's share × quality and resolution corrections, bytes.
     ///
-    /// Может оказаться больше оригинала (HEIC в более высоком качестве) — ограничивает `SavingsEstimate`.
+    /// May exceed the original (higher-quality HEIC); `SavingsEstimate` caps it.
     public func estimatedFileSize(from source: PhotoSource, tuning: CompressionTuning = .default) -> Int64 {
         let ratio = tuning.photoSizeRatio[source.format] ?? 1
         let qualityFactor = exp(tuning.qualitySizeExponent * (quality - tuning.referenceQuality))

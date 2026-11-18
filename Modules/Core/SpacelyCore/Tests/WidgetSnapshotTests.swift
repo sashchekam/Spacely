@@ -4,7 +4,6 @@ import Testing
 
 @testable import SpacelyCore
 
-/// Снимок для виджетов повторяет суммы обзора и читается виджетом другой версии.
 struct WidgetSnapshotTests {
     @Test func takesSumsFromLibrarySummary() {
         let items: [MediaItem] = [
@@ -31,7 +30,7 @@ struct WidgetSnapshotTests {
         #expect(try JSONDecoder().decode(WidgetSnapshot.self, from: data) == .preview)
     }
 
-    /// Поля, которых эта версия не знает (снимок новой версии приложения), не мешают чтению.
+    /// Fields this version doesn't know (a snapshot from a newer app) don't break decoding.
     @Test func ignoresUnknownFields() throws {
         let json = Data(
             #"{"access": "full", "freeableBytes": 42, "categories": [], "queue": {"finished": 1}}"#.utf8)

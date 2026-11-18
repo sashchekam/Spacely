@@ -61,7 +61,7 @@ struct PhotoTargetTests {
     }
 
     @Test func estimateIsProportionalToOriginalSize() throws {
-        // Размер оригинала отражает сложность снимка: вдвое больший JPEG того же кадра — вдвое больший прогноз.
+        // The original size reflects the shot's complexity: a JPEG twice as large gives an estimate twice as large.
         let small = PhotoSource(pixelWidth: 4032, pixelHeight: 3024, fileSize: 2_000_000, format: .jpeg)
         let large = PhotoSource(pixelWidth: 4032, pixelHeight: 3024, fileSize: 4_000_000, format: .jpeg)
         let settings = PhotoSettings(preset: .balanced)
@@ -71,7 +71,7 @@ struct PhotoTargetTests {
     }
 
     @Test func downscaleShrinksLessThanArea() throws {
-        // 24 Мп → 12 Мп: площадь вдвое меньше, размер — меньше чем вдвое.
+        // 24 MP → 12 MP: half the area, but less than half the size.
         let source = PhotoSource(pixelWidth: 5712, pixelHeight: 4284, fileSize: 4_000_000, format: .heic)
         let full = try #require(PhotoSettings(quality: 0.7, maxLongSide: nil).target(for: source))
         let half = try #require(PhotoSettings(quality: 0.7, maxLongSide: 4032).target(for: source))

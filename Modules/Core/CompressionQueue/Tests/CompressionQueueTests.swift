@@ -7,7 +7,7 @@ import Testing
 
 @testable import CompressionQueue
 
-/// Тесты идут последовательно на общем SwiftData-контейнере (см. `TestContainer`).
+/// Serialized: the tests share one SwiftData container (see `TestContainer`).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct CompressionQueueTests {
     let container: ModelContainer
@@ -39,7 +39,6 @@ struct CompressionQueueTests {
         )
     }
 
-    /// Файлы, оставшиеся во временной папке (копии оригиналов и результаты).
     func leftoverFiles() -> [String] {
         let enumerator = FileManager.default.enumerator(at: workspace, includingPropertiesForKeys: [.isRegularFileKey])
         return (enumerator?.allObjects as? [URL] ?? [])
@@ -49,12 +48,11 @@ struct CompressionQueueTests {
 
     static func finished(_ state: CompressionQueueState) -> Bool { state.status == .finished }
 
-    /// Прогноз размера результата — с ним очередь проверяет место.
     static func estimate(_ item: MediaItem) throws -> Int64 {
         try #require(SavingsEstimator().estimate(for: item)).estimatedSize
     }
 
-    // MARK: - Обработка пачки
+    // MARK: - Batch processing
 
     @Test func compressesBatchSavesResultsAndRecordsHistory() async throws {
         let items: [MediaItem] = [.samplePhoto(id: "p1"), .sampleScreenshot(id: "s1"), .sampleVideo(id: "v1")]
@@ -152,7 +150,7 @@ struct CompressionQueueTests {
         #expect(media.maxRunningCount(.video) == 1)
     }
 
-    // MARK: - iCloud и свободное место
+    // MARK: - iCloud and free space
 
     @Test func downloadsOriginalFromICloudAfterCheckingSpace() async throws {
         let item = MediaItem.samplePhoto(id: "cloud")
@@ -172,7 +170,7 @@ struct CompressionQueueTests {
     @Test func doesNotDownloadWhenThereIsNoSpaceForTheOriginal() async throws {
         let item = MediaItem.samplePhoto(id: "cloud")
         let media = FakeMedia([item], behaviors: ["cloud": .init(isInCloud: true)])
-        // Места хватает на результат, но не на загрузку оригинала.
+        // Enough space for the result but not for downloading the original.
         let available = CompressionRules.freeSpaceReserve + (try Self.estimate(item)) + item.fileSize - 1
         let queue = makeQueue(media, diskSpace: .fixed(available))
 
@@ -189,18 +187,18 @@ struct CompressionQueueTests {
         let second = MediaItem.samplePhoto(id: "second")
         let media = FakeMedia(
             [first, second], behaviors: ["first": .init(isGated: true), "second": .init(isGated: true)])
-        // Места хватает на один результат, но не на два сразу.
+        // Enough space for one result but not for two at once.
         let estimate = try Self.estimate(first)
         let queue = makeQueue(media, diskSpace: .fixed(CompressionRules.freeSpaceReserve + estimate * 3 / 2))
 
-        // Оба файла стартуют вместе; какой займёт место первым — не важно, второй должен ждать.
+        // Both files start together; whichever reserves space first, the other must wait.
         try await queue.enqueue([first, second], settings: CompressionSettings(), saveMode: .copy)
         try await eventually("один файл сжимается, второй отложен") {
             let statuses = try await store.unfinishedBatch()?.jobs.map(\.status) ?? []
             return media.calls.loads.count == 2 && media.calls.compressions.count == 1 && statuses.contains(.pending)
         }
         try await Task.sleep(for: .milliseconds(50))
-        // Отложенный файл ждёт, а не перезапускается по кругу.
+        // The deferred file waits instead of restarting in a loop.
         #expect(media.calls.loads.count == 2)
         #expect(media.calls.compressions.count == 1)
 
@@ -226,7 +224,7 @@ struct CompressionQueueTests {
         #expect(leftoverFiles().isEmpty)
     }
 
-    // MARK: - Перегрев и фон
+    // MARK: - Overheating and background
 
     @Test func overheatingPausesAndCoolingResumes() async throws {
         let item = MediaItem.sampleVideo(id: "v1")
@@ -296,7 +294,7 @@ struct CompressionQueueTests {
         #expect(activity.begins == 2)
     }
 
-    // MARK: - Перезапуск
+    // MARK: - Relaunch
 
     @Test func interruptedBatchWaitsForResumeAndKeepsSavedFiles() async throws {
         let createdAt = Date.now.addingTimeInterval(-60)
@@ -311,7 +309,7 @@ struct CompressionQueueTests {
                 CompressionJob(
                     id: UUID(), assetID: "done", kind: .photo, status: .completed, originalSize: 2_500_000,
                     resultSize: 600_000, resultAssetID: "result-done"),
-                // Записан в галерею, но статус не успел сохраниться.
+                // Saved to the library, but the status wasn't persisted.
                 CompressionJob(id: UUID(), assetID: "saved", kind: .photo, status: .running, originalSize: 2_500_000),
                 CompressionJob(id: UUID(), assetID: "s1", kind: .photo, status: .running, originalSize: 2_000_000),
                 CompressionJob(id: UUID(), assetID: "p2", kind: .photo, status: .pending, originalSize: 2_500_000),
@@ -321,7 +319,7 @@ struct CompressionQueueTests {
             CompressionRecord(
                 originalAssetID: "saved", resultAssetID: "result-saved", kind: .photo, originalSize: 2_500_000,
                 resultSize: 700_000, compressedAt: .now))
-        // Старое сжатие того же оригинала (до этой пачки) не считается.
+        // An earlier compression of the same original (before this batch) doesn't count.
         try await history.record(
             CompressionRecord(
                 originalAssetID: "p2", resultAssetID: "result-old", kind: .photo, originalSize: 2_500_000,
@@ -350,7 +348,7 @@ struct CompressionQueueTests {
 
         #expect(state.batch?.jobs.map(\.status) == [.completed, .completed, .completed, .completed])
         #expect(media.calls.compressions.sorted() == ["p2", "s1"])
-        // Признаки взяты из кэша сканера: скриншот сжимается по правилу скриншотов.
+        // Traits come from the scanner cache: the screenshot rule applies.
         #expect(media.calls.traits["s1"] == .screenshot)
     }
 
@@ -372,7 +370,7 @@ struct CompressionQueueTests {
         #expect(try await store.latestBatch() == nil)
     }
 
-    // MARK: - Действия пользователя
+    // MARK: - User actions
 
     @Test func cancelKeepsCompressedFilesAndSkipsTheRest() async throws {
         let items = (1...3).map { MediaItem.samplePhoto(id: "p\($0)") }
@@ -440,7 +438,7 @@ struct CompressionQueueTests {
         }
     }
 
-    /// Не больше `CompressionRules.maxBatchSize` файлов за раз; пропускаемые (GIF) и повторы не считаются.
+    /// GIFs (skipped) and duplicates don't count towards `CompressionRules.maxBatchSize`.
     @Test func enqueueRejectsTooManyFiles() async throws {
         let photos = (1...CompressionRules.maxBatchSize + 1).map { MediaItem.samplePhoto(id: "p\($0)") }
         let gif = MediaItem.samplePhoto(id: "gif", format: .gif)
@@ -459,7 +457,7 @@ struct CompressionQueueTests {
         _ = try await queue.state(where: Self.finished)
     }
 
-    // MARK: - Live Photo и замедленное видео
+    // MARK: - Live Photos and slow-motion video
 
     @Test func livePhotoIsCompressedAndSavedAsPair() async throws {
         let live = MediaItem.sampleLivePhoto(id: "live")
@@ -493,7 +491,7 @@ struct CompressionQueueTests {
 
         let job = try #require(state.batch?.jobs.first)
         #expect(job.status == .completed)
-        // Видео не сохраняется — экономия включает его целиком.
+        // The video isn't saved, so the savings include it entirely.
         #expect(job.resultSize == live.primaryFileSize / 4)
         #expect(media.calls.compressions == ["live"])
         #expect(media.calls.saves.first?.pairedVideoURL == nil)

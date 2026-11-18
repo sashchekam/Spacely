@@ -1,19 +1,15 @@
 import Foundation
 
-/// Связь очереди с системой: работа после сворачивания, автоблокировка, возврат в приложение.
+/// Queue ↔ system: background execution, idle timer, returning to the app.
 ///
-/// Живая реализация — `SystemQueueActivity` (UIKit, BackgroundTasks); в тестах — фейк. Методы вызываются
-/// с актора очереди и не ждут: реализация сама переходит на главный поток, сохраняя порядок вызовов.
+/// Methods are called from the queue actor and don't wait: the implementation hops to the main thread itself,
+/// preserving call order.
 public protocol QueueActivity: Sendable {
-    /// Очередь начала сжимать: не давать экрану гаснуть и попросить у системы время в фоне.
-    ///
-    /// - Parameter onExpiration: система забирает время (фон кончился, пользователь остановил задачу
-    ///   в системном индикаторе) — очередь ставит себя на паузу и вызывает `end()`.
+    /// - Parameter onExpiration: the system takes the time back (background time is over or the user stopped the task
+    ///   in the system indicator); the queue pauses itself and calls `end()`.
     func begin(onExpiration: @escaping @Sendable () -> Void)
-    /// Прогресс для системного индикатора (iOS 26): готово `completed` из `total`, доля `fraction`.
+    /// Progress for the system indicator (iOS 26).
     func update(completed: Int, total: Int, fraction: Double)
-    /// Очередь остановилась: пачка обработана или на паузе.
     func end()
-    /// Приложение снова активно — очередь, остановленная в фоне, продолжает работу.
     func foregroundEvents() -> AsyncStream<Void>
 }

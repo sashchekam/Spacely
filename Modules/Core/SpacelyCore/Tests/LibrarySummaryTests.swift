@@ -47,7 +47,7 @@ struct LibrarySummaryTests {
             .sampleVideo(id: "cinematic", traits: .cinematic),
             .sampleVideo(id: "compressed", traits: .compressedBySpacely),
             .samplePhoto(id: "shared", format: .jpeg, fileSize: 5_000_000, traits: .sharedAlbum),
-            // 720p с низким битрейтом — «Не стоит сжимать».
+            // Low-bitrate 720p is not worth compressing.
             .sampleVideo(id: "low-savings", width: 1280, height: 720, duration: 60, fileSize: 16_500_000),
         ]
         let summary = LibrarySummary(items: items)
@@ -89,7 +89,7 @@ struct LibrarySummaryTests {
 }
 
 struct PreviewLibraryTests {
-    /// Режим `--mock` должен показывать все категории и все причины исключения.
+    /// `--mock` mode must show every category and every exclusion reason.
     @Test func coversAllCategoriesAndExclusionReasons() {
         let items = MediaItem.previewLibrary
         let summary = LibrarySummary(items: items)

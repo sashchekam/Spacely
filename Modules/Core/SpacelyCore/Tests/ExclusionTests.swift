@@ -33,7 +33,6 @@ struct ExclusionTests {
         #expect(ExclusionReason.reasons(for: item, estimate: worthIt) == [reason])
         #expect(!ExclusionSettings.default.isSelectedByDefault(item, estimate: worthIt))
 
-        // Пользователь отключил это исключение в настройках.
         var settings = ExclusionSettings.default
         settings.activeReasons.remove(reason)
         #expect(settings.isSelectedByDefault(item, estimate: worthIt))

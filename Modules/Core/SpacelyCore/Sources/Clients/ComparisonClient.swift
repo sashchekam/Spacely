@@ -3,30 +3,30 @@ import Dependencies
 import DependenciesMacros
 import Foundation
 
-/// Кадры для сравнения до/после: оригинал и то, что из него сделает сжатие с этими настройками.
+/// Before/after frames: the original and what compression with these settings makes of it.
 ///
-/// Живая реализация — `ComparisonClient.live(renderer:)` в модуле `CompressionQueue`: фото сжимается целиком,
-/// у видео — короткий фрагмент вокруг выбранного момента (`ComparisonFrames.fragmentDuration`), чтобы кадр
-/// появился быстро и с настоящими артефактами межкадрового сжатия.
+/// The live implementation (`ComparisonClient.live(renderer:)` in `CompressionQueue`) compresses a photo whole, and for
+/// a video only a short clip around the chosen moment (`ComparisonFrames.fragmentDuration`), so the frame shows up fast
+/// and with real inter-frame artifacts.
 @DependencyClient
 public struct ComparisonClient: Sendable {
-    /// - Parameter time: момент видео, с; у фото не используется.
+    /// - Parameter time: the video moment in seconds; unused for photos.
     public var frames:
         @Sendable (_ item: MediaItem, _ settings: CompressionSettings, _ time: TimeInterval) async throws ->
             ComparisonFrames
 }
 
-/// Кадр оригинала и кадр результата — уже повёрнутые, не больше `maxPixelSize` по длинной стороне.
+/// Already rotated, at most `maxPixelSize` on the long side.
 public struct ComparisonFrames: Equatable, Sendable {
-    /// Длительность фрагмента видео, который сжимается для сравнения, с (спецификация: 3–5 с).
+    /// Seconds (spec: 3–5 s).
     public static let fragmentDuration: TimeInterval = 3
-    /// Длинная сторона кадров: 48 Мп в памяти дважды не поместятся, а «Сбалансированно» и так уменьшает до 4032.
+    /// Two 48 MP frames don't fit in memory, and "Balanced" downscales to 4032 anyway.
     public static let maxPixelSize = 4032
 
     public let id: UUID
     public var original: CGImage
     public var compressed: CGImage
-    /// Момент видео, который показан; у фото — 0.
+    /// 0 for photos.
     public var time: TimeInterval
 
     public init(id: UUID = UUID(), original: CGImage, compressed: CGImage, time: TimeInterval = 0) {
@@ -38,7 +38,7 @@ public struct ComparisonFrames: Equatable, Sendable {
 
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
-    /// Начало фрагмента видео длительностью `duration` вокруг момента `time`: момент — посередине, если хватает места.
+    /// The moment is centered if there's room.
     public static func fragmentStart(around time: TimeInterval, duration: TimeInterval) -> TimeInterval {
         let start = time - fragmentDuration / 2
         return max(0, min(start, duration - fragmentDuration))
@@ -48,7 +48,8 @@ public struct ComparisonFrames: Equatable, Sendable {
 extension ComparisonClient: TestDependencyKey {
     public static let testValue = ComparisonClient()
 
-    /// «Пейзаж» из палитры макетов; результат — тот же кадр, огрублённый уменьшением, чтобы разница была видна.
+    /// The "landscape" from the design palette; the result is the same frame coarsened by downscaling, so the
+    /// difference is visible.
     public static let previewValue = ComparisonClient(
         frames: { item, settings, time in
             try await Task.sleep(for: .milliseconds(300))
@@ -68,14 +69,13 @@ extension DependencyValues {
     }
 }
 
-/// Кадр для моков: небо, солнце, горы, вода — как в макете сравнения.
 enum PreviewLandscape {
     static func image(seed: String, coarseness: Int) -> CGImage? {
         let width = 1200
         let height = 1600
         guard let full = draw(width: width, height: height, seed: seed) else { return nil }
         guard coarseness > 1 else { return full }
-        // Огрубление: уменьшить и растянуть обратно без сглаживания.
+        // Coarsen: downscale and stretch back without smoothing.
         let small = (width / coarseness, height / coarseness)
         guard let reduced = redraw(full, width: small.0, height: small.1, quality: .medium) else { return nil }
         return redraw(reduced, width: width, height: height, quality: .none)
@@ -105,7 +105,7 @@ enum PreviewLandscape {
                 srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
                 blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         }
-        // Небо — градиент, на нём лучше всего видны полосы сжатия.
+        // Compression banding is most visible on the sky gradient.
         if let gradient = CGGradient(
             colorsSpace: nil, colors: [color(0xA9C7DB), color(0xE4EEF2)] as CFArray, locations: [0, 1])
         {
@@ -129,7 +129,7 @@ enum PreviewLandscape {
         polygon([(0, 0.25), (0.26, 0.37), (0.5, 0.28), (0.77, 0.39), (1, 0.3)], 0x5E7D5A)
         context.setFillColor(color(0x8FB3C8))
         context.fill(CGRect(x: 0, y: 0, width: w, height: h * 0.15))
-        // Мелкая «рябь» на воде: детали, которые сжатие размывает.
+        // Fine ripples on the water: details that compression blurs.
         context.setStrokeColor(color(0xB9D2DF))
         context.setLineWidth(3)
         for row in 0..<12 {

@@ -1,18 +1,16 @@
 import Foundation
 
-/// Почему очередь не берёт файл. Такие файлы пропускаются при постановке в очередь.
+/// Such files are skipped when enqueuing.
 public enum QueueRestriction: Hashable, Sendable, CaseIterable {
-    /// Формат не сжимается (GIF и анимации).
+    /// GIFs and animations.
     case unsupportedFormat
 
-    /// Короткая подпись для бейджа на превью.
     public var title: LocalizedStringResource {
         switch self {
         case .unsupportedFormat: LocalizedStringResource("Не сжимается", bundle: .module)
         }
     }
 
-    /// Пояснение в шторке сжатия: почему файлы пропускаются.
     public var explanation: LocalizedStringResource {
         switch self {
         case .unsupportedFormat:
@@ -22,10 +20,10 @@ public enum QueueRestriction: Hashable, Sendable, CaseIterable {
 }
 
 extension MediaItem {
-    /// `nil` — очередь сожмёт файл с этими настройками.
+    /// `nil` if the queue will compress the file with these settings.
     ///
-    /// Live Photo сжимается парой «кадр + видео» или, с выключенным «Сохранять Live Photo», в статичное фото;
-    /// замедленное видео — с эффектом замедления, как его показывают «Фото».
+    /// A Live Photo is compressed as a still + video pair or, with "Keep Live Photos" off, into a still photo; slow
+    /// motion keeps the effect as Photos shows it.
     public func queueRestriction(settings: CompressionSettings) -> QueueRestriction? {
         if category == nil { return .unsupportedFormat }
         return nil

@@ -3,13 +3,9 @@ import SpacelyCore
 import WidgetKit
 
 extension WidgetSnapshotClient {
-    /// Снимок — в общий контейнер App Group, затем перезагрузка таймлайнов виджетов. Пока приложение на экране,
-    /// перезагрузки не тратят дневной лимит виджета, но и без нужды их не просим: тот же снимок перезаписывается
-    /// не чаще `WidgetSnapshotWriter.refreshInterval` — только чтобы обновить дату.
-    ///
-    /// - Parameters:
-    ///   - now: часы (в тестах — свои).
-    ///   - reload: перезагрузить виджеты; по умолчанию — все виджеты приложения.
+    /// Writes the snapshot to the App Group container and reloads widget timelines. Reloads while the app is on screen
+    /// don't count against the widget's daily budget, but aren't requested needlessly: the same snapshot is rewritten
+    /// at most every `WidgetSnapshotWriter.refreshInterval`, only to update the date.
     public static func live(
         store: WidgetSnapshotStore = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
@@ -20,9 +16,9 @@ extension WidgetSnapshotClient {
     }
 }
 
-/// Пишет снимки по одному: обзор присылает их подряд, пока сканер догоняет галерею.
+/// Writes snapshots one at a time: the overview sends them in a row while the scanner catches up.
 actor WidgetSnapshotWriter {
-    /// Тот же снимок перезаписывается не чаще раза в час — ради даты: по ней виджет замечает устаревшие данные.
+    /// Rewritten for the date only: the widget uses it to detect stale data.
     static let refreshInterval: TimeInterval = 60 * 60
 
     private let store: WidgetSnapshotStore
@@ -36,7 +32,7 @@ actor WidgetSnapshotWriter {
     }
 
     func update(_ snapshot: WidgetSnapshot) {
-        // Обзор отменяет предыдущий снимок, когда присылает новый.
+        // The overview cancels the previous snapshot when it sends a new one.
         guard !Task.isCancelled else { return }
         let date = now()
         if let previous = store.load(), previous.snapshot == snapshot,
