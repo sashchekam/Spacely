@@ -96,7 +96,7 @@ struct ComparisonFeatureTests {
             }
         }
 
-        // Отпустили шкалу на том же месте — сжимать нечего.
+        // Released at the same position: nothing to compress.
         await store.send(.timeCommitted)
         await store.send(.binding(.set(\.time, 10))) {
             $0.time = 10

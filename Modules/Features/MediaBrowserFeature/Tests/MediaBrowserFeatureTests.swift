@@ -10,13 +10,12 @@ import Testing
 struct MediaBrowserFeatureTests {
     nonisolated static let big = MediaItem.sampleVideo(id: "big", fileSize: 800_000_000)
     nonisolated static let small = MediaItem.sampleVideo(id: "small", duration: 30, fileSize: 200_000_000)
-    /// Замедленное — не выбирается по умолчанию, но выбрать вручную можно.
+    /// Not selected by default, but can be selected manually.
     nonisolated static let slowMotion = MediaItem.sampleVideo(id: "slowmo", traits: .slowMotion)
-    /// Киноэффект — не выбирается по умолчанию, но выбрать вручную можно.
+    /// Not selected by default, but can be selected manually.
     nonisolated static let cinematic = MediaItem.sampleVideo(id: "cine", fileSize: 300_000_000, traits: .cinematic)
     nonisolated static let library: [MediaItem] = [small, slowMotion, big, cinematic, .samplePhoto(id: "photo")]
 
-    /// Список видео после первой выдачи сканера.
     func loadedStore() async -> TestStoreOf<MediaBrowserFeature> {
         let store = TestStore(initialState: MediaBrowserFeature.State(category: .videos)) { MediaBrowserFeature() }
         await store.send(.scanUpdated(Self.library)) {
@@ -38,7 +37,7 @@ struct MediaBrowserFeatureTests {
     @Test func entriesAreSortedBySavingsAndNothingIsSelected() async {
         let store = await loadedStore()
         let entries = Array(store.state.entries ?? [])
-        // Только видео, по экономии; пропущенные — вперемешку с рекомендуемыми.
+        // Videos only, by savings; skipped ones are mixed with recommended ones.
         #expect(entries.map(\.id) == ["big", "slowmo", "cine", "small"])
         #expect(entries.allSatisfy { $0.restriction == nil })
         #expect(entries[1].reasons == [.slowMotion])
@@ -59,13 +58,12 @@ struct MediaBrowserFeatureTests {
         await store.send(.itemTapped(id: "big")) {
             $0.selection = ["cine"]
         }
-        // Замедленное очередь сожмёт с эффектом замедления — его тоже можно выбрать.
+        // The queue compresses slow motion with the effect, so it can be selected too.
         await store.send(.itemTapped(id: "slowmo")) {
             $0.selection = ["cine", "slowmo"]
         }
     }
 
-    /// «Выбрать все» добавляет рекомендуемые к уже выбранным, «Снять выбор» снимает всё.
     @Test func selectAllAddsRecommendedThenDeselectsEverything() async {
         let store = await loadedStore()
         await store.send(.itemTapped(id: "cine")) {
@@ -92,11 +90,11 @@ struct MediaBrowserFeatureTests {
         }
     }
 
-    /// Не больше `CompressionRules.maxBatchSize` файлов: «Выбрать 10» добирает лучшие до лимита, касание
-    /// сверх лимита показывает подсказку на 3 с (повторное касание продлевает её).
+    /// "Select 10" fills up to the limit with the best files; a tap over the limit shows a 3 s hint (another tap
+    /// extends it).
     @Test func selectionIsLimitedToBatchSize() async {
         let limit = CompressionRules.maxBatchSize
-        // v1 — самое крупное, у него и наибольшая экономия.
+        // v1 is the largest and has the biggest savings.
         let videos = (1...limit + 2).map {
             MediaItem.sampleVideo(id: "v\($0)", fileSize: Int64(limit + 3 - $0) * 100_000_000)
         }
@@ -117,7 +115,7 @@ struct MediaBrowserFeatureTests {
                     by: .savings))
         }
 
-        // Пропущенный файл выбран вручную — «Выбрать 10» добирает 9 лучших рекомендуемых.
+        // A skipped file was selected manually, so "Select 10" adds the 9 best recommended ones.
         await store.send(.itemTapped(id: "slowmo")) {
             $0.selection = ["slowmo"]
         }
@@ -144,7 +142,7 @@ struct MediaBrowserFeatureTests {
             $0.isLimitHintVisible = false
         }
 
-        // Сняли один — можно выбрать другой.
+        // Deselecting one allows selecting another.
         await store.send(.itemTapped(id: "slowmo")) {
             $0.selection = Set(best)
         }
@@ -182,8 +180,8 @@ struct MediaBrowserFeatureTests {
         await store.send(.compressButtonTapped)
     }
 
-    /// На бейдже — самая содержательная причина: результат сжатия показывается как «Уже сжато», даже если
-    /// сжимать его снова невыгодно. Порядок покрывает все причины, иначе у файла пропадёт бейдж.
+    /// The badge shows the most informative reason: a compression result shows "Already compressed" even if
+    /// recompressing isn't worth it. The order must cover all reasons, otherwise a file loses its badge.
     @Test func badgeShowsMostInformativeReason() {
         let entry = MediaBrowserFeature.Entry(
             item: Self.small, estimate: nil, reasons: [.lowSavings, .alreadyCompressed])
@@ -198,7 +196,6 @@ struct MediaBrowserFeatureTests {
         await store.receive(\.delegate.compare, "A")
     }
 
-    /// Файл пропал из галереи — он уходит и из выбора.
     @Test func deletedFileLeavesSelection() async {
         let store = await loadedStore()
         await store.send(.itemTapped(id: "big")) {
@@ -220,10 +217,9 @@ struct MediaBrowserFeatureTests {
         }
     }
 
-    /// Пользователь отключил «Видео с киноэффектом» в настройках — файл становится рекомендуемым,
-    /// а выбор остаётся прежним.
+    /// The user turned off the cinematic exclusion: the file becomes recommended, the selection stays.
     @Test func settingsChangeRecomputesEntries() async {
-        // Своё хранилище настроек: изменение не должно попасть в параллельные тесты.
+        // A separate settings storage, so the change doesn't leak into parallel tests.
         let state = withDependencies {
             $0.defaultFileStorage = .inMemory
         } operation: {
@@ -260,8 +256,8 @@ struct MediaBrowserFeatureTests {
         await task.cancel()
     }
 
-    /// Колонки сохраняются в настройках пользователя и ничего не пересчитывают: подписка на настройки
-    /// отзывается только на следующую смену исключений.
+    /// Columns are saved in user settings and recompute nothing: the settings subscription only reacts to the next
+    /// exclusion change.
     @Test func columnsAreSavedWithoutRecomputingEntries() async {
         let state = withDependencies {
             $0.defaultFileStorage = .inMemory

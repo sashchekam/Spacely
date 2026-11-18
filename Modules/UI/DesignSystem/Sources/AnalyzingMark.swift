@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Знак Spacely в плитке цвета экрана запуска (как иконка приложения), который «сжимает» фото: силуэт исходного
-/// размера и стрелки сходятся к фото и расходятся обратно. Индикатор долгой работы с галереей — анализа при первом
-/// запуске. С «Уменьшением движения» знак неподвижен.
+/// The Spacely mark on a launch-colored tile (like the app icon) "compressing" a photo: the original-size silhouette
+/// and arrows converge on the photo and back. Indicates long library work, i.e. the first-launch analysis. Static with
+/// Reduce Motion.
 public struct AnalyzingMark: View {
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
@@ -26,18 +26,18 @@ public struct AnalyzingMark: View {
         .accessibilityHidden(true)
     }
 
-    /// Длительность «сжатия» и возврата, с.
+    /// Seconds.
     static let period: Double = 2.4
-    /// Насколько сжимается знак: при 1 силуэт и стрелки гаснут совсем, а им нужно оставаться видимыми.
+    /// At 1 the silhouette and arrows disappear entirely, but they must stay visible.
     static let depth: CGFloat = 0.6
 
-    /// Плавно 0 → `depth` → 0 за период.
+    /// Smoothly 0 → `depth` → 0 over a period.
     static func compression(at date: Date) -> CGFloat {
         let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
         return depth * (1 - cos(2 * .pi * phase)) / 2
     }
 
-    /// Скругление и поле вокруг знака — как у иконки (`scripts/app-icon.sh`): видимая область знака 120…904 из 1024.
+    /// Corner radius and margin match the icon (`scripts/app-icon.sh`): the mark's visible area is 120…904 of 1024.
     private static let cornerRatio: CGFloat = 0.2237
     private static let markInset: CGFloat = 120 / 1024
 }

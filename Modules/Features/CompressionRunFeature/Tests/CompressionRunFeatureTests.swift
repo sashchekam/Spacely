@@ -46,7 +46,7 @@ struct CompressionRunFeatureTests {
         await store.receive(\.deletionFinished) {
             $0.deletion = .deleted
         }
-        // Повторная публикация того же состояния не спрашивает ещё раз.
+        // Publishing the same state again doesn't ask again.
         await store.send(.queueUpdated(Self.queue(.finished, saveMode: .replace)))
         #expect(deletions.value == 1)
         #expect(store.state.savedBytes == 300)
@@ -116,7 +116,7 @@ struct CompressionRunFeatureTests {
 
     @Test func doneWhileRunningKeepsQueueWorking() async {
         let dismissed = LockIsolated(false)
-        // close не подменён: обращение к нему провалит тест.
+        // `close` isn't overridden: calling it fails the test.
         let store = TestStore(
             initialState: CompressionRunFeature.State(
                 queue: Self.queue(.running, saveMode: .copy, statuses: [.running]))
@@ -150,7 +150,7 @@ struct CompressionRunFeatureTests {
         #expect(calls.value == ["resume", "cancel", "retry"])
     }
 
-    /// «Осталось ≈ …»: скорость считается от начала (или продолжения) сжатия; первые секунды — без оценки.
+    /// Speed is measured from the start (or resume); no estimate in the first seconds.
     @Test func remainingTimeFollowsProgress() async {
         let now = LockIsolated(Self.now)
         let store = TestStore(initialState: CompressionRunFeature.State()) {
@@ -164,7 +164,7 @@ struct CompressionRunFeatureTests {
             $0.progressStart = CompressionRunFeature.ProgressStart(date: Self.now, fraction: 0)
         }
 
-        // Через минуту готова четверть: осталось ещё три минуты.
+        // A quarter done after a minute: three more minutes to go.
         now.setValue(Self.now.addingTimeInterval(60))
         queue.activeJobs = [queue.batch!.jobs[0].id: .compressing(0.5)]
         await store.send(.queueUpdated(queue)) {
@@ -172,7 +172,7 @@ struct CompressionRunFeatureTests {
             $0.remaining = .seconds(180)
         }
 
-        // Пауза сбрасывает оценку; после продолжения скорость считается заново.
+        // A pause resets the estimate; speed is measured anew after resuming.
         queue.status = .paused(.overheated)
         await store.send(.queueUpdated(queue)) {
             $0.queue = queue

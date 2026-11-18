@@ -2,14 +2,11 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    /// Мягкая подложка акцентного цвета: иконки карточек, баннеры, кольцо «Готово».
-    /// Акцентный цвет (`AccentColor` в каталоге приложения) — с вариантами для тёмной темы и высокого контраста.
+    /// `AccentColor` in the app catalog has dark and high-contrast variants.
     public static var accentSoft: Color { .accentColor.opacity(0.14) }
 
-    /// Фон экранов в стиле сгруппированных списков.
     public static var screenBackground: Color { Color(uiColor: .systemGroupedBackground) }
 
-    /// Фон карточек поверх `screenBackground`.
     public static var cardBackground: Color { Color(uiColor: .secondarySystemGroupedBackground) }
 }
 
@@ -20,7 +17,6 @@ extension ShapeStyle where Self == Color {
 }
 
 extension View {
-    /// Карточка: подложка `cardBackground` со скруглением как у системных (continuous corners).
     public func card(padding: CGFloat = 16, cornerRadius: CGFloat = 20) -> some View {
         self
             .padding(padding)
@@ -29,8 +25,8 @@ extension View {
 }
 
 extension EnvironmentValues {
-    /// iPad: рядом со списком в правой колонке открыта шторка сжатия со своей кнопкой «Сжать» —
-    /// списку не нужна вторая кнопка и сочетание ↩.
+    /// iPad: the setup panel in the right column has its own Compress button, so the list needs neither a second button
+    /// nor the ↩ shortcut.
     @Entry
     public var isCompressionPanelVisible = false
 }

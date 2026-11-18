@@ -1,19 +1,15 @@
 import SwiftUI
 import UIKit
 
-/// Элемент первого экрана, в который при запуске уходит фон сплэша.
 public enum LaunchRevealTarget: Hashable, Sendable {
-    /// Карточка «Можно освободить» на обзоре.
     case overviewSummary
-    /// Круг с иллюстрацией первой страницы онбординга.
     case onboardingIllustration
 }
 
-/// Что делает сплэш.
 public enum LaunchSplashPhase: Equatable, Sendable {
-    /// Закрывает интерфейс, повторяя системный экран запуска: первый экран ещё не выбран.
+    /// Covers the UI, mirroring the system launch screen: the first screen isn't chosen yet.
     case covering
-    /// Первый экран выбран: фон уходит в его элемент; `nil` — элемента нет, сплэш просто растворяется.
+    /// `nil` when there's no element: the splash just dissolves.
     case revealing(LaunchRevealTarget?)
 
     var target: LaunchRevealTarget? {
@@ -21,16 +17,18 @@ public enum LaunchSplashPhase: Equatable, Sendable {
     }
 }
 
-/// Сплэш поверх интерфейса и переход от него к первому экрану.
+/// The splash over the UI and the transition from it to the first screen.
 ///
-/// Системный экран запуска (`UILaunchScreen`: цвет `LaunchBackground` и знак `LaunchMark` из каталога приложения)
-/// сменяется этим сплэшем незаметно — он рисует то же самое. Когда первый экран выбран, весь переход ≈ 0,9 с:
-/// 1. 0–300 мс — силуэт исходного размера сжимается до фото и гаснет, стрелки сходятся к центру;
-/// 2. 200–650 мс — фон сжимается в элемент первого экрана (`launchRevealTarget`), знак уходит к нему и гаснет;
-/// 3. 550–900 мс — фон растворяется, а содержимое экрана (`launchRevealContent(step:)`) поднимается на 12 pt
-///    и проявляется с шагом 60 мс.
+/// The system launch screen (`UILaunchScreen`: the app catalog's `LaunchBackground` color and `LaunchMark`)
+/// is replaced by this splash invisibly, since it draws the same thing. Once the first screen is chosen, the
+/// transition takes ≈ 0.9 s:
+/// 1. 0–300 ms: the original-size silhouette shrinks to the photo and fades, the arrows converge.
+/// 2. 200–650 ms: the background shrinks into the first screen's element (`launchRevealTarget`), the mark
+///    moves to it and fades.
+/// 3. 550–900 ms: the background dissolves while the screen content (`launchRevealContent(step:)`) rises by
+///    12 pt and fades in with a 60 ms step.
 ///
-/// С «Уменьшением движения» или без элемента на экране сплэш просто растворяется за 250 мс.
+/// With Reduce Motion or without a target element the splash just dissolves in 250 ms.
 public struct LaunchSplash<Content: View>: View {
     private let phase: LaunchSplashPhase?
     private let onFinished: () -> Void
@@ -38,22 +36,21 @@ public struct LaunchSplash<Content: View>: View {
 
     @State
     private var step: Step = .covering
-    /// Сплэш растворяется на месте, не уходя в элемент экрана.
     @State
     private var dissolvesInPlace = false
     @State
     private var isContentRevealed: Bool
     @State
     private var targets = LaunchRevealTargets()
-    /// Рамка сплэша (весь экран) в координатах окна — в них приходят рамки элементов-целей.
+    /// Window coordinates, matching the target frames.
     @State
     private var screen: CGRect?
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
     /// - Parameters:
-    ///   - phase: `nil` — сплэша нет, содержимое видно сразу.
-    ///   - onFinished: сплэш ушёл — убрать его из состояния.
+    ///   - phase: `nil` means no splash, the content is visible right away.
+    ///   - onFinished: the splash is gone and should be removed from state.
     public init(
         phase: LaunchSplashPhase?, onFinished: @escaping () -> Void, @ViewBuilder content: () -> Content
     ) {
@@ -79,7 +76,7 @@ public struct LaunchSplash<Content: View>: View {
                         }
                         .ignoresSafeArea()
                     }
-                    // Как только фон пошёл в элемент экрана, касания проходят к интерфейсу.
+                    // Touches pass through to the UI as soon as the background heads to the target.
                     .allowsHitTesting(step < .shrunk)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: "Spacely"))
@@ -92,7 +89,7 @@ public struct LaunchSplash<Content: View>: View {
                 case nil:
                     return
                 case .covering:
-                    // Страховка: первый экран так и не выбран — не держим пользователя на сплэше.
+                    // Safety net: if the first screen is never chosen, don't keep the user on the splash.
                     guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
                     await reveal(nil)
                 case .revealing(let target):
@@ -101,7 +98,7 @@ public struct LaunchSplash<Content: View>: View {
             }
     }
 
-    // MARK: - Отрисовка
+    // MARK: - Drawing
 
     private func splash(size: CGSize) -> some View {
         let bounds = CGRect(origin: .zero, size: size)
@@ -122,8 +119,7 @@ public struct LaunchSplash<Content: View>: View {
         }
     }
 
-    /// Рамка элемента первого экрана в координатах сплэша; `nil` — элемента нет или он за пределами экрана
-    /// (на iPad в портрете боковая панель с карточкой «Можно освободить» спрятана).
+    /// `nil` if there's no element or it's off screen (on iPad in portrait the sidebar with the total card is hidden).
     private func visibleFrame(of target: LaunchRevealTarget?) -> LaunchRevealTargets.Frame? {
         guard let target, let screen, var frame = targets.frames[target] else { return nil }
         frame.rect = frame.rect.offsetBy(dx: -screen.minX, dy: -screen.minY)
@@ -131,12 +127,13 @@ public struct LaunchSplash<Content: View>: View {
         return frame
     }
 
-    // MARK: - Переход
+    // MARK: - Transition
 
     private func reveal(_ target: LaunchRevealTarget?) async {
         guard step == .covering else { return }
         targets.refresh()
-        // Экран мог появиться тем же обновлением, что запустило переход (онбординг), — ждём раскладки цели.
+        // The screen may have appeared in the same update that started the transition (onboarding): wait for the
+        // target's layout.
         var attempts = 0
         while !reduceMotion, target != nil, visibleFrame(of: target) == nil, attempts < 15 {
             guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
@@ -160,60 +157,55 @@ public struct LaunchSplash<Content: View>: View {
         await dissolve(duration: 0.35)
     }
 
-    /// Фон растворяется, содержимое проявляется; сплэш уходит из состояния, когда анимация отыграла.
-    ///
-    /// Конец отсчитывается по времени, а не `completion` у `withAnimation`: та ждёт все анимации транзакции, а
-    /// проявление содержимого анимирует и экраны вне окна (ссылка при запуске открыла список — обзор лежит под ним
-    /// в `NavigationStack`), их анимация не идёт, и `completion` не вызывается.
+    /// The end is timed rather than using `withAnimation`'s `completion`: that waits for every animation in the
+    /// transaction, and revealing the content also animates off-window screens (a launch link opened a list, the
+    /// overview lies under it in `NavigationStack`); their animations never run, so `completion` is never called.
     private func dissolve(duration: Double) async {
         withAnimation(.easeOut(duration: duration)) {
             isContentRevealed = true
             step = .dissolved
         }
-        // И при отмене `.task` (фаза сменилась, пока сплэш растворялся по страховочному таймеру): новый переход
-        // не начнётся — сплэш уже не `.covering`, — и уйти из состояния он должен здесь.
+        // Also on `.task` cancellation (the phase changed while dissolving by the safety timer): no new transition will
+        // start since the splash is no longer `.covering`, so it must leave the state here.
         try? await Task.sleep(for: .seconds(duration))
         onFinished()
     }
 
     private enum Step: Int, Comparable {
-        /// Как системный экран запуска.
         case covering
-        /// Знак «сжат»: силуэт и стрелки погасли.
+        /// The silhouette and arrows have faded.
         case compressed
-        /// Фон сжат в элемент первого экрана, знак ушёл к нему.
+        /// The background has shrunk into the target, the mark has moved to it.
         case shrunk
-        /// Фон растворился, содержимое экрана на месте.
         case dissolved
 
         static func < (lhs: Step, rhs: Step) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
-    /// Размер знака — как у `LaunchMark` на экране запуска.
+    /// Same as `LaunchMark` on the launch screen.
     private static var markSide: CGFloat { 132 }
 }
 
-// MARK: - Первый экран
+// MARK: - First screen
 
 extension View {
-    /// Элемент, в который при запуске сжимается фон сплэша: карточка «Можно освободить», иллюстрация онбординга.
-    /// Подложка самого элемента должна быть видна — фон сплэша растворяется в неё.
+    /// The splash background shrinks into this element at launch (the total card, the onboarding illustration). The
+    /// element's own background must be visible, since the splash dissolves into it.
     public func launchRevealTarget(_ target: LaunchRevealTarget, cornerRadius: CGFloat) -> some View {
         modifier(LaunchRevealTargetModifier(target: target, cornerRadius: cornerRadius))
     }
 
-    /// Содержимое первого экрана: скрыто под сплэшем, затем поднимается на 12 pt и проявляется.
-    /// `step` — очередь появления, шаг 60 мс.
+    /// Hidden under the splash, then rises by 12 pt and fades in. `step` is the order, 60 ms apart.
     public func launchRevealContent(step: Int) -> some View {
         modifier(LaunchRevealContentModifier(step: step))
     }
 }
 
-/// Рамки элементов, в которые может уйти сплэш, — в координатах окна.
+/// Frames of the splash targets in window coordinates.
 ///
-/// Экраны внутри `NavigationStack` живут в своих контроллерах, и preference оттуда до сплэша не доходят, поэтому
-/// рамки передаются через объект. Меряет их UIKit (`WindowFrameProbe`), а не `.global` SwiftUI: на iOS 17 внутри
-/// `TabView(.page)` `.global` отсчитывается от контроллера страницы, и цель оказывается на ≈ 50 pt выше.
+/// Screens inside `NavigationStack` live in their own controllers and preferences from there don't reach the splash, so
+/// frames are passed through an object. They're measured by UIKit (`WindowFrameProbe`) rather than SwiftUI's `.global`:
+/// on iOS 17 inside `TabView(.page)` `.global` is relative to the page controller, putting the target ≈ 50 pt higher.
 @Observable
 final class LaunchRevealTargets {
     struct Frame: Equatable {
@@ -225,19 +217,18 @@ final class LaunchRevealTargets {
     @ObservationIgnored
     private var probes: [LaunchRevealTarget: (probe: Weak<WindowFrameProbe.ProbeView>, cornerRadius: CGFloat)] = [:]
 
-    /// Щуп цели изменил размер или попал в окно.
     func update(_ target: LaunchRevealTarget, probe: WindowFrameProbe.ProbeView, cornerRadius: CGFloat) {
         probes[target] = (Weak(probe), cornerRadius)
         guard let rect = probe.frameInWindow else { return }
         let frame = Frame(rect: rect, cornerRadius: cornerRadius)
         guard frames[target] != frame else { return }
-        // Карточка может вырасти, пока фон летит к ней (например, загрузился объём хранилища).
+        // The card may grow while the background flies to it (e.g. the storage size loaded).
         withAnimation(.smooth(duration: 0.3)) {
             frames[target] = frame
         }
     }
 
-    /// Перечитать рамки: контейнер UIKit (страница, ячейка) мог сдвинуться, а щуп узнаёт только о своём размере.
+    /// A UIKit container (page, cell) may have moved, while the probe only learns about its own size.
     func refresh() {
         for (target, entry) in probes {
             guard let rect = entry.probe.value?.frameInWindow else { continue }
@@ -257,7 +248,7 @@ struct Weak<Value: AnyObject> {
     }
 }
 
-/// Невидимый UIView: сообщает свою рамку в координатах окна, когда меняет размер или попадает в окно.
+/// Reports its window frame when it resizes or enters a window.
 struct WindowFrameProbe: UIViewRepresentable {
     let onLayout: (ProbeView) -> Void
 
@@ -291,7 +282,7 @@ struct WindowFrameProbe: UIViewRepresentable {
             report()
         }
 
-        /// Не во время прохода раскладки: изменение состояния SwiftUI посреди обновления не применится.
+        /// Not during a layout pass: a SwiftUI state change in the middle of an update isn't applied.
         private func report() {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -302,10 +293,10 @@ struct WindowFrameProbe: UIViewRepresentable {
 }
 
 extension EnvironmentValues {
-    /// Куда сообщать рамку элемента-цели; `nil` — сплэша нет.
+    /// `nil` when there's no splash.
     @Entry
     var launchRevealTargets: LaunchRevealTargets? = nil
-    /// Содержимое первого экрана видно: сплэша нет или он уже растворяется.
+    /// No splash, or it's already dissolving.
     @Entry
     var isLaunchContentRevealed = true
 }
@@ -345,7 +336,7 @@ private struct LaunchRevealContentModifier: ViewModifier {
 }
 
 extension Color {
-    /// Фон экрана запуска и сплэша (`LaunchBackground` в каталоге приложения, с вариантом для тёмной темы).
+    /// `LaunchBackground` in the app catalog, with a dark variant.
     static var launchBackground: Color { Color("LaunchBackground", bundle: .main) }
 }
 

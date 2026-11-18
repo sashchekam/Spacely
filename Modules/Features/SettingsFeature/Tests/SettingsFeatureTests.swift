@@ -7,7 +7,7 @@ import Testing
 
 @MainActor
 struct SettingsFeatureTests {
-    /// Состояние со своим хранилищем настроек: изменения не попадают в параллельные тесты.
+    /// A separate settings storage, so changes don't leak into parallel tests.
     func isolatedState() -> SettingsFeature.State {
         withDependencies {
             $0.defaultFileStorage = .inMemory

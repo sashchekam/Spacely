@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// SF Symbol на мягкой подложке акцентного цвета — иконка карточки или баннера.
 public struct IconBadge: View {
     private let systemImage: String
     @ScaledMetric

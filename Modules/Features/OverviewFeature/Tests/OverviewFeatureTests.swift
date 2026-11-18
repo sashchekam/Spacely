@@ -10,7 +10,7 @@ import Testing
 struct OverviewFeatureTests {
     nonisolated static let storage = DeviceStorage(totalCapacity: 128_000_000_000, availableCapacity: 16_000_000_000)
 
-    /// Состояние со своим хранилищем настроек: изменения не попадают в параллельные тесты.
+    /// A separate settings storage, so changes don't leak into parallel tests.
     func isolatedState() -> OverviewFeature.State {
         withDependencies {
             $0.defaultFileStorage = .inMemory
@@ -63,8 +63,7 @@ struct OverviewFeatureTests {
         await task.cancel()
     }
 
-    /// Первое сканирование: «Анализируем галерею» до конца, суммы по неполным данным не считаются —
-    /// «Можно освободить» и категории появляются один раз, а не растут с каждой пачкой.
+    /// Totals aren't computed from incomplete data: they appear once instead of growing with each batch.
     @Test func firstScanShowsAnalysisUntilScanFinishes() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
         var state = isolatedState()
@@ -83,7 +82,7 @@ struct OverviewFeatureTests {
             $0.scanPhase = .scanning(processed: 1, total: 2)
             $0.items = [items[0]]
         }
-        // Настройки сменили посреди анализа — считать всё ещё нечего.
+        // Settings changed mid-analysis: still nothing to compute.
         await store.send(.settingsChanged(UserSettings(preset: .maximum)))
         #expect(store.state.isAnalyzingLibrary)
 
@@ -97,7 +96,7 @@ struct OverviewFeatureTests {
         #expect(!store.state.isAnalyzingLibrary)
     }
 
-    /// Кэш сброшен (доступ сменился) и сканер начал с нуля: суммы старого набора файлов уходят, снова анализ.
+    /// The cache was reset (access changed) and the scanner restarted: the old totals go away, analysis again.
     @Test func scanFromEmptyCacheShowsAnalysisAgain() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1")]
         let store = TestStore(
@@ -113,7 +112,7 @@ struct OverviewFeatureTests {
         #expect(store.state.isAnalyzingLibrary)
     }
 
-    /// Устаревший токен: сканер проходит галерею с нуля, но кэш на экране — суммы остаются и пересчитываются.
+    /// Expired token: the scanner rescans, but the cache is on screen, so totals stay and get recomputed.
     @Test func scanOverCachedDataKeepsSummary() async {
         let cached: [MediaItem] = [.sampleVideo(id: "v1")]
         let items = cached + [.sampleScreenshot(id: "s1")]
@@ -135,7 +134,6 @@ struct OverviewFeatureTests {
         #expect(!store.state.isAnalyzingLibrary)
     }
 
-    /// Смена пресета в настройках пересчитывает «Можно освободить» без нового сканирования.
     @Test func settingsChangeRecomputesSummary() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleProRAW(id: "r1")]
         let store = TestStore(initialState: isolatedState()) {
@@ -183,7 +181,7 @@ struct OverviewFeatureTests {
                 AsyncStream { continuation in
                     continuation.yield(.idle)
                     continuation.yield(CompressionQueueState(status: .paused(.interrupted), batch: batch))
-                    // Прогресс внутри файла меньше процента не меняет сводку — лишних действий нет.
+                    // Progress within a file below one percent doesn't change the summary, so no extra actions.
                     continuation.yield(
                         CompressionQueueState(
                             status: .paused(.interrupted), batch: batch, activeJobs: [jobs[1].id: .compressing(0.001)]))
@@ -208,7 +206,7 @@ struct OverviewFeatureTests {
 
     @Test(arguments: [LibraryAccess.denied, .restricted])
     func withoutAccessScannerIsNotStarted(access: LibraryAccess) async {
-        // libraryScanner не подменён: обращение к нему провалит тест.
+        // `libraryScanner` isn't overridden: calling it fails the test.
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
         } withDependencies: {
@@ -224,7 +222,6 @@ struct OverviewFeatureTests {
         }
     }
 
-    /// «Выбрать вручную», открытое ссылкой при запуске (быстрое действие на иконке), без доступа закрывается.
     @Test func pickerOpenedByLinkClosesWithoutAccess() async {
         var state = OverviewFeature.State()
         state.isPickerPresented = true
@@ -244,7 +241,6 @@ struct OverviewFeatureTests {
         }
     }
 
-    /// Пользователя ещё не спрашивали о доступе — обзор просит показать онбординг.
     @Test func undeterminedAccessRequestsOnboarding() async {
         let store = TestStore(initialState: OverviewFeature.State()) {
             OverviewFeature()
@@ -260,7 +256,7 @@ struct OverviewFeatureTests {
         await store.receive(\.delegate.accessRequired)
     }
 
-    /// Доступ расширили в «Настройках» (ограниченный → полный): сканер собирает кэш заново.
+    /// Limited → full: the scanner rebuilds the cache.
     @Test func widenedAccessRescansLibrary() async {
         let rescanned = LockIsolated(false)
         var state = OverviewFeature.State(access: .limited)
@@ -290,7 +286,6 @@ struct OverviewFeatureTests {
         await store.receive(\.delegate.compress, ["a", "b"])
     }
 
-    /// Виджет видит то же, что обзор: итог по полным данным сканера и доступ к галерее.
     @Test func summaryIsSentToWidget() async {
         let items: [MediaItem] = [.sampleVideo(id: "v1"), .sampleScreenshot(id: "s1")]
         let sent = LockIsolated<[WidgetSnapshot]>([])
@@ -316,11 +311,11 @@ struct OverviewFeatureTests {
         await task.cancel()
         await store.finish()
 
-        // Пачка посреди сканирования с нуля в виджет не попадает — только итог.
+        // A batch in the middle of a full scan doesn't reach the widget, only the total.
         #expect(sent.value == [WidgetSnapshot(access: .limited, summary: LibrarySummary(items: items))])
     }
 
-    /// Без доступа сумм не будет — виджет узнаёт об этом сразу и предлагает открыть приложение.
+    /// Without access there will be no totals: the widget learns it right away and offers to open the app.
     @Test(arguments: [LibraryAccess.denied, .notDetermined])
     func accessWithoutReadingIsSentToWidget(access: LibraryAccess) async {
         let sent = LockIsolated<[WidgetSnapshot]>([])
@@ -340,7 +335,7 @@ struct OverviewFeatureTests {
         #expect(sent.value == [WidgetSnapshot(access: access)])
     }
 
-    /// Доступ отозвали в «Настройках», пока приложение было свёрнуто.
+    /// Access was revoked in Settings while the app was in the background.
     @Test func revokedAccessIsSentToWidget() async {
         let sent = LockIsolated<[WidgetSnapshot]>([])
         let store = TestStore(initialState: OverviewFeature.State(access: .full)) {

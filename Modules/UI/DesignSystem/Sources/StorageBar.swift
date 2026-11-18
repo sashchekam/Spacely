@@ -1,16 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Индикатор хранилища: «занято / можно освободить / свободно»; часть «можно освободить» — акцентным цветом.
 public struct StorageBar: View {
     private let total: Int64
     private let used: Int64
     private let freeable: Int64
 
-    /// - Parameters:
-    ///   - total: объём устройства.
-    ///   - used: занято (вместе с тем, что можно освободить).
-    ///   - freeable: сколько освободит сжатие.
+    /// - Parameter used: including what can be freed.
     public init(total: Int64, used: Int64, freeable: Int64) {
         self.total = max(0, total)
         self.used = min(max(0, used), self.total)

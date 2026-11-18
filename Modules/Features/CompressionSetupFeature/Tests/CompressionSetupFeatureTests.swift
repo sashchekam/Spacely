@@ -74,7 +74,6 @@ struct CompressionSetupFeatureTests {
         }
     }
 
-    /// Маршрут `compress/<категория>`: самые крупные рекомендуемые, не больше `CompressionRules.maxBatchSize`.
     @Test func routeTakesAtMostBatchSizeOfLargestFiles() async {
         let videos = (1...CompressionRules.maxBatchSize + 2).map {
             MediaItem.sampleVideo(id: "v\($0)", fileSize: 300_000_000 + Int64($0) * 100_000_000)
@@ -119,7 +118,7 @@ struct CompressionSetupFeatureTests {
         await store.send(.startButtonTapped)
     }
 
-    /// Ручной выбор: файлы ищутся у сканера по `localIdentifier`; не найденные к концу сканирования — счётчик.
+    /// Files are looked up in the scanner by `localIdentifier`; those not found by the end of the scan are counted.
     @Test func manualSelectionWaitsForScannerAndCountsMissing() async {
         let store = TestStore(initialState: CompressionSetupFeature.State(assetIDs: ["small", "missing", "big"])) {
             CompressionSetupFeature()
@@ -162,7 +161,7 @@ struct CompressionSetupFeatureTests {
                 Self.big, .sampleVideo(id: "hdr", traits: .hdr), .sampleVideo(id: "slowmo", traits: .slowMotion),
                 .sampleProRAW(id: "raw"), .samplePhoto(id: "live", traits: .livePhoto),
             ])
-        // Live Photo и замедленные очередь берёт; не берёт только GIF.
+        // The queue takes Live Photos and slow motion; only GIFs are skipped.
         #expect(state.acceptedItems.map(\.id) == ["big", "hdr", "slowmo", "raw", "live"])
         #expect(state.skipped.isEmpty)
         #expect(state.kind == nil)

@@ -131,8 +131,7 @@ private struct PageContent: View {
     }
 }
 
-/// Иллюстрация страницы: символ на круглой подложке акцентного цвета.
-/// При первом запуске фон сплэша сжимается в круг первой страницы.
+/// On first launch the splash background shrinks into the first page's circle.
 private struct Illustration: View {
     let page: OnboardingFeature.Page
     @ScaledMetric(relativeTo: .largeTitle)

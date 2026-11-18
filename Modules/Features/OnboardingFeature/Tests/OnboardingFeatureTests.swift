@@ -34,7 +34,7 @@ struct OnboardingFeatureTests {
         await store.send(.nextButtonTapped) {
             $0.page = .access
         }
-        // На последней странице «Продолжить» запрашивает доступ.
+        // On the last page "Continue" requests access.
         await store.send(.nextButtonTapped)
         await store.receive(\.continueButtonTapped) {
             $0.isRequestingAccess = true

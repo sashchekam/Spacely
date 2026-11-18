@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Карточка категории на обзоре: иконка, название, «≈ 6,9 ГБ», «47 файлов».
 public struct CategoryCard: View {
     private let title: Text
     private let systemImage: String
@@ -9,10 +8,9 @@ public struct CategoryCard: View {
     private let isLoading: Bool
 
     /// - Parameters:
-    ///   - amount: «≈ 6,9 ГБ»; `nil` — нечего освобождать (строка не показывается).
-    ///   - detail: «47 файлов» или пояснение.
-    ///   - isLoading: суммы ещё считаются — вместо суммы и `detail` мерцающие заглушки той же высоты, `detail`
-    ///     слышен только в VoiceOver («Считаем…»).
+    ///   - amount: `nil` when there's nothing to free (the line is hidden).
+    ///   - isLoading: totals are still being computed: shimmering placeholders of the same height replace the amount
+    ///     and `detail`, which is only read by VoiceOver.
     public init(title: Text, systemImage: String, amount: String?, detail: String, isLoading: Bool = false) {
         self.title = title
         self.systemImage = systemImage
@@ -28,7 +26,7 @@ public struct CategoryCard: View {
             title
                 .font(.headline)
                 .foregroundStyle(.primary)
-            // ZStack: пока заглушка сменяется суммой, обе лежат на одном месте, а не одна под другой.
+            // ZStack: while the placeholder turns into the amount, both overlap instead of stacking.
             ZStack(alignment: .topLeading) {
                 if isLoading {
                     placeholder
@@ -56,7 +54,7 @@ public struct CategoryCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    /// Строки суммы и числа файлов той же высоты, что и настоящие, — карточка не меняет размер, когда суммы готовы.
+    /// Same height as the real lines, so the card doesn't resize when totals are ready.
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: "≈ 000,0 МБ")

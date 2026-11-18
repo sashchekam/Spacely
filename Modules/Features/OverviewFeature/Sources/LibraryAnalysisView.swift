@@ -2,13 +2,11 @@ import DesignSystem
 import SpacelyCore
 import SwiftUI
 
-/// «Анализируем галерею» на месте суммы «Можно освободить», пока суммы нет: знак, который «сжимает» фото,
-/// и прогресс сканера. Вместо цифр, которые растут с каждой пачкой файлов, итог появляется один раз.
+/// Shown in place of the total until there is one: the total appears once instead of numbers growing with each batch of
+/// files.
 struct LibraryAnalysisView: View {
     enum Style {
-        /// Карточка на обзоре iPhone.
         case card
-        /// Боковая панель iPad: мельче.
         case sidebar
     }
 
@@ -59,8 +57,8 @@ struct LibraryAnalysisView: View {
         style == .card ? 1 : 0.77
     }
 
-    /// Доля для полосы: сканирование — по файлам; данные уже прочитаны, считаются суммы — полная;
-    /// сканер ещё не начал (собирает список файлов или читает кэш) — неизвестна.
+    /// Scanning: by files; data read and totals being computed: full; the scanner hasn't started yet (listing files or
+    /// reading the cache): unknown.
     private var fraction: Double? {
         switch phase {
         case nil: nil

@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Крупная цифра экономии «≈ 8,4 ГБ» — фирменный элемент: SF Pro Rounded, акцентный цвет,
-/// анимация `.numericText()` при сканировании и сжатии (с «Уменьшением движения» — плавная смена).
+/// The signature savings number: SF Pro Rounded, accent color, `.numericText()` animation while scanning and
+/// compressing (a plain crossfade with Reduce Motion).
 public struct SavingsAmount: View {
     public enum Style: Sendable {
-        /// Обзор: 56 pt.
+        /// 56 pt.
         case hero
-        /// Результат сжатия: 64 pt, без «≈» — это факт.
+        /// 64 pt, without "≈": it's a fact.
         case result
-        /// Статистика в настройках: 34 pt, без «≈».
+        /// 34 pt, without "≈".
         case compact
     }
 
@@ -19,7 +19,7 @@ public struct SavingsAmount: View {
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
-    /// - Parameter bytes: `nil` — значения ещё нет, показывается «—».
+    /// - Parameter bytes: `nil` shows "—".
     public init(_ bytes: Int64?, style: Style = .hero) {
         self.bytes = bytes
         self.style = style

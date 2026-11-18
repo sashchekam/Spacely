@@ -31,12 +31,12 @@ public struct MediaBrowserView: View {
             }
     }
 
-    /// «Не больше 10 файлов за раз» — помещается в одну строку нижней панели.
+    /// Fits on one line of the bottom bar.
     private var limitHint: String {
         String(localized: "Не больше \(CompressionRules.maxBatchSize) файлов за раз", bundle: .module)
     }
 
-    /// Приглушённое превью: файл не рекомендуется или выбор уже заполнен (как в системном `PhotosPicker`).
+    /// Not recommended, or the selection is full (like the system `PhotosPicker`).
     private func isDimmed(_ entry: MediaBrowserFeature.Entry, isSelected: Bool) -> Bool {
         !isSelected && (!entry.isRecommended || store.isSelectionFull)
     }
@@ -81,11 +81,11 @@ public struct MediaBrowserView: View {
         }
     }
 
-    // MARK: - Сетка
+    // MARK: - Grid
 
-    /// Compact-ширина — выбранное число колонок. Это iPhone и iPad: там список стоит в средней колонке
-    /// `NavigationSplitView`, а она всегда compact. В regular-ширине сетка адаптивная, и выбор задаёт размер
-    /// превью: 140–220 pt при трёх колонках, мельче пропорционально при четырёх и пяти.
+    /// Compact width uses the chosen column count: iPhone, and iPad too, where the list sits in the
+    /// `NavigationSplitView` middle column, which is always compact. In regular width the grid is adaptive and the
+    /// choice sets the thumbnail size: 140–220 pt for three columns, proportionally smaller for four and five.
     private var columns: [GridItem] {
         let count = store.columns.rawValue
         if horizontalSizeClass == .regular {
@@ -202,7 +202,7 @@ public struct MediaBrowserView: View {
         }
     }
 
-    // MARK: - Список для крупного шрифта
+    // MARK: - List for large text
 
     private var list: some View {
         List {
@@ -251,15 +251,16 @@ public struct MediaBrowserView: View {
         .accessibilityIdentifier("browser.item.\(entry.id)")
     }
 
-    // MARK: - Подписи
+    // MARK: - Captions
 
-    /// Узкие ячейки — 4–5 колонок (в адаптивной сетке — 5): «1,2 ГБ → ≈ 180 МБ» и длинные причины там
-    /// обрезались бы. Решается для всей сетки сразу, чтобы соседние превью подписывались одинаково.
+    /// Narrow cells (4–5 columns, 5 in the adaptive grid) would truncate "1,2 ГБ → ≈ 180 МБ" and long reasons. Decided
+    /// for the whole grid at once so neighboring thumbnails are captioned alike.
     private var isNarrowGrid: Bool {
         horizontalSizeClass == .regular ? store.columns == .five : store.columns != .three
     }
 
-    /// В узкой сетке — «≈ −1 ГБ» (и у «Не стоит сжимать»: видно, что экономия мала) или значок причины.
+    /// In a narrow grid: "≈ −1 ГБ" (also for "Not worth compressing", to show the savings are small) or the reason's
+    /// icon.
     private func gridBadge(for entry: MediaBrowserFeature.Entry) -> ThumbnailBadge {
         guard isNarrowGrid else { return ThumbnailBadge(badge(for: entry)) }
         guard entry.restriction == nil, let estimate = entry.estimate else {
@@ -291,7 +292,6 @@ public struct MediaBrowserView: View {
         return "\(MediaPhrases.kindTitle(item.kind)) · \(MediaPhrases.duration(item.duration))"
     }
 
-    /// «Видео, 3 мин 12 с, 1,2 ГБ, можно сэкономить ≈ 1 ГБ».
     private func accessibilityLabel(_ entry: MediaBrowserFeature.Entry) -> String {
         let description = MediaPhrases.accessibilityDescription(of: entry.item)
         if let restriction = entry.restriction {
@@ -308,7 +308,7 @@ public struct MediaBrowserView: View {
         return "\(description), \(saving)"
     }
 
-    // MARK: - Панели
+    // MARK: - Bars
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -355,7 +355,7 @@ public struct MediaBrowserView: View {
             }
             .accessibilityIdentifier("browser.sortFilter")
         }
-        // В списке для крупного шрифта колонок нет.
+        // The large-text list has no columns.
         if !dynamicTypeSize.isAccessibilitySize {
             ToolbarItem(placement: .secondaryAction) {
                 columnsPicker
@@ -363,7 +363,6 @@ public struct MediaBrowserView: View {
         }
     }
 
-    /// Подменю «Колонки» рядом с «Сортировкой и фильтром»: выбор сохраняется в настройках.
     private var columnsPicker: some View {
         Picker(selection: $store.columns.sending(\.columnsChanged)) {
             ForEach(GridColumns.allCases, id: \.self) { columns in
@@ -382,7 +381,7 @@ public struct MediaBrowserView: View {
 
     private var bottomBar: some View {
         let estimate = store.selectedEstimate
-        // На крупном шрифте кнопка уходит под подпись и растягивается на всю ширину.
+        // With large text the button moves below the caption and stretches to full width.
         let isStacked = dynamicTypeSize.isAccessibilitySize
         let layout =
             isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
@@ -446,12 +445,12 @@ public struct MediaBrowserView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        // Панель не должна закрывать полэкрана: дальше accessibility2 шрифт в ней не растёт.
+        // The bar shouldn't cover half the screen: its text stops growing past accessibility2.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }
 
-/// Нижняя панель: на iOS 26 — системная (с эффектом края прокрутки), раньше — на материале панели.
+/// The system bar on iOS 26 (with the scroll edge effect), a material bar before.
 private struct BottomBar<Bar: View>: ViewModifier {
     @ViewBuilder
     let bar: () -> Bar
@@ -470,7 +469,7 @@ private struct BottomBar<Bar: View>: ViewModifier {
 }
 
 extension ExclusionReason {
-    /// Значок причины на превью в узкой сетке; `nil` — вместо значка показывается экономия.
+    /// `nil` shows the savings instead of an icon.
     fileprivate var badgeSymbol: String? {
         switch self {
         case .lowSavings: nil
@@ -484,7 +483,6 @@ extension ExclusionReason {
 }
 
 extension GridColumns {
-    /// «4 колонки» — пункт меню.
     fileprivate var title: LocalizedStringResource {
         switch self {
         case .three: LocalizedStringResource("3 колонки", bundle: .module)
@@ -495,7 +493,6 @@ extension GridColumns {
 }
 
 extension MediaCategory {
-    /// Тип файлов категории для подписи «47 видео».
     fileprivate var kind: MediaKind? {
         switch self {
         case .videos, .largeVideos: .video

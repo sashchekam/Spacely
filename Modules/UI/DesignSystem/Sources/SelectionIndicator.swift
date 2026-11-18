@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Кружок выбора на превью: акцентный с галочкой или пустой с белой обводкой.
 public struct SelectionIndicator: View {
     private let isSelected: Bool
     @ScaledMetric(relativeTo: .body)
@@ -28,7 +27,6 @@ public struct SelectionIndicator: View {
     }
 }
 
-/// Подпись поверх превью: «1,2 ГБ → ≈ 180 МБ», «Не стоит сжимать» — или значок, если ячейка узкая.
 public struct ThumbnailBadge: View {
     private let text: Text
 
@@ -36,9 +34,9 @@ public struct ThumbnailBadge: View {
         self.text = Text(text)
     }
 
-    /// Значок вместо подписи (узкая ячейка). Описание для VoiceOver даёт сама ячейка.
+    /// For narrow cells. The cell itself provides the VoiceOver description.
     public init(systemImage: String) {
-        // Картинка внутри `Text` — та же высота строки, что у подписи.
+        // An image inside `Text` keeps the caption's line height.
         self.text = Text(Image(systemName: systemImage))
     }
 

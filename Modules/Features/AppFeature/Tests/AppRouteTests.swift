@@ -34,7 +34,6 @@ struct AppRouteTests {
         #expect(DeepLink(string: string) == nil)
     }
 
-    /// Виджеты открывают приложение ссылками `AppLink` из `SpacelyCore`, не зная `AppRoute`.
     @Test func widgetLinksOpenRoutes() {
         #expect(DeepLink(url: AppLink.overview) == .route(.overview))
         #expect(DeepLink(url: AppLink.manualSelection) == .route(.manualSelection))

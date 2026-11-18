@@ -6,9 +6,7 @@ import SwiftUI
 
 public struct OverviewView: View {
     public enum Layout: Sendable {
-        /// iPhone и узкие окна: карточки категорий.
         case standalone
-        /// Боковая панель iPad: цифра экономии и категории списком с выделением.
         case sidebar
     }
 
@@ -55,8 +53,8 @@ public struct OverviewView: View {
                     NoAccessView(access: access) { store.send(.openSystemSettingsButtonTapped) }
                         .padding(.top, 40)
                 } else {
-                    // При запуске фон сплэша сжимается в карточку «Можно освободить», затем содержимое
-                    // проявляется по очереди.
+                    // At launch the splash background shrinks into the total card, then the content appears step by
+                    // step.
                     if let queue = store.queue {
                         QueueCard(queue: queue, store: store)
                             .launchRevealContent(step: 1)
@@ -83,7 +81,7 @@ public struct OverviewView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
-            // Конец анализа — одно плавное изменение: карточка меняет размер, суммы и категории проявляются.
+            // The end of the analysis is one smooth change: the card resizes, totals and categories fade in.
             .animation(.smooth(duration: 0.5), value: store.isAnalyzingLibrary)
         }
         .background(.screenBackground)
@@ -103,9 +101,9 @@ public struct OverviewView: View {
         }
     }
 
-    /// Пока сумм нет — анализ галереи, затем «Можно освободить». Одна карточка: в неё при запуске уходит сплэш.
+    /// One card, since the splash transitions into it at launch.
     private var summaryCard: some View {
-        // ZStack: на время перехода обе версии лежат друг на друге, а не одна под другой.
+        // ZStack: during the transition both versions overlap instead of stacking.
         ZStack(alignment: .topLeading) {
             if store.isAnalyzingLibrary {
                 LibraryAnalysisView(phase: store.scanPhase)
@@ -168,8 +166,8 @@ public struct OverviewView: View {
         Text("Свободно \(storage.availableCapacity.formatted(.byteCount(style: .file)))", bundle: .module)
     }
 
-    /// Пересканирование при готовых суммах (кэш устарел): суммы остаются на экране, под ними прогресс.
-    /// Без сумм — `LibraryAnalysisView`.
+    /// A rescan with totals ready (stale cache): the totals stay with progress below them. Without totals,
+    /// `LibraryAnalysisView`.
     @ViewBuilder
     private var scanStatus: some View {
         if case .scanning(let processed, let total) = store.scanPhase {
@@ -298,7 +296,7 @@ public struct OverviewView: View {
         .accessibilityIdentifier("overview.pickManually")
     }
 
-    // MARK: - iPad: боковая панель
+    // MARK: - iPad: sidebar
 
     private var sidebar: some View {
         List(selection: sidebarSelection) {
@@ -424,7 +422,7 @@ public struct OverviewView: View {
         }
     }
 
-    /// Выделение следует за открытым экраном (`AppFeature`), нажатие сообщает о намерении.
+    /// The selection follows the open screen (`AppFeature`); a tap reports the intent.
     private var sidebarSelection: Binding<OverviewFeature.Selection?> {
         Binding {
             store.selection
@@ -438,7 +436,6 @@ public struct OverviewView: View {
     }
 }
 
-/// Карточка очереди: «Сжатие: готово N из M», баннер «Сжатие прервано» с «Продолжить».
 private struct QueueCard: View {
     let queue: OverviewFeature.QueueSummary
     let store: StoreOf<OverviewFeature>
@@ -528,7 +525,6 @@ private struct QueueCard: View {
     }
 }
 
-/// Нет доступа к галерее: объяснение и «Открыть Настройки».
 private struct NoAccessView: View {
     let access: LibraryAccess
     let openSettings: () -> Void

@@ -3,8 +3,6 @@ import DesignSystem
 import SpacelyCore
 import SwiftUI
 
-/// Сравнение до/после по макету: тёмный экран, кадры с разделителем, у видео — шкала момента,
-/// ниже — параметры оригинала и результата.
 public struct ComparisonView: View {
     @Bindable
     var store: StoreOf<ComparisonFeature>
@@ -53,7 +51,7 @@ public struct ComparisonView: View {
         }
     }
 
-    // MARK: - Кадры
+    // MARK: - Frames
 
     @ViewBuilder
     private var frames: some View {
@@ -109,7 +107,7 @@ public struct ComparisonView: View {
         return "\(title) · \(size.formatted(.byteCount(style: .file)))"
     }
 
-    // MARK: - Видео
+    // MARK: - Video
 
     private func timeline(duration: TimeInterval) -> some View {
         HStack(spacing: 12) {
@@ -132,13 +130,12 @@ public struct ComparisonView: View {
         }
     }
 
-    /// «0:58», «1:02:03».
     static func timecode(_ seconds: TimeInterval) -> String {
         Duration.seconds(max(0, seconds).rounded(.down))
             .formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
-    // MARK: - Параметры
+    // MARK: - Details
 
     private var details: some View {
         VStack(spacing: 0) {

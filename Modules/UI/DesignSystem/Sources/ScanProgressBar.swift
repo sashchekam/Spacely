@@ -1,16 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// Полоса прогресса долгой работы — капсула в стиле индикатора хранилища, по заполненной части бежит блик.
-///
-/// `fraction == nil` — сколько осталось, ещё неизвестно: по полосе ездит короткий отрезок (с «Уменьшением
-/// движения» — стоит на месте). Прогресс для VoiceOver озвучивает подпись рядом, сама полоса скрыта.
+/// `fraction == nil` means the remaining work is unknown: a short segment slides along the bar (static with Reduce
+/// Motion). VoiceOver reads the caption next to it; the bar itself is hidden.
 public struct ScanProgressBar: View {
     private let fraction: Double?
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
-    /// - Parameter fraction: 0…1; `nil` — прогресс неизвестен.
     public init(fraction: Double?) {
         self.fraction = fraction.map { min(max($0, 0), 1) }
     }
@@ -48,10 +45,9 @@ public struct ScanProgressBar: View {
         }
     }
 
-    /// Отрезок проезжает полосу за 1,3 с.
     private static let period: Double = 1.3
 
-    /// Положение отрезка 0…1, с разгоном и торможением.
+    /// 0…1, with ease in and out.
     static func position(at date: Date) -> CGFloat {
         let linear = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
         return linear * linear * (3 - 2 * linear)

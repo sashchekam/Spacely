@@ -3,8 +3,7 @@ import DesignSystem
 import SpacelyCore
 import SwiftUI
 
-/// Прогресс (кольцо, оставшееся время, файлы в работе) и результат («Сэкономлено X», неудачи,
-/// удаление оригиналов, «Недавно удалённые»). iPhone — полноэкранная шторка, iPad — form sheet.
+/// Full-screen sheet on iPhone, form sheet on iPad.
 public struct CompressionRunView: View {
     @Bindable
     var store: StoreOf<CompressionRunFeature>
@@ -29,7 +28,7 @@ public struct CompressionRunView: View {
             .toolbar {
                 if !store.isFinished {
                     ToolbarItem(placement: .cancellationAction) {
-                        // Сжатие продолжается: на обзоре его видно в карточке «Сжатие».
+                        // Compression continues; the overview shows it.
                         Button {
                             store.send(.doneButtonTapped)
                         } label: {
@@ -47,7 +46,7 @@ public struct CompressionRunView: View {
     }
 }
 
-// MARK: - Прогресс
+// MARK: - Progress
 
 private struct ProgressContent: View {
     @Bindable
@@ -144,7 +143,7 @@ private struct ProgressContent: View {
     }
 
     static func format(_ remaining: Duration) -> String {
-        // Округляем вверх до минуты: «≈ 2 мин», а не «≈ 1 мин» при 1 мин 40 с.
+        // Round up to a minute: "≈ 2 мин" rather than "≈ 1 мин" at 1 min 40 s.
         let minutes = (remaining.components.seconds + 59) / 60
         return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
@@ -295,7 +294,7 @@ private struct ProgressContent: View {
 }
 
 extension JobActivity {
-    /// Доля выполнения шага для процентов; `nil` — шаг без измеримого прогресса.
+    /// `nil` for steps without measurable progress.
     fileprivate var fraction: Double? {
         switch self {
         case .downloading(let fraction), .compressing(let fraction): min(1, max(0, fraction))
@@ -304,7 +303,7 @@ extension JobActivity {
     }
 }
 
-// MARK: - Результат
+// MARK: - Result
 
 private struct ResultContent: View {
     let store: StoreOf<CompressionRunFeature>
@@ -384,7 +383,6 @@ private struct ResultContent: View {
         }
     }
 
-    /// «11 видео сжато · оригиналы удалены».
     private func subtitle(_ batch: CompressionBatch) -> String {
         let completed = batch.completedJobs
         var parts: [String] = []

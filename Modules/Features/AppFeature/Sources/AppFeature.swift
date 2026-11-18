@@ -9,14 +9,14 @@ import OverviewFeature
 import SettingsFeature
 import SpacelyCore
 
-/// Корневой редьюсер: связывает фичи и управляет навигацией.
+/// Root reducer: connects features and owns navigation.
 ///
-/// Фичи не знают друг о друге — они сообщают о намерениях через `delegate`-действия,
-/// а переходы решает только этот редьюсер. Одно и то же состояние рисуется
-/// `NavigationStack` на iPhone и `NavigationSplitView` на iPad (см. `AppView`).
+/// Features don't know about each other: they report intents via `delegate` actions and only this reducer decides on
+/// transitions. The same state is rendered by `NavigationStack` on iPhone and `NavigationSplitView` on iPad (see
+/// `AppView`).
 @Reducer
 public struct AppFeature {
-    /// Экраны, которые открываются «вглубь»: на iPhone — push, на iPad — колонки.
+    /// Pushed on iPhone, shown in columns on iPad.
     @Reducer
     public enum Path {
         case mediaBrowser(MediaBrowserFeature)
@@ -24,7 +24,6 @@ public struct AppFeature {
         case settings(SettingsFeature)
     }
 
-    /// Модальные экраны.
     @Reducer
     public enum Destination {
         case onboarding(OnboardingFeature)
@@ -38,7 +37,7 @@ public struct AppFeature {
         public var path = StackState<Path.State>()
         @Presents
         public var destination: Destination.State?
-        /// Сплэш при запуске; `nil` — его нет: запуск с маршрутом или сплэш уже ушёл.
+        /// `nil` when there's none: launched with a route, or the splash is already gone.
         public var splash: Splash?
 
         public init(splash: Splash? = nil) {
@@ -51,19 +50,18 @@ public struct AppFeature {
         }
     }
 
-    /// Сплэш закрывает интерфейс, пока не ясно, какой экран открыть первым, и уходит в него.
+    /// Covers the UI until it's clear which screen to open first, then transitions into it.
     public enum Splash: Equatable, Sendable {
-        /// Обзор ещё не проверил доступ к галерее.
+        /// The overview hasn't checked library access yet.
         case waiting
         case revealing(FirstScreen)
     }
 
-    /// Экран, который открывается из-под сплэша.
     public enum FirstScreen: Equatable, Sendable {
         case overview
-        /// Пользователя ещё не спрашивали о доступе к галерее.
+        /// The user hasn't been asked for library access yet.
         case onboarding
-        /// Ссылка при запуске открыла другой экран — сплэш просто растворяется.
+        /// A launch link opened another screen: the splash just dissolves.
         case other
     }
 
@@ -71,10 +69,8 @@ public struct AppFeature {
         case overview(OverviewFeature.Action)
         case path(StackActionOf<Path>)
         case destination(PresentationAction<Destination.Action>)
-        /// Ссылка из `.onOpenURL`.
         case openURL(URL)
         case deepLink(DeepLink)
-        /// Анимация сплэша закончилась.
         case splashFinished
     }
 
@@ -89,7 +85,7 @@ public struct AppFeature {
             case .overview(.delegate(let delegate)):
                 switch delegate {
                 case .accessRequired:
-                    // Онбординг — только если сверху ничего не открыто (например, маршрутом при запуске).
+                    // Onboarding only if nothing is presented on top (e.g. by a launch route).
                     if state.destination == nil {
                         state.destination = .onboarding(OnboardingFeature.State())
                     }
@@ -112,7 +108,8 @@ public struct AppFeature {
                     state.destination = .compressionSetup(
                         CompressionSetupFeature.State(category: category, items: items))
                 case .compare(let itemID):
-                    // Сравнение заменяет всё, что открыто после списка (на iPad — правая колонка вместо шторки).
+                    // Comparison replaces everything opened after the list (on iPad, the right column instead of the
+                    // setup panel).
                     state.closeCompressionSetupPanel()
                     state.path.pop(to: id)
                     state.path.append(.comparison(ComparisonFeature.State(itemID: itemID)))
@@ -121,7 +118,7 @@ public struct AppFeature {
 
             case .destination(.presented(.onboarding(.delegate(.finished)))):
                 state.destination = nil
-                // Обзор перепроверяет доступ и, если он появился, запускает сканер.
+                // The overview rechecks access and starts the scanner if it was granted.
                 return .send(.overview(.sceneBecameActive))
 
             case .destination(.presented(.compressionSetup(.delegate(.started)))):
@@ -156,7 +153,7 @@ public struct AppFeature {
         .ifLet(\.$destination, action: \.destination)
 
         Reduce { state, _ in
-            // Подсветка в боковой панели всегда следует за открытым экраном.
+            // The sidebar highlight always follows the open screen.
             state.overview.selection = state.sidebarSelection
             state.syncCompressionSetupWithBrowser()
             state.revealSplashIfReady()
@@ -171,7 +168,7 @@ extension AppFeature.Destination.State: Equatable, Sendable { }
 extension AppFeature.Destination.Action: Sendable { }
 
 extension AppFeature.State {
-    /// Приводит навигацию к маршруту целиком: стек, модальный экран и выбор файлов вручную.
+    /// Sets the whole navigation state: stack, modal screen and manual selection.
     mutating func apply(_ route: AppRoute) {
         let onboarding = destination?.onboarding
         destination = nil
@@ -181,7 +178,8 @@ extension AppFeature.State {
             path = StackState()
         case .manualSelection:
             path = StackState()
-            // Без доступа выбирать не из чего. При запуске доступ ещё не проверен — это сделает обзор (`task`).
+            // Without access there's nothing to pick. At launch access isn't checked yet; the overview does it
+            // (`task`).
             overview.isPickerPresented = overview.access?.canRead ?? true
         case .onboarding:
             path = StackState()
@@ -202,16 +200,16 @@ extension AppFeature.State {
             path = StackState()
             destination = .compressionRun(CompressionRunFeature.State())
         }
-        // Пока пользователя не спросили о доступе к галерее, онбординг остаётся поверх любого экрана (ссылка, быстрое
-        // действие на иконке): без доступа экраны пусты, а сам обзор просит онбординг только при запуске.
+        // Until the user is asked for library access, onboarding stays on top of any screen (link, quick action):
+        // without access screens are empty, and the overview itself requests onboarding only at launch.
         if overview.access == .notDetermined, destination == nil {
             destination = .onboarding(onboarding ?? OnboardingFeature.State())
         }
         overview.selection = sidebarSelection
     }
 
-    /// Сплэш уходит, когда ясно, какой экран под ним: обзор проверил доступ к галерее, а если пользователя ещё
-    /// не спрашивали — открылся онбординг (о нём обзор просит следом за проверкой, тем же действием).
+    /// The splash goes away once it's clear what's under it: the overview has checked access and, if the user hasn't
+    /// been asked yet, onboarding has opened (the overview requests it right after the check, in the same action).
     mutating func revealSplashIfReady() {
         guard splash == .waiting, let access = overview.access else { return }
         if case .onboarding = destination {
@@ -221,16 +219,16 @@ extension AppFeature.State {
         }
     }
 
-    /// iPad: шторка сжатия в правой колонке относится к открытому списку — при переходе к другому экрану она
-    /// закрывается. На iPhone шторка закрывает весь экран, и такие переходы из-под неё невозможны.
+    /// iPad: the setup panel in the right column belongs to the open list and closes when navigating elsewhere. On
+    /// iPhone the sheet covers the whole screen, so such transitions can't happen.
     mutating func closeCompressionSetupPanel() {
         if case .compressionSetup = destination {
             destination = nil
         }
     }
 
-    /// iPad: шторка сжатия открыта в правой колонке рядом со списком — её файлы следуют за выбором в списке.
-    /// На iPhone шторка закрывает список, и выбор в нём не меняется.
+    /// iPad: the setup panel next to the list follows the list's selection. On iPhone the sheet covers the list, so the
+    /// selection doesn't change.
     mutating func syncCompressionSetupWithBrowser() {
         guard case .compressionSetup(var setup) = destination, setup.followsBrowserSelection, !setup.isStarting,
             case .mediaBrowser(let browser) = path.first, browser.category == setup.category
@@ -241,7 +239,7 @@ extension AppFeature.State {
         destination = .compressionSetup(setup)
     }
 
-    /// Что выделить в боковой панели — определяется первым экраном стека.
+    /// Determined by the first screen in the stack.
     var sidebarSelection: OverviewFeature.Selection? {
         switch path.first {
         case .mediaBrowser(let browser): .category(browser.category)
@@ -250,7 +248,7 @@ extension AppFeature.State {
         }
     }
 
-    /// Экран средней колонки на iPad: список категории или настройки.
+    /// iPad's middle column: a category list or settings.
     var contentColumnID: StackElementID? {
         guard let id = path.ids.first else { return nil }
         switch path[id: id] {
@@ -259,7 +257,7 @@ extension AppFeature.State {
         }
     }
 
-    /// Экран правой колонки на iPad: последний экран после средней колонки.
+    /// iPad's right column: the last screen after the middle column.
     var detailColumnID: StackElementID? {
         guard path.count > 1, let id = path.ids.last else { return nil }
         return id

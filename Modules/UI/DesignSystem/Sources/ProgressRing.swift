@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Кольцо общего прогресса сжатия с подписью в центре.
 public struct ProgressRing<Label: View>: View {
     private let progress: Double
     private let label: Label

@@ -86,14 +86,13 @@ struct AppFeatureTests {
         await store.send(\.overview.delegate.accessRequired) {
             $0.destination = .onboarding(.init())
         }
-        // Поверх уже открытого экрана онбординг не показывается.
+        // Onboarding isn't shown over an already open screen.
         let busy = TestStore(initialState: AppFeature.State(route: .compressionRun)) { AppFeature() }
         await busy.send(\.overview.delegate.accessRequired)
     }
 
-    // MARK: - Сплэш
+    // MARK: - Splash
 
-    /// Обзор проверил доступ — сплэш уходит в карточку «Можно освободить», после анимации исчезает.
     @Test func splashRevealsOverviewOnceAccessIsKnown() async {
         let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
             AppFeature()
@@ -112,7 +111,6 @@ struct AppFeatureTests {
         await store.skipInFlightEffects()
     }
 
-    /// Первый запуск: пока обзор не попросил онбординг, сплэш ждёт, затем уходит в онбординг.
     @Test func splashRevealsOnboardingOnFirstLaunch() async {
         let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
             AppFeature()
@@ -132,7 +130,6 @@ struct AppFeatureTests {
         await store.skipInFlightEffects()
     }
 
-    /// Ссылка при запуске открыла другой экран — сплэш растворяется, а не уходит в карточку обзора.
     @Test func splashDissolvesWhenLinkOpensAnotherScreen() async {
         let store = TestStore(initialState: AppFeature.State(splash: .waiting)) {
             AppFeature()
@@ -149,7 +146,6 @@ struct AppFeatureTests {
         await store.skipInFlightEffects()
     }
 
-    /// «Выбрать вручную» с иконки: обзор с `PhotosPicker` вместо открытых экранов; ссылка на другой экран его закрывает.
     @Test func manualSelectionRouteOpensPicker() async {
         let store = TestStore(initialState: AppFeature.State(route: .compressionRun)) { AppFeature() }
 
@@ -164,7 +160,6 @@ struct AppFeatureTests {
         }
     }
 
-    /// Без доступа к галерее выбирать не из чего — `PhotosPicker` не открывается.
     @Test func manualSelectionRouteWithoutAccessKeepsOverview() async {
         var state = AppFeature.State()
         state.overview.access = .denied
@@ -173,8 +168,6 @@ struct AppFeatureTests {
         await store.send(.deepLink(.route(.manualSelection)))
     }
 
-    /// Пока пользователя не спросили о доступе, ссылка (быстрое действие на иконке) не закрывает онбординг —
-    /// экран открывается под ним, страница онбординга остаётся той же.
     @Test func linkKeepsOnboardingUntilAccessIsAnswered() async {
         var state = AppFeature.State()
         state.overview.access = .notDetermined
@@ -188,7 +181,6 @@ struct AppFeatureTests {
         }
     }
 
-    /// Запуск с маршрутом открывает экран сразу, без сплэша.
     @Test func launchRouteSkipsSplash() {
         #expect(AppFeature.State(route: .overview).splash == nil)
         #expect(AppFeature.State().splash == nil)
@@ -201,7 +193,6 @@ struct AppFeatureTests {
         }
     }
 
-    /// iPad: шторка в правой колонке следует за выбором в списке; сравнение заменяет шторку.
     @Test func setupFollowsBrowserSelection() async {
         let big = MediaItem.sampleVideo(id: "big", fileSize: 800_000_000)
         let small = MediaItem.sampleVideo(id: "small", fileSize: 200_000_000)
@@ -233,7 +224,6 @@ struct AppFeatureTests {
         }
     }
 
-    /// iPad: другая категория в боковой панели закрывает шторку сжатия прежнего списка.
     @Test func openingAnotherCategoryClosesSetupPanel() async {
         let store = TestStore(initialState: AppFeature.State(route: .compressionSetup(.videos))) { AppFeature() }
         await store.send(\.overview.categoryTapped, .raw)
@@ -272,7 +262,6 @@ struct AppFeatureTests {
 }
 
 extension DependencyValues {
-    /// Обзор при запуске: доступ к галерее, объём хранилища, пустые сканер и очередь, виджет без последствий.
     fileprivate mutating func launch(access: LibraryAccess) {
         photoLibrary.authorizationStatus = { access }
         deviceStorage.current = { DeviceStorage(totalCapacity: 10, availableCapacity: 5) }

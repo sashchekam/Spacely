@@ -1,13 +1,11 @@
 import ComposableArchitecture
 import SpacelyCore
 
-/// Онбординг: что делает приложение, «всё обрабатывается на устройстве», запрос доступа к галерее.
 @Reducer
 public struct OnboardingFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
         public var page: Page
-        /// Системный запрос доступа на экране.
         public var isRequestingAccess = false
 
         public init(page: Page = .intro) {
@@ -23,17 +21,14 @@ public struct OnboardingFeature {
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// «Продолжить» на первых страницах.
         case nextButtonTapped
-        /// «Разрешить доступ к фото».
         case continueButtonTapped
         case authorizationResponse(LibraryAccess)
         case delegate(Delegate)
 
         @CasePathable
         public enum Delegate: Sendable {
-            /// Пользователь ответил на запрос доступа. Ограниченный доступ и отказ показывает обзор
-            /// (баннер и заглушка с «Открыть Настройки»).
+            /// The overview handles limited access and denial (banner and the "Open Settings" placeholder).
             case finished(LibraryAccess)
         }
     }

@@ -9,8 +9,8 @@ import OverviewFeature
 import SettingsFeature
 import SwiftUI
 
-/// Корневой экран. Макет выбирается по size class, а не по типу устройства:
-/// iPad в узком окне (Split View, Slide Over) получает стек как на iPhone.
+/// The layout follows the size class, not the device: an iPad in a narrow window (Split View, Slide Over) gets the
+/// iPhone stack.
 public struct AppView: View {
     @Bindable
     var store: StoreOf<AppFeature>
@@ -45,15 +45,15 @@ public struct AppView: View {
                 }
                 .accessibilityHidden(isOnboardingShown)
 
-                // Онбординг — слоем поверх интерфейса, а не `fullScreenCover`: при первом запуске сплэш уходит
-                // в его иллюстрацию и должен быть над ним, а модальное окно UIKit всегда выше остального.
+                // Onboarding is a layer, not a `fullScreenCover`: on first launch the splash transitions into its
+                // illustration and must stay above it, while a UIKit modal is always on top of everything.
                 if let onboardingStore {
                     OnboardingView(store: onboardingStore)
                         .frame(maxWidth: 600)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .all)
                         .accessibilityAddTraits(.isModal)
-                        // Появляется под сплэшем или сразу (маршрут), уходит вниз, как модальное окно.
+                        // Appears under the splash or right away (route), leaves downwards like a modal.
                         .transition(
                             .asymmetric(insertion: .identity, removal: reduceMotion ? .opacity : .move(edge: .bottom))
                         )
@@ -62,8 +62,8 @@ public struct AppView: View {
             }
             .animation(reduceMotion ? .easeOut(duration: 0.25) : .smooth(duration: 0.45), value: isOnboardingShown)
         }
-        // Один модификатор на шторку настроек и прогресс: «Сжать» заменяет одну шторку другой, а два отдельных
-        // `.sheet` при одновременной смене теряют вторую презентацию.
+        // One modifier for both the setup sheet and progress: "Compress" swaps one sheet for the other, and two
+        // separate `.sheet`s changing at once lose the second presentation.
         .sheet(item: sheetBinding) { store in
             switch store.case {
             case .compressionSetup(let store):
@@ -80,7 +80,7 @@ public struct AppView: View {
             store.send(.openURL(url))
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
-            // Доступ к фото могли изменить в «Настройках», пока приложение было свёрнуто.
+            // Photo access may have changed in Settings while the app was in the background.
             if newPhase == .active, oldPhase == .background {
                 store.send(.overview(.sceneBecameActive))
             }
@@ -105,7 +105,7 @@ public struct AppView: View {
         }
     }
 
-    /// Модальные окна, кроме онбординга. iPad (regular): шторка сжатия живёт в правой колонке, а не в окне.
+    /// All modals except onboarding. iPad (regular): the setup panel lives in the right column, not in a sheet.
     private var sheetBinding: Binding<StoreOf<AppFeature.Destination>?> {
         let destination = $store.scope(state: \.destination, action: \.destination)
         let isRegular = isRegular
@@ -123,7 +123,7 @@ public struct AppView: View {
         }
     }
 
-    // MARK: - iPhone и узкие окна
+    // MARK: - iPhone and narrow windows
 
     private var stackLayout: some View {
         NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
@@ -133,7 +133,7 @@ public struct AppView: View {
         }
     }
 
-    // MARK: - iPad: три колонки
+    // MARK: - iPad: three columns
 
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -175,7 +175,7 @@ public struct AppView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        // В портрете трём колонкам тесно: боковая панель прячется и открывается кнопкой.
+        // Three columns are cramped in portrait: the sidebar hides behind a button.
         .onGeometryChange(for: Bool.self) { proxy in
             proxy.size.width >= 1100
         } action: { isWide in
@@ -184,7 +184,6 @@ public struct AppView: View {
     }
 }
 
-/// Экран из стека навигации — общий для обоих макетов.
 private struct PathView: View {
     let store: StoreOf<AppFeature.Path>
 

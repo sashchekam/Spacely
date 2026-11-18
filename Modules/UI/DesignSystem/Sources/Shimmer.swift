@@ -1,21 +1,21 @@
 import SwiftUI
 
 extension View {
-    /// Блик, пробегающий по содержимому слева направо: заглушки данных, которые ещё считаются
-    /// (`.redacted(reason: .placeholder)`), и заполненная часть полосы прогресса. Блик виден только поверх
-    /// непрозрачных пикселей содержимого. С «Уменьшением движения» блика нет.
+    /// A highlight sweeping left to right over content: placeholders of data still being computed (`.redacted(reason:
+    /// .placeholder)`) and the filled part of a progress bar. Only visible over opaque pixels. Disabled with Reduce
+    /// Motion.
     public func shimmering(_ isActive: Bool = true) -> some View {
         modifier(ShimmerModifier(isActive: isActive))
     }
 }
 
 extension AnyTransition {
-    /// Заглушка или индикатор загрузки уходят быстро…
+    /// The placeholder or loading indicator leaves quickly…
     public static var loadedContentOut: AnyTransition {
         .asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.15)))
     }
 
-    /// …а данные проявляются следом, чуть поднимаясь, — без момента, когда видны обе версии.
+    /// …and the data follows, rising slightly, with no moment when both are visible.
     public static var loadedContentIn: AnyTransition {
         .asymmetric(
             insertion: .opacity.combined(with: .offset(y: 6)).animation(.easeOut(duration: 0.35).delay(0.12)),
@@ -54,15 +54,14 @@ private struct ShimmerModifier: ViewModifier {
         }
     }
 
-    /// Блик идёт 1,1 с, затем 0,5 с пауза.
+    /// Followed by a 0.5 s pause.
     private static let sweep: Double = 1.1
     private static let period: Double = 1.6
 
-    /// Положение блика 0…1 (за пределами — блик за краем).
+    /// Outside 0…1 the highlight is past the edge.
     static func progress(at date: Date) -> CGFloat {
         let time = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
         let linear = min(time / sweep, 1)
-        // easeInOut: блик разгоняется и тормозит у краёв.
         return linear * linear * (3 - 2 * linear)
     }
 }

@@ -2,24 +2,22 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Прогресс и результат сжатия, удаление оригиналов, инструкция про «Недавно удалённые».
+/// Compression progress and result, deleting originals, the Recently Deleted instructions.
 ///
-/// В режиме «Заменить» оригиналы удаляются одним системным подтверждением, как только пачка обработана;
-/// в режиме «Копия» — по кнопке «Удалить оригиналы».
+/// In Replace mode originals are deleted with one system confirmation as soon as the batch is processed; in Copy mode,
+/// via the "Delete originals" button.
 @Reducer
 public struct CompressionRunFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
-        /// Состояние очереди; `nil` — ещё не получено.
+        /// `nil` until received.
         public var queue: CompressionQueueState?
         public var deletion: Deletion = .notRequested
-        /// С какого момента и доли считается скорость — для «Осталось ≈ 4 мин».
+        /// Where speed is measured from, for the remaining time estimate.
         public var progressStart: ProgressStart?
-        /// Сколько осталось; `nil` — пока не оценить.
+        /// `nil` while it can't be estimated yet.
         public var remaining: Duration?
-        /// Открыта инструкция «Как очистить „Недавно удалённые“».
         public var showsCleanupSteps = false
-        /// «Остановить сжатие?» на экране.
         public var isCancelConfirmationPresented = false
 
         public init(queue: CompressionQueueState? = nil) {
@@ -30,10 +28,9 @@ public struct CompressionRunFeature {
 
         public var isFinished: Bool { queue?.status == .finished }
 
-        /// Сколько места уже освобождено или освободится после удаления оригиналов.
+        /// Already freed, or to be freed after deleting the originals.
         public var savedBytes: Int64 { batch?.savedBytes ?? 0 }
 
-        /// Можно предложить «Удалить оригиналы».
         public var canDeleteOriginals: Bool {
             isFinished && !(batch?.completedJobs.isEmpty ?? true) && deletion != .deleted && deletion != .inProgress
         }
@@ -49,7 +46,7 @@ public struct CompressionRunFeature {
         }
     }
 
-    /// Оценка оставшегося времени: не раньше чем через 5 с и 2% прогресса после старта или паузы.
+    /// Not earlier than 5 s and 2% of progress after a start or pause.
     static func remaining(from start: ProgressStart, now: Date, fraction: Double) -> Duration? {
         let elapsed = now.timeIntervalSince(start.date)
         let done = fraction - start.fraction
@@ -61,18 +58,16 @@ public struct CompressionRunFeature {
         case notRequested
         case inProgress
         case deleted
-        /// Пользователь отказался в системном диалоге — остаётся кнопка «Удалить оригиналы».
+        /// The "Delete originals" button stays.
         case declined
         case failed(String)
     }
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// Экран появился: подписаться на очередь.
         case task
         case queueUpdated(CompressionQueueState)
         case resumeButtonTapped
-        /// «Остановить» — спросить подтверждение.
         case cancelButtonTapped
         case cancelConfirmed
         case retryButtonTapped
@@ -92,7 +87,6 @@ public struct CompressionRunFeature {
     @Dependency(\.openURL)
     var openURL
 
-    /// Открывает приложение «Фото».
     static let photosURL = URL(string: "photos-redirect://")!
 
     public init() { }
@@ -132,13 +126,13 @@ public struct CompressionRunFeature {
                     state.remaining = nil
                 }
                 guard queue.status == .finished else {
-                    // После «Повторить» появятся новые сжатые файлы — и новые оригиналы на удаление.
+                    // A retry produces new compressed files, and new originals to delete.
                     if state.deletion != .inProgress {
                         state.deletion = .notRequested
                     }
                     return .none
                 }
-                // «Заменить»: одно системное подтверждение на всю пачку, как только она обработана.
+                // Replace mode: one system confirmation for the whole batch as soon as it's processed.
                 guard !wasFinished, queue.batch?.saveMode == .replace, state.deletion == .notRequested,
                     state.canDeleteOriginals
                 else { return .none }
@@ -184,7 +178,7 @@ public struct CompressionRunFeature {
                 return .none
 
             case .doneButtonTapped:
-                // Незавершённая пачка продолжает сжиматься: на обзоре её видно в строке «Сжатие».
+                // An unfinished batch keeps compressing; the overview shows it.
                 let closes = state.isFinished
                 return .concatenate(
                     .cancel(id: CancelID.updates),

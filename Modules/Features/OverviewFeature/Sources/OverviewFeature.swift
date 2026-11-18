@@ -2,30 +2,28 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Обзор: хранилище, «Можно освободить ≈ X», карточки категорий, ручной выбор.
+/// Storage, the total that can be freed, category cards and manual selection.
 ///
-/// На iPhone — корневой экран, на iPad — боковая панель. Отвечает и за доступ к галерее: без ответа
-/// пользователя просит `AppFeature` показать онбординг, при ограниченном доступе показывает баннер,
-/// при отказе — заглушку с «Открыть Настройки».
+/// The root screen on iPhone, the sidebar on iPad. Also owns library access: without an answer it asks `AppFeature` to
+/// show onboarding, with limited access it shows a banner, on denial the "Open Settings" placeholder.
 @Reducer
 public struct OverviewFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
-        /// Что открыто справа (подсветка в боковой панели на iPad). Задаёт `AppFeature`.
+        /// Set by `AppFeature` for the iPad sidebar highlight.
         public var selection: Selection?
-        /// Доступ к галерее; `nil` — ещё не проверен.
+        /// `nil` until checked.
         public var access: LibraryAccess?
-        /// Чем занят сканер; `nil` — данных ещё нет.
+        /// `nil` until there's data.
         public var scanPhase: LibraryScan.Phase?
-        /// Суммы экономии по категориям с настройками пользователя; `nil` — данных ещё нет.
+        /// `nil` until there's data.
         public var summary: LibrarySummary?
-        /// Объём и свободное место для индикатора хранилища; `nil` — ещё не прочитаны.
+        /// `nil` until read.
         public var storage: DeviceStorage?
-        /// Пачка в очереди сжатия — карточка «Сжатие» и баннер «Сжатие прервано»; `nil` — очередь пуста.
+        /// `nil` when the queue is empty.
         public var queue: QueueSummary?
-        /// Открыт `PhotosPicker` («Выбрать вручную»).
         public var isPickerPresented = false
-        /// Файлы последнего сканирования — для пересчёта сумм при смене настроек.
+        /// For recomputing totals when settings change.
         @ObservationStateIgnored
         public var items: [MediaItem] = []
         @Shared(.userSettings)
@@ -47,17 +45,17 @@ public struct OverviewFeature {
             self.queue = queue
         }
 
-        /// Карточки категорий: «Крупные видео» показываются отдельно, только если такие есть.
+        /// "Large videos" get their own card only if there are any.
         public static let mainCategories: [MediaCategory] = [.videos, .raw, .screenshots, .photos]
 
-        /// «Анализируем галерею»: доступ есть, а сумм ещё нет — сканер читает кэш или проходит галерею с нуля
-        /// (первый запуск, пересканирование после смены доступа). Суммы и категории появляются разом, когда
-        /// сканер закончил, а не растут на глазах.
+        /// Access is granted but there are no totals yet: the scanner is reading the cache or scanning from scratch
+        /// (first launch, rescan after an access change). Totals and categories appear at once when the scanner
+        /// finishes instead of growing on screen.
         public var isAnalyzingLibrary: Bool {
             access?.canRead == true && summary == nil
         }
 
-        /// Сканер проходит галерею с нуля, а готовых сумм нет: `items` неполные, считать по ним суммы рано.
+        /// `items` are incomplete during a full scan, so it's too early to compute totals.
         var isScanningWithoutSummary: Bool {
             guard summary == nil else { return false }
             switch scanPhase {
@@ -67,12 +65,12 @@ public struct OverviewFeature {
         }
     }
 
-    /// Очередь сжатия коротко: без списка задач, чтобы обзор не перерисовывался на каждый процент.
+    /// Without the job list, so the overview doesn't re-render on every percent.
     public struct QueueSummary: Equatable, Sendable {
         public var status: CompressionQueueState.Status
         public var finishedCount: Int
         public var totalCount: Int
-        /// Общий прогресс, округлённый до процента.
+        /// Rounded to a percent.
         public var fractionCompleted: Double
 
         public init(
@@ -102,37 +100,29 @@ public struct OverviewFeature {
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// Экран появился: проверить доступ, подписаться на сканер, очередь и настройки.
         case task
-        /// Приложение снова на экране: доступ могли изменить в «Настройках».
+        /// Access may have been changed in Settings.
         case sceneBecameActive
         case scanUpdated(LibraryScan)
-        /// Настройки пользователя изменились (значение — из уведомления: `@Shared` сообщает о нём до записи).
+        /// The value comes from the notification: `@Shared` publishes before writing.
         case settingsChanged(UserSettings)
         case summaryComputed(LibrarySummary)
         case storageLoaded(DeviceStorage)
         case queueUpdated(QueueSummary?)
-        /// «Продолжить» в баннере «Сжатие прервано».
         case resumeCompressionButtonTapped
-        /// Карточка «Сжатие» — открыть прогресс или результат.
         case compressionRowTapped
         case categoryTapped(MediaCategory)
         case pickManuallyButtonTapped
-        /// `PhotosPicker` вернул выбранные файлы (`localIdentifier`).
         case manualSelectionPicked([String])
         case settingsButtonTapped
-        /// «Открыть Настройки» — системные настройки приложения (доступ к фото).
         case openSystemSettingsButtonTapped
-        /// Ограниченный доступ: «Выбрать другие фото».
         case selectMorePhotosButtonTapped
         case delegate(Delegate)
 
         @CasePathable
         public enum Delegate: Sendable {
-            /// Пользователя ещё не спрашивали о доступе — показать онбординг.
             case accessRequired
             case openCategory(MediaCategory)
-            /// Сжать файлы, выбранные вручную.
             case compress(assetIDs: [String])
             case openSettings
             case openCompressionRun
@@ -162,7 +152,7 @@ public struct OverviewFeature {
         case widget
     }
 
-    /// `UIApplication.openSettingsURLString`: настройки приложения в «Настройках».
+    /// `UIApplication.openSettingsURLString`.
     static let systemSettingsURL = URL(string: "app-settings:")!
 
     public var body: some ReducerOf<Self> {
@@ -176,7 +166,7 @@ public struct OverviewFeature {
                 let access = photoLibrary.authorizationStatus()
                 state.access = access
                 if !access.canRead {
-                    // Выбор файлов, открытый ссылкой при запуске, без доступа к галерее бесполезен.
+                    // A picker opened by a launch link is useless without library access.
                     state.isPickerPresented = false
                 }
                 var effects: [Effect<Action>] = [loadStorage()]
@@ -186,7 +176,7 @@ public struct OverviewFeature {
                 if access.canRead {
                     effects.append(observeLibrary(state))
                 } else {
-                    // Сумм без доступа не будет — виджет предложит открыть приложение.
+                    // No totals without access: the widget offers to open the app.
                     effects.append(updateWidget(WidgetSnapshot(access: access)))
                 }
                 return .merge(effects)
@@ -201,7 +191,7 @@ public struct OverviewFeature {
                 var effects: [Effect<Action>] = [loadStorage()]
                 if access != previous, access.canRead {
                     if previous?.canRead == true {
-                        // Ограниченный ↔ полный: кэш сканера собран по другому набору файлов.
+                        // Limited ↔ full: the scanner cache was built from a different set of files.
                         effects.append(.run { [libraryScanner] _ in await libraryScanner.rescan() })
                     } else {
                         effects.append(observeLibrary(state))
@@ -216,21 +206,21 @@ public struct OverviewFeature {
                 state.scanPhase = scan.phase
                 state.items = scan.items
                 if case .scanning = scan.phase, state.summary == nil || scan.items.isEmpty {
-                    // Сканирование с нуля без готовых сумм (пустой кэш сброшен после смены доступа — тоже): обзор
-                    // показывает анализ галереи до конца, а не суммы, которые растут с каждой пачкой.
+                    // A full scan without totals (including after an empty cache reset on an access change): the
+                    // overview shows the library analysis until the end, not totals growing with each batch.
                     state.summary = nil
                     return .cancel(id: CancelID.summary)
                 }
                 return computeSummary(items: scan.items, settings: state.settings)
 
             case .settingsChanged(let settings):
-                // Во время анализа суммы не считаются — их посчитает конец сканирования с новыми настройками.
+                // Totals aren't computed during the analysis: the end of the scan computes them with the new settings.
                 guard !state.isScanningWithoutSummary else { return .none }
                 return computeSummary(items: state.items, settings: settings)
 
             case .summaryComputed(let summary):
                 state.summary = summary
-                // Виджет видит то же, что обзор: итог считается только по полным данным сканера.
+                // The widget sees what the overview sees: the total is computed only from complete scanner data.
                 guard let access = state.access else { return .none }
                 return updateWidget(WidgetSnapshot(access: access, summary: summary))
 
@@ -286,7 +276,7 @@ public struct OverviewFeature {
         }
     }
 
-    /// Сканер, очередь и настройки пользователя: поток не завершается, пока экран на месте.
+    /// The stream doesn't finish while the screen is shown.
     private func observeLibrary(_ state: State) -> Effect<Action> {
         let settings = state.$settings
         return .merge(
@@ -307,7 +297,7 @@ public struct OverviewFeature {
             }
             .cancellable(id: CancelID.queue, cancelInFlight: true),
             .publisher {
-                // Колонки сетки на суммы не влияют — их смена ничего не пересчитывает.
+                // Grid columns don't affect totals, so changing them recomputes nothing.
                 settings.publisher.removeDuplicates { $0.ignoringLayout == $1.ignoringLayout }.dropFirst()
                     .map { Action.settingsChanged($0) }
             }
@@ -315,13 +305,13 @@ public struct OverviewFeature {
         )
     }
 
-    /// Снимок для виджетов; новый отменяет ещё не записанный прежний.
+    /// A new snapshot cancels a previous one that hasn't been written yet.
     private func updateWidget(_ snapshot: WidgetSnapshot) -> Effect<Action> {
         .run { [widgetSnapshot] _ in await widgetSnapshot.update(snapshot) }
             .cancellable(id: CancelID.widget, cancelInFlight: true)
     }
 
-    /// Суммы считаются вне главного потока: в большой галерее это десятки тысяч прогнозов.
+    /// Off the main thread: a large library means tens of thousands of estimates.
     private func computeSummary(items: [MediaItem], settings: UserSettings) -> Effect<Action> {
         .run { send in
             await send(.summaryComputed(LibrarySummary(items: items, settings: settings)))

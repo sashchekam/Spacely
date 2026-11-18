@@ -3,8 +3,7 @@ import DesignSystem
 import SpacelyCore
 import SwiftUI
 
-/// Шторка настроек сжатия по макету: пресеты с прогнозом, «Дополнительно», «Заменить / Копия», прогноз, «Сжать».
-/// На iPad открывается в правой колонке рядом со списком.
+/// Opens in the right column next to the list on iPad.
 public struct CompressionSetupView: View {
     @Bindable
     var store: StoreOf<CompressionSetupFeature>
@@ -75,7 +74,7 @@ public struct CompressionSetupView: View {
         }
     }
 
-    // MARK: - Пресеты
+    // MARK: - Presets
 
     private var presets: some View {
         VStack(spacing: 8) {
@@ -97,7 +96,7 @@ public struct CompressionSetupView: View {
                     .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(uiColor: .systemGray3)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    // Бейдж «Рекомендуем» переносится под название, если рядом не помещается.
+                    // The "Recommended" badge wraps below the title if it doesn't fit next to it.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) {
                             presetTitle(preset)
@@ -198,7 +197,7 @@ public struct CompressionSetupView: View {
         .accessibilityIdentifier("compressionSetup.advanced")
     }
 
-    /// «HEVC · 1080p · AAC» или «HEIC · 70%».
+    /// "HEVC · 1080p · AAC" or "HEIC · 70%".
     private var advancedSummary: String {
         let settings = store.settings
         if store.hasVideos || !store.hasPhotos {
@@ -213,7 +212,7 @@ public struct CompressionSetupView: View {
         return "HEIC · \(settings.photo.quality.formatted(.percent.precision(.fractionLength(0))))"
     }
 
-    // MARK: - Оригиналы
+    // MARK: - Originals
 
     private var saveModePicker: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -246,7 +245,7 @@ public struct CompressionSetupView: View {
         }
     }
 
-    // MARK: - Прогноз
+    // MARK: - Forecast
 
     private var forecast: some View {
         let estimate = store.estimate
@@ -288,7 +287,7 @@ public struct CompressionSetupView: View {
         .accessibilityIdentifier("compressionSetup.summary")
     }
 
-    // MARK: - Предупреждения
+    // MARK: - Warnings
 
     @ViewBuilder
     private var notes: some View {
@@ -357,7 +356,7 @@ public struct CompressionSetupView: View {
         .padding(.top, 4)
     }
 
-    // MARK: - Сжать
+    // MARK: - Compress
 
     private var startButton: some View {
         Button {
@@ -383,7 +382,7 @@ public struct CompressionSetupView: View {
     }
 }
 
-/// «Дополнительно»: кодек, разрешение, битрейт, частота кадров, звук, качество фото — с живым прогнозом.
+/// Codec, resolution, bitrate, frame rate, audio and photo quality, with a live estimate.
 private struct AdvancedSettingsView: View {
     @Bindable
     var store: StoreOf<CompressionSetupFeature>

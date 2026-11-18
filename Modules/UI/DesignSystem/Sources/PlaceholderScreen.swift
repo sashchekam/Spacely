@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Временный экран-заглушка для каркаса навигации (этап 0).
-/// Заменяется настоящими экранами на этапе 6.
 public struct PlaceholderScreen<Actions: View>: View {
     private let title: LocalizedStringResource
     private let systemImage: String

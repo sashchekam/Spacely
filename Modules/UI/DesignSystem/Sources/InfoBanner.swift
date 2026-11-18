@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Баннер на мягкой подложке: иконка, текст и действия (ссылки акцентным цветом).
 public struct InfoBanner<Actions: View>: View {
     private let systemImage: String
     private let message: Text

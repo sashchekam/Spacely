@@ -2,29 +2,28 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Сетка медиа категории: бейджи экономии, сортировка, фильтры, выбор.
+/// Category media grid with savings badges, sorting, filters and selection.
 ///
-/// Сначала ничего не выбрано — файлы выбирает пользователь, не больше `CompressionRules.maxBatchSize` за раз:
-/// касание сверх лимита не выбирает файл и показывает подсказку. «Выбрать все» добирает выбор рекомендуемыми
-/// файлами в порядке сортировки до лимита. Пропущенные файлы можно выбрать вручную; файлы, которые очередь
-/// не берёт (`QueueRestriction`), выбрать нельзя. Число колонок сетки сохраняется в настройках пользователя.
+/// Nothing is selected initially: the user picks files, at most `CompressionRules.maxBatchSize` at a time; a tap over
+/// the limit doesn't select and shows a hint. "Select all" fills the selection with recommended files in sort order up
+/// to the limit. Skipped files can be selected manually; files the queue doesn't take (`QueueRestriction`) can't.
 @Reducer
 public struct MediaBrowserFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
         public var category: MediaCategory
-        /// Файлы категории в порядке сортировки; `nil` — сканер ещё не прислал данные.
+        /// In sort order; `nil` until the scanner sends data.
         public var entries: IdentifiedArrayOf<Entry>?
         public var selection: Set<MediaItem.ID>
-        /// Подсказка «не больше 10 файлов за раз»: пользователь коснулся файла, когда выбор заполнен.
+        /// The user tapped a file while the selection was full.
         public var isLimitHintVisible = false
-        /// Сколько раз касание упёрлось в лимит — вибрация и объявление VoiceOver на каждое.
+        /// Each hit triggers haptics and a VoiceOver announcement.
         public var limitHitCount = 0
         public var sort: Sort = .savings
         public var filter: Filter = .all
         @Shared(.userSettings)
         public var settings
-        /// Файлы последнего сканирования — для пересчёта при смене настроек.
+        /// For recomputing when settings change.
         @ObservationStateIgnored
         public var items: [MediaItem] = []
 
@@ -34,10 +33,8 @@ public struct MediaBrowserFeature {
             self.selection = selection
         }
 
-        /// Колонки сетки: меняются в меню списка (`columnsChanged`) и хранятся в настройках.
         public var columns: GridColumns { settings.browserColumns }
 
-        /// Файлы с учётом фильтра.
         public var visibleEntries: [Entry] {
             guard let entries else { return [] }
             switch filter {
@@ -47,18 +44,16 @@ public struct MediaBrowserFeature {
             }
         }
 
-        /// Из чего выбирает «Выбрать все»: рекомендуемые среди видимых, а если их нет (фильтр «Пропущенные») —
-        /// все видимые, которые можно сжать.
+        /// Recommended among the visible ones, or, if there are none (the "Skipped" filter), all visible compressible
+        /// ones.
         public var selectAllTargets: [Entry] {
             let visible = visibleEntries
             let recommended = visible.filter(\.isRecommended)
             return recommended.isEmpty ? visible.filter(\.isSelectable) : recommended
         }
 
-        /// Выбрано столько, сколько можно сжать за раз.
         public var isSelectionFull: Bool { selection.count >= CompressionRules.maxBatchSize }
 
-        /// Что сделает кнопка «Выбрать все» / «Выбрать 10» / «Снять выбор».
         public var selectAllAction: SelectAllAction {
             let unselected = selectAllTargets.map(\.id).filter { !selection.contains($0) }
             let free = CompressionRules.maxBatchSize - selection.count
@@ -66,12 +61,11 @@ public struct MediaBrowserFeature {
             return .select(Array(unselected.prefix(free)), isAll: unselected.count <= free)
         }
 
-        /// Выбранные файлы в порядке сортировки.
+        /// In sort order.
         public var selectedItems: [MediaItem] {
             (entries ?? []).filter { selection.contains($0.id) }.map(\.item)
         }
 
-        /// «≈ X освободится» для выбранных файлов.
         public var selectedEstimate: SavingsEstimate {
             (entries ?? []).reduce(SavingsEstimate(originalSize: 0, estimatedSize: 0)) { total, entry in
                 guard selection.contains(entry.id), let estimate = entry.estimate else { return total }
@@ -81,20 +75,18 @@ public struct MediaBrowserFeature {
             }
         }
 
-        /// «≈ X можно освободить» в категории — сумма по рекомендуемым файлам.
+        /// Sum over recommended files.
         public var recommendedSavings: Int64 {
             (entries ?? []).reduce(0) { $0 + ($1.isRecommended ? ($1.estimate?.savedBytes ?? 0) : 0) }
         }
     }
 
-    /// Файл в сетке: метаданные, прогноз и почему он не выбран по умолчанию.
     public struct Entry: Identifiable, Equatable, Sendable {
         public var item: MediaItem
-        /// `nil` — файл не сжимается.
+        /// `nil` if the file isn't compressible.
         public var estimate: SavingsEstimate?
-        /// Действующие причины исключения (с учётом настроек).
+        /// Active ones, respecting settings.
         public var reasons: Set<ExclusionReason>
-        /// Очередь не берёт файл (GIF).
         public var restriction: QueueRestriction?
 
         public init(
@@ -109,13 +101,12 @@ public struct MediaBrowserFeature {
 
         public var id: MediaItem.ID { item.id }
 
-        /// Можно выбрать: очередь сожмёт файл.
         public var isSelectable: Bool { estimate != nil && restriction == nil }
 
-        /// Рекомендуется — фильтр «Рекомендуемые», «Выбрать все», «Можно освободить» и `defaultSelection`.
+        /// Used by the "Recommended" filter, "Select all", the overview total and `defaultSelection`.
         public var isRecommended: Bool { isSelectable && reasons.isEmpty }
 
-        /// Причина для бейджа: самая содержательная («Уже сжато» важнее «Не стоит сжимать»).
+        /// The most informative one ("Already compressed" beats "Not worth compressing").
         public var primaryReason: ExclusionReason? {
             Self.reasonPriority.first { reasons.contains($0) }
         }
@@ -126,20 +117,17 @@ public struct MediaBrowserFeature {
     }
 
     public enum SelectAllAction: Equatable, Sendable {
-        /// Добавить файлы к выбору в порядке сортировки; `isAll` — поместились все («Выбрать все»),
-        /// иначе — только до лимита («Выбрать 10»).
+        /// `isAll` means everything fit ("Select all"), otherwise only up to the limit ("Select 10").
         case select([MediaItem.ID], isAll: Bool)
-        /// Выбор заполнен или выбраны все — «Снять выбор» снимает его целиком.
         case deselect
-        /// Выбирать нечего.
         case unavailable
     }
 
     public enum Sort: String, CaseIterable, Hashable, Sendable {
-        /// По ожидаемой экономии — по умолчанию.
+        /// Default.
         case savings
         case size
-        /// Сначала новые.
+        /// Newest first.
         case date
 
         public var title: LocalizedStringResource {
@@ -153,9 +141,7 @@ public struct MediaBrowserFeature {
 
     public enum Filter: String, CaseIterable, Hashable, Sendable {
         case all
-        /// Без действующих исключений.
         case recommended
-        /// С исключениями: «Не стоит сжимать», замедленные, уже сжатые и т. п.
         case skipped
 
         public var title: LocalizedStringResource {
@@ -169,10 +155,9 @@ public struct MediaBrowserFeature {
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// Экран появился: подписаться на сканер и настройки.
         case task
         case scanUpdated([MediaItem])
-        /// Настройки пользователя изменились (значение — из уведомления: `@Shared` сообщает о нём до записи).
+        /// The value comes from the notification: `@Shared` publishes before writing.
         case settingsChanged(UserSettings)
         case entriesComputed([Entry])
         case itemTapped(id: MediaItem.ID)
@@ -185,7 +170,6 @@ public struct MediaBrowserFeature {
 
         @CasePathable
         public enum Delegate: Sendable {
-            /// Сжать выбранные файлы.
             case compress(MediaCategory, items: [MediaItem])
             case compare(itemID: String)
         }
@@ -205,7 +189,6 @@ public struct MediaBrowserFeature {
         case limitHint
     }
 
-    /// Сколько показывается подсказка о лимите.
     static let limitHintDuration: Duration = .seconds(3)
 
     public var body: some ReducerOf<Self> {
@@ -233,7 +216,7 @@ public struct MediaBrowserFeature {
                     }
                     .cancellable(id: CancelID.scan, cancelInFlight: true),
                     .publisher {
-                        // Колонки сетки на прогнозы не влияют — их смена ничего не пересчитывает.
+                        // Grid columns don't affect estimates, so changing them recomputes nothing.
                         settings.publisher.removeDuplicates { $0.ignoringLayout == $1.ignoringLayout }.dropFirst()
                             .map { Action.settingsChanged($0) }
                     }
@@ -249,7 +232,7 @@ public struct MediaBrowserFeature {
 
             case .entriesComputed(let entries):
                 state.entries = IdentifiedArray(uniqueElements: entries)
-                // Удалённые из галереи и ставшие несжимаемыми (смена настроек) из выбора уходят.
+                // Files deleted from the library or no longer compressible (settings changed) leave the selection.
                 state.selection.formIntersection(entries.filter(\.isSelectable).map(\.id))
                 return .none
 
@@ -303,7 +286,7 @@ public struct MediaBrowserFeature {
         }
     }
 
-    /// Прогнозы считаются вне главного потока: в категории могут быть тысячи файлов.
+    /// Off the main thread: a category may have thousands of files.
     private func computeEntries(_ state: State, settings: UserSettings) -> Effect<Action> {
         let items = state.items
         let category = state.category
@@ -332,7 +315,7 @@ public struct MediaBrowserFeature {
         entries.sorted { lhs, rhs in
             switch sort {
             case .savings:
-                // Несжимаемые — в конце; при равной экономии — крупные первыми.
+                // Incompressible ones last; on equal savings, larger files first.
                 let left = lhs.isSelectable ? (lhs.estimate?.savedBytes ?? 0) : -1
                 let right = rhs.isSelectable ? (rhs.estimate?.savedBytes ?? 0) : -1
                 if left != right { return left > right }

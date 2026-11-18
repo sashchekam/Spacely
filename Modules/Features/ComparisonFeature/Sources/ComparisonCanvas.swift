@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// Два кадра друг над другом: левее разделителя — оригинал, правее — результат сжатия.
+/// Two stacked frames: the original left of the divider, the compressed result right of it.
 ///
-/// - Перетаскивание двигает разделитель; при увеличении — сдвигает кадр, а разделитель тянется за ручку.
-/// - Щипок и двойное касание увеличивают оба кадра одинаково — до 100% (пиксель кадра на пиксель экрана),
-///   но не меньше чем вдвое.
-/// - VoiceOver: разделитель — регулируемый элемент, увеличение — жестом зума.
+/// - Dragging moves the divider; when zoomed in it pans the frame, and the divider follows its handle.
+/// - Pinch and double tap zoom both frames equally, up to 100% (one image pixel per screen pixel) but at least 2×.
+/// - VoiceOver: the divider is an adjustable element, zoom uses the zoom gesture.
 struct ComparisonCanvas: View {
     let original: CGImage
     let compressed: CGImage
@@ -31,7 +30,7 @@ struct ComparisonCanvas: View {
         case divider, pan
     }
 
-    /// Насколько близко к разделителю нужно коснуться, чтобы потянуть его при увеличении, pt.
+    /// pt.
     private static let handleReach: CGFloat = 32
 
     var body: some View {
@@ -45,7 +44,7 @@ struct ComparisonCanvas: View {
                     .mask(alignment: .leading) {
                         Rectangle().frame(width: size.width * position)
                     }
-                // Разделитель — по видимой высоте кадра: поля над и под кадром остаются чистыми.
+                // The divider spans the visible frame height, so the margins above and below stay clean.
                 let span = visibleSpan(size: size, fitted: fitted)
                 divider(height: span.upperBound - span.lowerBound)
                     .position(x: size.width * position, y: (span.lowerBound + span.upperBound) / 2)
@@ -82,7 +81,7 @@ struct ComparisonCanvas: View {
         }
     }
 
-    // MARK: - Слои
+    // MARK: - Layers
 
     private func layer(_ image: CGImage, fitted: CGSize) -> some View {
         Image(decorative: image, scale: 1)
@@ -112,7 +111,7 @@ struct ComparisonCanvas: View {
         .allowsHitTesting(false)
     }
 
-    /// Подписи — в верхних углах видимой части кадра, а не области: у горизонтального кадра над ним поле.
+    /// In the top corners of the visible frame, not the area: a landscape frame has a margin above it.
     private func labels(in rect: CGRect) -> some View {
         HStack(alignment: .top) {
             label(originalLabel)
@@ -135,9 +134,8 @@ struct ComparisonCanvas: View {
             .lineLimit(2)
     }
 
-    // MARK: - Геометрия
+    // MARK: - Geometry
 
-    /// Кадр, вписанный в область без увеличения.
     private func fittedSize(in size: CGSize) -> CGSize {
         let width = CGFloat(original.width)
         let height = CGFloat(original.height)
@@ -146,13 +144,11 @@ struct ComparisonCanvas: View {
         return CGSize(width: width * ratio, height: height * ratio)
     }
 
-    /// Где кадр по вертикали в области с учётом увеличения и сдвига.
     private func visibleSpan(size: CGSize, fitted: CGSize) -> ClosedRange<CGFloat> {
         let rect = visibleRect(size: size, fitted: fitted)
         return rect.minY...rect.maxY
     }
 
-    /// Видимая часть кадра в координатах области.
     private func visibleRect(size: CGSize, fitted: CGSize) -> CGRect {
         let scaled = CGSize(width: fitted.width * scale, height: fitted.height * scale)
         let frame = CGRect(
@@ -161,13 +157,13 @@ struct ComparisonCanvas: View {
         return frame.intersection(CGRect(origin: .zero, size: size))
     }
 
-    /// 100%: пиксель кадра на пиксель экрана; не меньше 2×, чтобы и небольшой кадр можно было рассмотреть.
+    /// 100% is one image pixel per screen pixel; at least 2× so a small frame can be inspected too.
     private func maxScale(fitted: CGSize) -> CGFloat {
         guard fitted.width > 0 else { return 2 }
         return max(2, CGFloat(original.width) / (fitted.width * displayScale))
     }
 
-    /// Сдвиг, при котором увеличенный кадр не уходит с экрана дальше своего края.
+    /// Keeps the zoomed frame from moving past its edge.
     private func clamped(_ offset: CGSize, scale: CGFloat, size: CGSize, fitted: CGSize) -> CGSize {
         let limitX = max(0, (fitted.width * scale - size.width) / 2)
         let limitY = max(0, (fitted.height * scale - size.height) / 2)
@@ -184,7 +180,7 @@ struct ComparisonCanvas: View {
         baseOffset = offset
     }
 
-    // MARK: - Жесты
+    // MARK: - Gestures
 
     private func drag(size: CGSize, fitted: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 4)
@@ -224,13 +220,13 @@ struct ComparisonCanvas: View {
             }
     }
 
-    /// Двойное касание: увеличить до 100% в точке касания или вернуть весь кадр.
+    /// Zooms to 100% at the tap point or back to the whole frame.
     private func toggleZoom(at location: CGPoint, size: CGSize, fitted: CGSize, maxScale: CGFloat) {
         guard scale <= 1.01 else {
             setZoom(1, offset: .zero, size: size, fitted: fitted)
             return
         }
-        // Точка касания остаётся на месте: смещение от центра растёт вместе с увеличением.
+        // The tap point stays in place: its offset from the center grows with the zoom.
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let focus = CGSize(
             width: (center.x - location.x) * (maxScale - 1), height: (center.y - location.y) * (maxScale - 1))

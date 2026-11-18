@@ -1,27 +1,27 @@
 import Foundation
 import SpacelyCore
 
-/// Экран, который можно открыть по ссылке `spacely://…` или аргументом запуска `-SpacelyRoute …`.
+/// A screen that can be opened by a `spacely://…` link or the `-SpacelyRoute …` launch argument.
 ///
-/// Каждый маршрут полностью задаёт навигационное состояние, поэтому результат не зависит от того,
-/// что было открыто до этого. Это главный способ быстро попасть на нужный экран при разработке:
+/// Each route fully defines the navigation state, so the result doesn't depend on what was open before.
+/// It's the main way to jump to a screen during development:
 ///
-/// | Ссылка | Экран |
+/// | Link | Screen |
 /// | --- | --- |
-/// | `spacely://overview` | Обзор |
-/// | `spacely://pick` | Обзор и выбор файлов вручную (`PhotosPicker`) |
-/// | `spacely://onboarding` | Онбординг |
-/// | `spacely://browser/videos` | Список категории (`videos`, `large-videos`, `raw`, `screenshots`, `photos`) |
-/// | `spacely://compare/videos?item=<localIdentifier>` | Сравнение до/после поверх списка категории |
-/// | `spacely://settings` | Настройки |
-/// | `spacely://compress` | Шторка сжатия для ручного выбора |
-/// | `spacely://compress/videos` | Шторка сжатия поверх списка категории |
-/// | `spacely://progress` | Прогресс и результат сжатия |
+/// | `spacely://overview` | Overview |
+/// | `spacely://pick` | Overview with manual selection (`PhotosPicker`) |
+/// | `spacely://onboarding` | Onboarding |
+/// | `spacely://browser/videos` | Category list (`videos`, `large-videos`, `raw`, `screenshots`, `photos`) |
+/// | `spacely://compare/videos?item=<localIdentifier>` | Before/after comparison over the category list |
+/// | `spacely://settings` | Settings |
+/// | `spacely://compress` | Compression setup for a manual selection |
+/// | `spacely://compress/videos` | Compression setup over the category list |
+/// | `spacely://progress` | Compression progress and result |
 ///
-/// Быстрые действия на иконке приложения (`UIApplicationShortcutItems` в `Project.swift`) — тоже ссылки.
+/// Home Screen quick actions (`UIApplicationShortcutItems` in `Project.swift`) are links too.
 public enum AppRoute: Equatable, Sendable {
     case overview
-    /// «Выбрать вручную» на обзоре: `PhotosPicker`, если есть доступ к галерее.
+    /// `PhotosPicker` on the overview, if there's library access.
     case manualSelection
     case onboarding
     case browser(MediaCategory)
@@ -30,7 +30,7 @@ public enum AppRoute: Equatable, Sendable {
     case compressionSetup(MediaCategory?)
     case compressionRun
 
-    /// Разбирает компоненты пути: `["browser", "videos"]` + query.
+    /// `["browser", "videos"]` + query.
     init?(components: [String], query: [String: String]) {
         guard let head = components.first else {
             self = .overview
@@ -65,7 +65,7 @@ public enum AppRoute: Equatable, Sendable {
         }
     }
 
-    /// Ссылка на маршрут — обратная операция к разбору.
+    /// The inverse of parsing.
     public var url: URL {
         var components = URLComponents()
         components.scheme = DeepLink.scheme
@@ -95,10 +95,10 @@ public enum AppRoute: Equatable, Sendable {
     }
 }
 
-/// Всё, что приложение умеет открыть по ссылке: маршруты и отладочные команды.
+/// Routes and debug commands.
 public enum DeepLink: Equatable, Sendable {
     case route(AppRoute)
-    /// `spacely://debug/state` — печатает текущее состояние `AppFeature` в stdout (только Debug).
+    /// `spacely://debug/state` prints the current `AppFeature` state to stdout (Debug only).
     case dumpState
 
     public static let scheme = AppLink.scheme
@@ -116,7 +116,7 @@ public enum DeepLink: Equatable, Sendable {
         self.init(components: parts, query: query)
     }
 
-    /// Принимает и полную ссылку (`spacely://browser/videos`), и короткую запись (`browser/videos`).
+    /// Accepts both a full link (`spacely://browser/videos`) and a short form (`browser/videos`).
     public init?(string: String) {
         let full = string.contains("://") ? string : "\(Self.scheme)://\(string)"
         guard let url = URL(string: full) else { return nil }

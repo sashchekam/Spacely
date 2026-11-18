@@ -2,39 +2,34 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Шторка настроек сжатия: пресеты, «Дополнительно», «Заменить / Копия», прогноз.
+/// Compression setup sheet.
 ///
-/// Файлы приходят из списка категории (выбор пользователя), из ручного выбора (`PhotosPicker`, по
-/// `localIdentifier`) или — для маршрута `compress/<категория>` — самые крупные рекомендуемые файлы категории
-/// (не больше `CompressionRules.maxBatchSize`).
-/// Настройки по умолчанию — из настроек пользователя; изменения действуют только на эту пачку.
+/// Files come from the category list (the user's selection), from manual selection (`PhotosPicker`, by
+/// `localIdentifier`) or, for the `compress/<category>` route, the category's largest recommended files (at most
+/// `CompressionRules.maxBatchSize`). Defaults come from user settings; changes apply to this batch only.
 @Reducer
 public struct CompressionSetupFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
-        /// Категория, из которой открыта шторка; `nil` — ручной выбор.
+        /// `nil` for manual selection.
         public var category: MediaCategory?
-        /// Ручной выбор: какие файлы найти у сканера.
+        /// Manual selection: which files to look up in the scanner.
         public var requestedIDs: [String]?
-        /// Что выбрано; `nil` — сканер ещё не прислал данные.
+        /// `nil` until the scanner sends data.
         public var items: [MediaItem]?
-        /// Ручной выбор: сколько файлов не нашлось в галерее (например, при ограниченном доступе).
+        /// Manual selection: files not found in the library (e.g. with limited access).
         public var missingCount = 0
         public var settings: CompressionSettings
         public var saveMode: SaveMode
-        /// Открыт экран «Дополнительно».
         public var showsAdvanced = false
-        /// Файлы ставятся в очередь.
         public var isStarting = false
-        /// Очередь не приняла пачку.
         public var errorMessage: String?
-        /// Шторка открыта из списка: на iPad её файлы следуют за выбором в списке.
+        /// Opened from the list: on iPad its files follow the list's selection.
         public var followsBrowserSelection: Bool
 
         /// - Parameters:
-        ///   - category: категория списка, из которого открыта шторка.
-        ///   - items: выбранные файлы; `nil` — рекомендуемые в `category` или `assetIDs`.
-        ///   - assetIDs: ручной выбор (`PhotosPicker`).
+        ///   - items: selected files; `nil` takes the recommended ones in `category` or `assetIDs`.
+        ///   - assetIDs: manual selection (`PhotosPicker`).
         public init(category: MediaCategory? = nil, items: [MediaItem]? = nil, assetIDs: [String]? = nil) {
             @Shared(.userSettings)
             var userSettings
@@ -46,12 +41,11 @@ public struct CompressionSetupFeature {
             self.followsBrowserSelection = category != nil && items != nil
         }
 
-        /// Файлы, которые очередь возьмёт с текущими настройками.
+        /// Files the queue will take with the current settings.
         public var acceptedItems: [MediaItem] {
             (items ?? []).filter { $0.queueRestriction(settings: settings) == nil }
         }
 
-        /// Пропускаемые файлы по причинам (GIF).
         public var skipped: [(restriction: QueueRestriction, count: Int)] {
             let restrictions = (items ?? []).compactMap { $0.queueRestriction(settings: settings) }
             return QueueRestriction.allCases.compactMap { restriction in
@@ -60,7 +54,7 @@ public struct CompressionSetupFeature {
             }
         }
 
-        /// Общий тип выбранных файлов для подписей «Сжать 12 видео»; `nil` — смешанный набор.
+        /// `nil` for a mixed set.
         public var kind: MediaKind? {
             MediaPhrases.commonKind(of: acceptedItems.map(\.kind))
         }
@@ -68,10 +62,9 @@ public struct CompressionSetupFeature {
         public var hasVideos: Bool { (items ?? []).contains { $0.kind == .video } }
         public var hasPhotos: Bool { (items ?? []).contains { $0.kind == .photo } }
 
-        /// Прогноз «7,5 ГБ → ≈ 1,2 ГБ» для текущих настроек.
         public var estimate: SavingsEstimate { estimate(with: settings) }
 
-        /// Прогноз, если выбрать пресет (кодек и переключатели сохраняются).
+        /// Codec and toggles are kept.
         public func estimate(for preset: CompressionPreset) -> SavingsEstimate {
             var presetSettings = settings
             presetSettings.apply(preset)
@@ -81,7 +74,8 @@ public struct CompressionSetupFeature {
         private func estimate(with settings: CompressionSettings) -> SavingsEstimate {
             let estimator = SavingsEstimator(settings: settings)
             return acceptedItems.reduce(SavingsEstimate(originalSize: 0, estimatedSize: 0)) { total, item in
-                // Несжимаемый по прогнозу файл очередь отметит «Уже оптимален» — он остаётся как есть.
+                // A file that isn't compressible per the estimate is marked "Already optimal" by the queue and stays as
+                // is.
                 let estimate =
                     estimator.estimate(for: item)
                     ?? SavingsEstimate(originalSize: item.fileSize, estimatedSize: item.fileSize)
@@ -91,19 +85,15 @@ public struct CompressionSetupFeature {
             }
         }
 
-        /// HDR-видео, которые H.264 переведёт в SDR.
         public var hdrToSDRCount: Int {
             guard settings.video.codec == .h264 else { return 0 }
             return acceptedItems.filter { $0.kind == .video && $0.traits.contains(.hdr) }.count
         }
 
-        /// RAW-файлы: возможности RAW-обработки будут потеряны.
         public var rawCount: Int { acceptedItems.filter { $0.photoFormat == .raw }.count }
 
-        /// Файлы с правками в «Фото»: правки «впекаются».
         public var editedCount: Int { acceptedItems.filter { $0.traits.contains(.edited) }.count }
 
-        /// Замедленные видео: эффект замедления «впекается», участок замедления больше не изменить.
         public var slowMotionCount: Int {
             acceptedItems.filter { $0.kind == .video && $0.traits.contains(.slowMotion) }.count
         }
@@ -113,13 +103,13 @@ public struct CompressionSetupFeature {
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// Шторка появилась: взять файлы у сканера, если их не передали.
+        /// Fetches files from the scanner if none were passed.
         case task
         case itemsLoaded([MediaItem], missingCount: Int)
-        /// Выбор в списке изменился (iPad: шторка в правой колонке рядом со списком).
+        /// iPad: the panel in the right column next to the list.
         case itemsChanged([MediaItem])
         case presetTapped(CompressionPreset)
-        /// «Дополнительно» → «Сбросить»: параметры пресета из настроек пользователя.
+        /// Restores the preset parameters from user settings.
         case resetAdvancedButtonTapped
         case advancedButtonTapped
         case cancelButtonTapped
@@ -129,7 +119,6 @@ public struct CompressionSetupFeature {
 
         @CasePathable
         public enum Delegate: Sendable {
-            /// Пачка в очереди — пора показать прогресс.
             case started
         }
     }
@@ -162,7 +151,7 @@ public struct CompressionSetupFeature {
                             let byID = Dictionary(
                                 scan.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                             let found = ids.compactMap { byID[$0] }
-                            // Пока сканер не дошёл до конца, файл может найтись позже.
+                            // The file may still turn up until the scanner finishes.
                             guard found.count == ids.count || scan.phase == .upToDate else { continue }
                             await send(.itemsLoaded(found, missingCount: ids.count - found.count))
                         }

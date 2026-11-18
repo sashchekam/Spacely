@@ -2,18 +2,16 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Настройки: значения по умолчанию, геолокация, исключения, статистика «Сэкономлено за всё время».
-///
-/// Изменения сразу сохраняются в `@Shared(.userSettings)` — обзор и списки пересчитывают суммы сами.
+/// Changes are saved to `@Shared(.userSettings)` right away; the overview and lists recompute totals themselves.
 @Reducer
 public struct SettingsFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
-        /// Редактируемая копия: элементы управления привязаны к ней, каждое изменение уходит в `userSettings`.
+        /// Controls bind to this copy; every change goes to `userSettings`.
         public var settings: UserSettings
         @Shared(.userSettings)
         public var userSettings
-        /// `nil` — ещё не загружена.
+        /// `nil` until loaded.
         public var statistics: CompressionStatistics?
 
         public init(statistics: CompressionStatistics? = nil) {
@@ -26,7 +24,6 @@ public struct SettingsFeature {
 
     public enum Action: BindableAction, Sendable {
         case binding(BindingAction<State>)
-        /// Экран появился: загрузить статистику.
         case task
         case statisticsLoaded(CompressionStatistics)
     }

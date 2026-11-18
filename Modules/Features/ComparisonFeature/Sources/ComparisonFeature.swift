@@ -2,26 +2,23 @@ import ComposableArchitecture
 import Foundation
 import SpacelyCore
 
-/// Сравнение до/после: оригинал слева от разделителя, результат сжатия справа, зум до 100%.
-///
-/// Результат — то, что сделает очередь с настройками пользователя по умолчанию; у видео — кадр короткого
-/// фрагмента вокруг выбранного момента (`ComparisonClient`). Прогноз размера — как в списке («≈»).
+/// The result is what the queue would make with the user's default settings; for a video, a frame from a short clip
+/// around the chosen moment (`ComparisonClient`).
 @Reducer
 public struct ComparisonFeature {
     @ObservableState
     public struct State: Equatable, Sendable {
-        /// `PHAsset.localIdentifier` сравниваемого файла.
         public var itemID: String
-        /// `nil` — сканер ещё не отдал файл.
+        /// `nil` until the scanner provides the file.
         public var item: MediaItem?
         public var frames: ComparisonFrames?
         public var isLoading = false
-        /// Файла нет в галерее (удалён или вне ограниченного доступа).
+        /// Deleted or outside limited access.
         public var isMissing = false
         public var errorMessage: String?
-        /// Положение разделителя, 0…1: левее — оригинал.
+        /// 0…1; the original is to the left.
         public var position = 0.5
-        /// Выбранный момент видео, с. Кадр пересчитывается, когда пользователь отпускает шкалу.
+        /// Seconds. The frame is recomputed when the user releases the scrubber.
         public var time: TimeInterval = 0
         @Shared(.userSettings)
         public var settings
@@ -36,23 +33,23 @@ public struct ComparisonFeature {
 
         public var compressionSettings: CompressionSettings { settings.compressionSettings }
 
-        /// Прогноз для всего файла с настройками по умолчанию.
+        /// For the whole file with default settings.
         public var estimate: SavingsEstimate? {
             item.flatMap { SavingsEstimator(settings: compressionSettings).estimate(for: $0) }
         }
 
-        /// «4K · 1,2 ГБ», «48 Мп · HEIC · 12 МБ».
+        /// "4K · 1,2 ГБ", "48 Мп · HEIC · 12 МБ".
         public var originalDescription: String? {
             item.map { ComparisonDescription.original($0) }
         }
 
-        /// «1080p · ≈ 180 МБ», «12 Мп · HEIC · ≈ 3 МБ».
+        /// "1080p · ≈ 180 МБ", "12 Мп · HEIC · ≈ 3 МБ".
         public var resultDescription: String? {
             guard let item else { return nil }
             return ComparisonDescription.result(item, settings: compressionSettings, estimate: estimate)
         }
 
-        /// Кадр показывает выбранный момент — иначе шкала «убежала» вперёд и кадр пересчитывается.
+        /// `false` when the scrubber has moved ahead and the frame is being recomputed.
         public var isFrameCurrent: Bool {
             guard let frames, item?.kind == .video else { return true }
             return abs(frames.time - time) < 0.05
@@ -64,7 +61,6 @@ public struct ComparisonFeature {
         case task
         case itemLoaded(MediaItem?)
         case framesLoaded(Result<ComparisonFrames, any Error>)
-        /// Пользователь отпустил шкалу видео — пора сжать фрагмент в новом месте.
         case timeCommitted
         case retryButtonTapped
     }
@@ -103,7 +99,7 @@ public struct ComparisonFeature {
                             await send(.itemLoaded(item))
                             return
                         }
-                        // Пока сканер не дошёл до конца, файл может найтись позже.
+                        // The file may still turn up until the scanner finishes.
                         if scan.phase == .upToDate {
                             await send(.itemLoaded(nil))
                             return
@@ -157,7 +153,6 @@ public struct ComparisonFeature {
     }
 }
 
-/// Подписи «Оригинал» и «После сжатия».
 enum ComparisonDescription {
     static func original(_ item: MediaItem) -> String {
         let size = item.fileSize.formatted(.byteCount(style: .file))
@@ -199,7 +194,7 @@ enum ComparisonDescription {
         }
     }
 
-    /// «4K», «1080p», «720p» — по короткой стороне.
+    /// By the short side.
     static func resolution(_ width: Int, _ height: Int) -> String {
         let short = min(width, height)
         switch short {
@@ -208,7 +203,7 @@ enum ComparisonDescription {
         }
     }
 
-    /// «12 Мп», «48 Мп» — с округлением вниз, как у Apple (8064 × 6048 = 48,8 Мп — «48 Мп»).
+    /// Rounded down, as Apple does (8064 × 6048 = 48.8 MP is "48 Мп").
     static func megapixels(_ width: Int, _ height: Int) -> String {
         let value = Double(width * height) / 1_000_000
         return String(localized: "\(Int(value.rounded(.down))) Мп", bundle: .module)
