@@ -21,9 +21,11 @@ enum AppDependencies {
                 if options.useMocks {
                     values.context = .preview
                     // Except the widget: mock totals go to the simulator's Home Screen, which makes them easy to check.
-                    // A regular launch overwrites the snapshot. The language is real too: it belongs to the process.
+                    // A regular launch overwrites the snapshot. The language and the build are real too: they belong to
+                    // the process.
                     values.widgetSnapshot = .live()
                     values.language = .live
+                    values.buildInfo = .live
                     if let access = options.mockAccess {
                         // Like the system: once the onboarding prompt is answered, access becomes full.
                         let current = LockIsolated(access)
@@ -45,6 +47,7 @@ enum AppDependencies {
             values.deviceStorage = .live
             values.widgetSnapshot = .live()
             values.language = .live
+            values.buildInfo = .live
             values.compressionHistory = .live(history: history)
             values.libraryScanner = .live(modelContainer: modelContainer, history: history)
             values.compressionQueue = .live(

@@ -73,6 +73,15 @@ let appTarget: Target = .target(
     // App/Shared holds the brand colors shared with the widgets.
     resources: ["App/Resources/**", "App/Shared/**"],
     entitlements: appGroupEntitlements,
+    scripts: [
+        // Runs on every build: the commit and the uncommitted changes can change without any input file changing.
+        .post(
+            script: #""$SRCROOT/scripts/build-stamp.sh""#,
+            name: "Build stamp",
+            outputPaths: ["$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BuildStamp.plist"],
+            basedOnDependencyAnalysis: false
+        )
+    ],
     dependencies: Module.allCases
         .filter { $0.layer != .testing }
         .map { .target(name: $0.name) }
@@ -86,6 +95,9 @@ let appTarget: Target = .target(
             "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
             "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
             "TARGETED_DEVICE_FAMILY": "1,2",
+            // The build stamp runs git, which reads the whole `.git` directory: the sandbox allows only declared
+            // input files.
+            "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
         ]) { _, new in new })
 )
 
