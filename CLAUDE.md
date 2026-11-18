@@ -144,7 +144,8 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   сканирования), только он и выше сохраняются на диск; `info` / `debug` — подробности; `error` — сбой, после которого
   работа продолжается; `fault` — чего быть не должно. Строки без пометки — `<private>`: числа, кодеки, причины —
   `.public`, идентификаторы ассетов и имена файлов — `.private(mask: .hash)`, ошибки —
-  `\(error.logSummary, privacy: .public)` (описания системных ошибок содержат пути). Сообщения — по-русски.
+  `\(error.logSummary, privacy: .public)` (описания системных ошибок содержат пути). Сообщения — на английском,
+  числа без форматирования по локали: байты, секунды (`\(elapsed / .seconds(1), format: .fixed(precision: 1)) s`).
 - Расчёты — в `SpacelyCore` на `MediaItem`, без PhotoKit: правила спецификации — `CompressionRules`,
   калибруемые коэффициенты — `CompressionTuning.default`. Сравнивай с примером из спецификации тестом.
 - `rawValue` перечислений и биты `MediaTraits`, помеченные «stored in SwiftData / user settings; don't change», не меняй.

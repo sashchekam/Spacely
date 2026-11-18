@@ -48,7 +48,7 @@ public struct ComparisonRenderer: Sendable {
             }
         } catch {
             if !(error is CancellationError) {
-                Logger.comparison.error("Сравнение не готово: \(error.logSummary, privacy: .public)")
+                Logger.comparison.error("Comparison failed: \(error.logSummary, privacy: .public)")
             }
             throw error
         }

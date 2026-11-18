@@ -29,7 +29,7 @@ struct LaunchOptions {
             if case .route(let route) = DeepLink(string: string) {
                 options.route = route
             } else {
-                Logger.navigation.error("Неизвестный маршрут в -SpacelyRoute: \(string, privacy: .public)")
+                Logger.navigation.error("Unknown route in -SpacelyRoute: \(string, privacy: .public)")
             }
         }
         #if DEBUG

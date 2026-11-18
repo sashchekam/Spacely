@@ -58,7 +58,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
                 }
             }
         } catch {
-            Logger.libraryWriter.error("Не удалось сохранить результат: \(error.logSummary, privacy: .public)")
+            Logger.libraryWriter.error("Couldn't save the result: \(error.logSummary, privacy: .public)")
             throw LibraryError.saveFailed(error.localizedDescription)
         }
 
@@ -83,7 +83,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
         } catch {
             let libraryError = Self.deletionError(error)
             if libraryError != .deletionDeclined {
-                Logger.libraryWriter.error("Не удалось удалить оригиналы: \(error.logSummary, privacy: .public)")
+                Logger.libraryWriter.error("Couldn't delete originals: \(error.logSummary, privacy: .public)")
             }
             throw libraryError
         }

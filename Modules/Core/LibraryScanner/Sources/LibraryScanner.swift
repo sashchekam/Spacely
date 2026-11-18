@@ -70,7 +70,7 @@ public actor LibraryScanner {
         do {
             try await cache.removeAll()
         } catch {
-            Logger.scanner.error("Не удалось очистить кэш сканера: \(error.logSummary, privacy: .public)")
+            Logger.scanner.error("Couldn't clear the scanner cache: \(error.logSummary, privacy: .public)")
         }
         startIfNeeded()
     }
@@ -142,7 +142,7 @@ public actor LibraryScanner {
     private func run() async {
         defer { task = nil }
         guard source.canRead else {
-            Logger.scanner.info("Нет доступа к галерее — сканирование не запущено")
+            Logger.scanner.info("No library access — scan not started")
             return
         }
         // Subscribe before reading changes, so anything happening during the scan arrives as a notification.
@@ -169,7 +169,7 @@ public actor LibraryScanner {
                 return
             } catch {
                 Logger.scanner.notice(
-                    "История изменений недоступна, сканирование с нуля: \(error.logSummary, privacy: .public)"
+                    "Change history unavailable, scanning from scratch: \(error.logSummary, privacy: .public)"
                 )
             }
         }
@@ -197,7 +197,7 @@ public actor LibraryScanner {
             tokens.save(changes.token)
         }
         if !changes.assetIDs.isEmpty {
-            Logger.scanner.info("Изменения галереи: \(found.count) обновлено, \(removed.count) удалено")
+            Logger.scanner.info("Library changes: \(found.count) updated, \(removed.count) removed")
         }
     }
 
@@ -233,7 +233,7 @@ public actor LibraryScanner {
         }
         let elapsed = ContinuousClock.now - start
         Logger.scanner.notice(
-            "Сканирование с нуля: \(ids.count) файлов за \(elapsed.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))), privacy: .public)"
+            "Full scan: \(ids.count) files in \(elapsed / .seconds(1), format: .fixed(precision: 1)) s"
         )
     }
 
@@ -243,7 +243,7 @@ public actor LibraryScanner {
         do {
             items = Dictionary(try await cache.items().map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         } catch {
-            Logger.scanner.error("Не удалось прочитать кэш сканера: \(error.logSummary, privacy: .public)")
+            Logger.scanner.error("Couldn't read the scanner cache: \(error.logSummary, privacy: .public)")
             items = [:]
         }
         compressedIDs = await loadCompressedIDs()
@@ -256,7 +256,7 @@ public actor LibraryScanner {
             try await cache.remove(ids: Array(removed))
             return true
         } catch {
-            Logger.scanner.error("Не удалось обновить кэш сканера: \(error.logSummary, privacy: .public)")
+            Logger.scanner.error("Couldn't update the scanner cache: \(error.logSummary, privacy: .public)")
             return false
         }
     }
@@ -265,7 +265,7 @@ public actor LibraryScanner {
         do {
             return try await history.compressedAssetIDs()
         } catch {
-            Logger.scanner.error("Не удалось прочитать историю сжатий: \(error.logSummary, privacy: .public)")
+            Logger.scanner.error("Couldn't read the compression history: \(error.logSummary, privacy: .public)")
             return compressedIDs
         }
     }

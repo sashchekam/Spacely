@@ -128,7 +128,7 @@ public struct AppFeature {
 
             case .openURL(let url):
                 guard let link = DeepLink(url: url) else {
-                    Logger.navigation.error("Неизвестная ссылка: \(url.absoluteString, privacy: .public)")
+                    Logger.navigation.error("Unknown link: \(url.absoluteString, privacy: .public)")
                     return .none
                 }
                 return .send(.deepLink(link))

@@ -95,7 +95,7 @@ public struct VideoCompressor: MediaCompressor {
         } catch {
             CompressionWorkspace.removeItem(at: outputURL)
             if !(error is CancellationError) {
-                Logger.videoCompressor.error("Сжатие не удалось: \(error.logSummary, privacy: .public)")
+                Logger.videoCompressor.error("Compression failed: \(error.logSummary, privacy: .public)")
             }
             throw error
         }
@@ -190,11 +190,11 @@ extension VideoCompressor {
         Logger.videoCompressor.info(
             """
             \(source.pixelWidth)×\(source.pixelHeight) \(source.frameRate ?? 0, format: .fixed(precision: 2)) fps \
-            \(source.videoBitrate ?? 0) бит/с\(source.isHDR ? " HDR" : "") → \
+            \(source.videoBitrate ?? 0) bps\(source.isHDR ? " HDR" : "") → \
             \(target.codec.rawValue, privacy: .public) \(target.pixelWidth)×\(target.pixelHeight) \
-            \(target.videoBitrate) бит/с; \(source.fileSize) → \(resultSize) байт \
-            (\(ratio * 100, format: .fixed(precision: 1))%, прогноз \(target.estimatedFileSize)) за \
-            \(elapsed.formatted(.units(allowed: [.seconds, .milliseconds])), privacy: .public)
+            \(target.videoBitrate) bps; \(source.fileSize) → \(resultSize) bytes \
+            (\(ratio * 100, format: .fixed(precision: 1))%, estimate \(target.estimatedFileSize)) in \
+            \(elapsed / .seconds(1), format: .fixed(precision: 2)) s
             """)
     }
 }

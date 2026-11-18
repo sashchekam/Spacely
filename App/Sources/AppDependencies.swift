@@ -81,11 +81,11 @@ enum AppDependencies {
         do {
             return try ModelContainer.spacely()
         } catch {
-            Logger.storage.fault("Хранилище недоступно, работаем в памяти: \(error.logSummary, privacy: .public)")
+            Logger.storage.fault("Store unavailable, falling back to memory: \(error.logSummary, privacy: .public)")
             do {
                 return try ModelContainer.spacely(inMemory: true)
             } catch {
-                fatalError("Не удалось создать хранилище даже в памяти: \(error)")
+                fatalError("Can't create even an in-memory store: \(error)")
             }
         }
     }

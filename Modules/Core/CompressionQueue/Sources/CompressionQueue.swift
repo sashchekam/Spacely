@@ -166,7 +166,7 @@ public actor CompressionQueue {
             throw error
         }
         self.items = Dictionary(accepted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        Logger.queue.notice("Новая пачка: \(accepted.count) из \(items.count) файлов")
+        Logger.queue.notice("New batch: \(accepted.count) of \(items.count) files")
         run()
         return newBatch
     }
@@ -175,7 +175,7 @@ public actor CompressionQueue {
     public func resume() async {
         await prepare()
         guard case .paused = status else { return }
-        Logger.queue.notice("Продолжение пачки")
+        Logger.queue.notice("Resuming the batch")
         run()
     }
 
@@ -190,7 +190,7 @@ public actor CompressionQueue {
             cancelled.append(current.jobs[index])
         }
         batch = current
-        Logger.queue.notice("Остановка: отменено \(cancelled.count), в работе \(self.running.count)")
+        Logger.queue.notice("Stopping: \(cancelled.count) cancelled, \(self.running.count) running")
         for job in running.values {
             job.task.cancel()
         }
@@ -211,7 +211,7 @@ public actor CompressionQueue {
             retried.append(current.jobs[index])
         }
         guard !retried.isEmpty else { return }
-        Logger.queue.notice("Повтор файлов с ошибкой: \(retried.count)")
+        Logger.queue.notice("Retrying failed files: \(retried.count)")
         batch = current
         for job in retried {
             await persist(job)
@@ -230,9 +230,9 @@ public actor CompressionQueue {
         do {
             try await history.markOriginalsDeleted(originalAssetIDs: ids)
         } catch {
-            Logger.queue.error("Не удалось отметить удалённые оригиналы: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't mark deleted originals: \(error.logSummary, privacy: .public)")
         }
-        Logger.queue.notice("Удалено оригиналов: \(ids.count)")
+        Logger.queue.notice("Originals deleted: \(ids.count)")
     }
 
     public func close() async {
@@ -245,7 +245,7 @@ public actor CompressionQueue {
         do {
             try await store.deleteBatch(id: current.id)
         } catch {
-            Logger.queue.error("Не удалось удалить пачку: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't delete the batch: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -274,9 +274,9 @@ public actor CompressionQueue {
             let cached = try await cache.items(ids: stored.jobs.map(\.assetID))
             items = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             Logger.queue.notice(
-                "Пачка с прошлого запуска: готово \(stored.finishedCount) из \(stored.jobs.count)")
+                "Batch from the previous launch: \(stored.finishedCount) of \(stored.jobs.count) done")
         } catch {
-            Logger.queue.error("Не удалось прочитать очередь: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't read the queue: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -289,7 +289,7 @@ public actor CompressionQueue {
         do {
             records = try await history.records(originalAssetIDs: unfinished, since: batch.createdAt)
         } catch {
-            Logger.queue.error("Не удалось прочитать историю: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't read the history: \(error.logSummary, privacy: .public)")
             return batch
         }
         let byOriginal = Dictionary(records.map { ($0.originalAssetID, $0) }) { first, second in
@@ -347,7 +347,7 @@ public actor CompressionQueue {
     /// Running files are cancelled and go back to the queue.
     private func pause(_ reason: CompressionQueueState.PauseReason) {
         guard status == .running else { return }
-        Logger.queue.notice("Пауза: \(String(describing: reason), privacy: .public)")
+        Logger.queue.notice("Paused: \(String(describing: reason), privacy: .public)")
         status = .paused(reason)
         for job in running.values {
             job.task.cancel()
@@ -406,10 +406,11 @@ public actor CompressionQueue {
         let completed = batch.completedJobs.count
         let optimal = batch.jobs.filter { $0.status == .alreadyOptimal }.count
         let failed = batch.failedJobs.count
-        let saved = batch.savedBytes.formatted(.byteCount(style: .file))
         Logger.queue.notice(
-            "Пачка завершена: сжато \(completed), уже оптимальны \(optimal), ошибок \(failed), экономия \(saved, privacy: .public)"
-        )
+            """
+            Batch finished: \(completed) compressed, \(optimal) already optimal, \(failed) failed, \
+            \(batch.savedBytes) bytes saved
+            """)
     }
 
     private func updateActivity() {
@@ -515,7 +516,7 @@ public actor CompressionQueue {
             if Task.isCancelled { return .interrupted }
             Logger.queue.error(
                 """
-                Файл \(job.assetID, privacy: .private(mask: .hash)) не сжат (\(job.kind.rawValue, privacy: .public)): \
+                File \(job.assetID, privacy: .private(mask: .hash)) (\(job.kind.rawValue, privacy: .public)) not compressed: \
                 \(error.logSummary, privacy: .public)
                 """)
             job.status = .failed
@@ -587,7 +588,7 @@ public actor CompressionQueue {
                     originalAssetID: job.assetID, resultAssetID: resultID, kind: job.kind,
                     originalSize: job.originalSize, resultSize: resultSize, compressedAt: .now))
         } catch {
-            Logger.queue.error("Не удалось записать историю: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't write the history: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -628,7 +629,7 @@ public actor CompressionQueue {
         do {
             try await store.update(job)
         } catch {
-            Logger.queue.error("Не удалось сохранить задачу: \(error.logSummary, privacy: .public)")
+            Logger.queue.error("Couldn't save the job: \(error.logSummary, privacy: .public)")
         }
     }
 

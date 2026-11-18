@@ -52,7 +52,7 @@ actor WidgetSnapshotWriter {
             try store.save(WidgetSnapshotStore.Record(snapshot: snapshot, date: date, language: language))
             reload()
         } catch {
-            Logger.widget.error("Снимок для виджетов не записан: \(error.logSummary, privacy: .public)")
+            Logger.widget.error("Widget snapshot not written: \(error.logSummary, privacy: .public)")
         }
     }
 }

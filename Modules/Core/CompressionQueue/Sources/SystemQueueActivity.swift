@@ -103,7 +103,7 @@ public final class SystemQueueActivity: QueueActivity {
     /// The task must end right away, otherwise iOS terminates the process.
     private func expire() {
         guard isActive else { return }
-        Logger.queue.notice("Время в фоне кончилось — очередь на паузе")
+        Logger.queue.notice("Background time expired — the queue is paused")
         onExpiration?()
         isActive = false
         onExpiration = nil
@@ -140,7 +140,7 @@ public final class SystemQueueActivity: QueueActivity {
             MainActor.assumeIsolated { self.continuedTaskLaunched(task, id: id) }
         }
         guard registered else {
-            Logger.queue.error("Не удалось зарегистрировать фоновую задачу \(id, privacy: .public)")
+            Logger.queue.error("Couldn't register background task \(id, privacy: .public)")
             return false
         }
         let request = BGContinuedProcessingTaskRequest(identifier: id, title: title, subtitle: subtitle)
@@ -151,7 +151,8 @@ public final class SystemQueueActivity: QueueActivity {
             try BGTaskScheduler.shared.submit(request)
         } catch {
             Logger.queue.notice(
-                "Фоновая задача не запущена, работаем как на iOS 17–25: \(error.logSummary, privacy: .public)")
+                "Background task not started, falling back to iOS 17–25 behavior: \(error.logSummary, privacy: .public)"
+            )
             return false
         }
         continuedTaskID = id

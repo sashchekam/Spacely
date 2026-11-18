@@ -35,11 +35,11 @@ public struct WidgetSnapshotStore: Sendable {
     public static let shared: WidgetSnapshotStore = {
         guard let group = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String else {
             Logger.widget.error(
-                "В Info.plist нет \(appGroupInfoKey, privacy: .public) — снимок для виджетов не хранится")
+                "No \(appGroupInfoKey, privacy: .public) in Info.plist — the widget snapshot isn't stored")
             return WidgetSnapshotStore(fileURL: nil)
         }
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
-            Logger.widget.error("Нет контейнера \(group, privacy: .public) — проверь entitlement App Group")
+            Logger.widget.error("No container for \(group, privacy: .public) — check the App Group entitlement")
             return WidgetSnapshotStore(fileURL: nil)
         }
         return WidgetSnapshotStore(fileURL: container.appending(path: "WidgetSnapshot.json"))
@@ -50,7 +50,7 @@ public struct WidgetSnapshotStore: Sendable {
         do {
             return try JSONDecoder().decode(Record.self, from: data)
         } catch {
-            Logger.widget.error("Снимок для виджетов не читается: \(error.logSummary, privacy: .public)")
+            Logger.widget.error("Widget snapshot unreadable: \(error.logSummary, privacy: .public)")
             return nil
         }
     }

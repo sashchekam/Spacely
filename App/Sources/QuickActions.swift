@@ -12,7 +12,7 @@ enum QuickActions {
     @discardableResult
     static func perform(_ item: UIApplicationShortcutItem) -> Bool {
         guard case .route(let route)? = DeepLink(string: item.type) else {
-            Logger.navigation.error("Неизвестное быстрое действие: \(item.type, privacy: .public)")
+            Logger.navigation.error("Unknown quick action: \(item.type, privacy: .public)")
             return false
         }
         SpacelyApp.store.send(.deepLink(.route(route)))
