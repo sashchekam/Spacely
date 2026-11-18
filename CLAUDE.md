@@ -31,6 +31,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - скил **new-feature** — чек-лист нового TCA- или Core-модуля;
 - `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`); `run --lang de` — язык интерфейса
   (`-AppleLanguages`), без флага — язык симулятора или выбранный в настройках приложения;
+- `scripts/sim.sh oslog [-c категория] [--last 10m] [--debug] [-f]` — unified log приложения и виджета
+  (`Logger.<категория>`), без записей юнит-тестов; `-c queue` — часть имени категории, `-f` — в реальном времени.
+  stdout приложения (`scripts/sim.sh log`) — только дамп `state` и `--log-actions`;
 - `scripts/xcstrings.py` — уход за каталогами строк, его вызывает `scripts/sim.sh build` после `xcstringstool sync`:
   `fill-source` даёт каждому ключу явное русское значение, `check` печатает строки без перевода на какой-либо язык;
 - `scripts/lint.sh [--fix] [--all | файл…]` — линтер: SwiftLint с правилами проекта из `.swiftlint.yml`, по умолчанию
@@ -89,6 +92,7 @@ scripts/sim.sh test [Модуль] [-o 17.0]
 scripts/sim.sh run -r browser/videos --mock && scripts/sim.sh shot
 scripts/sim.sh uitest [Класс/метод]
 scripts/sim.sh integration [Suite/тест] [-o 17.0]   # PhotoKit: загрузка оригинала, запись, удаление
+scripts/sim.sh oslog [-c queue] [--last 10m] [-f]  # логи приложения (unified log)
 tuist inspect dependencies --only implicit   # неявные импорты между модулями
 scripts/lint.sh [--all]               # линтер: изменённые файлы или весь проект
 scripts/lint.sh --fix [--all]         # форматирование (swift-format) + автоисправление, затем проверка
@@ -135,6 +139,12 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   обёртка свойства и любой другой атрибут свойства (`@State`, `@Dependency`, `@Attribute(.unique)`, `@MainActor`) —
   на строке над `var`/`let`. Атрибуты функций и типов (`@Test func`, `@Model final class`) правило не трогает.
 - Размеры — `.formatted(.byteCount(style: .file))`, прогноз всегда со знаком «≈».
+- Логи — `Logger.<категория>` из `SpacelyCore` (`Logging/Logger+Spacely.swift`); новая категория — там же, `print`
+  и свой `Logger(subsystem:)` запрещает линтер. Уровни: `notice` — вехи (пачка началась, закончилась, пауза, итог
+  сканирования), только он и выше сохраняются на диск; `info` / `debug` — подробности; `error` — сбой, после которого
+  работа продолжается; `fault` — чего быть не должно. Строки без пометки — `<private>`: числа, кодеки, причины —
+  `.public`, идентификаторы ассетов и имена файлов — `.private(mask: .hash)`, ошибки —
+  `\(error.logSummary, privacy: .public)` (описания системных ошибок содержат пути). Сообщения — по-русски.
 - Расчёты — в `SpacelyCore` на `MediaItem`, без PhotoKit: правила спецификации — `CompressionRules`,
   калибруемые коэффициенты — `CompressionTuning.default`. Сравнивай с примером из спецификации тестом.
 - `rawValue` перечислений и биты `MediaTraits`, помеченные «stored in SwiftData / user settings; don't change», не меняй.
@@ -180,7 +190,9 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   `includeHiddenAssets` — созданный скрытым ассет больше не найти по `localIdentifier`.
 - В таргетах с MainActor по умолчанию (`App`, `DesignSystem`) замыкание `performChanges` наследует MainActor,
   а PhotoKit вызывает его на своей очереди — падение `dispatch_assert_queue`. Такой код — в `nonisolated`-функциях.
-- Логи Core-модулей (`os.Logger`, subsystem `Spacely`) идут в unified log, а не в stdout — см. скил simulator.
+- Логи (`Logger.<категория>`, subsystem `Spacely`) идут в unified log, а не в stdout — `scripts/sim.sh oslog`.
+  Юнит-тесты пишут в ту же подсистему из процесса `xctest` — `oslog` их отбрасывает. Длинное сообщение unified log
+  обрезает, поэтому дамп состояния печатается в stdout (`// swiftlint:disable:next no_print`).
 - `HistoryStore` — один экземпляр на процесс (`AppDependencies`): очередь пишет в него, сканер слушает его `changes()`
   и помечает результаты «Уже сжато». Сканер с отдельным экземпляром не узнает о новых файлах до изменения галереи.
 - Очередь (`CompressionQueue`) публикует прогресс не чаще раза в 100 мс; в тестах — `publishInterval` поменьше.

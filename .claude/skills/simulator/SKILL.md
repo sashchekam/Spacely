@@ -16,6 +16,7 @@ scripts/sim.sh run -r browser/videos --mock      # собрать, устано�
 scripts/sim.sh shot browser                       # → .build/screenshots/browser.png, открыть через Read
 scripts/sim.sh open settings                      # другой экран (быстрый перезапуск без сборки)
 scripts/sim.sh state                              # дамп AppFeature.State (customDump) из stdout приложения
+scripts/sim.sh oslog --last 10m                   # логи приложения и виджета (unified log, Logger.<категория>)
 ```
 
 - Маршруты — `AppRoute` в `Modules/Features/AppFeature/Sources/AppRoute.swift`:
@@ -32,6 +33,9 @@ scripts/sim.sh state                              # дамп AppFeature.State (c
 - `--access limited|denied|notDetermined` (только с `--mock`) — другой доступ к галерее: баннер ограниченного
   доступа, заглушка «Нет доступа к фото», онбординг при первом запуске. `open` запоминает флаг.
 - `--log-actions` печатает каждое действие и diff состояния (`_printChanges`) — читать через `scripts/sim.sh log 100`.
+- Логи (`Logger.<категория>`: сканер, очередь, компрессор, запись, навигация, виджет) — в unified log, не в stdout:
+  `scripts/sim.sh oslog [-c scanner|queue|nav…] [--last 30m] [--debug] [-f]`. Записи юнит-тестов (`xctest`)
+  отброшены, процесс виджета виден. Вехи очереди и сканера — уровня `notice`, подробности по файлам — `info`.
 - Язык интерфейса: без флага приложение на языке симулятора (сейчас английский) или на выбранном в его настройках;
   `--lang ru|en|es|de|fr|zh-Hans` перекрывает и то и другое (`-AppleLanguages`), `open` запоминает флаг. Выбор в
   настройках хранится в `AppleLanguages` приложения; сбросить:
@@ -59,8 +63,7 @@ scripts/sim.sh devices                                                     # с�
   диалоге и ждёт сумму на обзоре. Доступ сохраняется: дальше `run -r overview` без `--mock` сканирует галерею.
 - Не оставляй системный диалог доступа висеть: если приложение перезапустить, пока он открыт, iOS 17 засчитает
   отказ. Сброс — `scripts/sim.sh privacy reset photos`.
-- Лог сканера (длительность сканирования, применённые изменения) пишется в unified log, не в stdout:
-  `xcrun simctl spawn booted log show --last 5m --info --style compact --predicate 'subsystem == "Spacely" AND process == "Spacely"'`.
+- Лог сканера (длительность сканирования, применённые изменения): `scripts/sim.sh oslog -c scanner`.
 - Изменения на лету: `scripts/sim.sh media <файл>` при открытом приложении → сумма на обзоре обновится.
 - Кэш сканера — SwiftData в контейнере приложения:
   `sqlite3 "$(xcrun simctl get_app_container booted app.spacely.Spacely data)/Library/Application Support/Spacely.store" "select * from ZCACHEDASSET"`.
