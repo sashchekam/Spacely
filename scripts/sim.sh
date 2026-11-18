@@ -17,6 +17,8 @@ STATE_FILE="$BUILD_DIR/sim-device"
 LAUNCH_FILE="$BUILD_DIR/sim-launch-flags"
 BUNDLE_ID="app.spacely.Spacely"
 SCHEME="Spacely"
+# UI tests: without the Russian test language of the main scheme (see Project.swift).
+UI_SCHEME="SpacelyUITests"
 APP_PATH="$DERIVED/Build/Products/Debug-iphonesimulator/Spacely.app"
 
 DEFAULT_DEVICE="${SPACELY_DEVICE:-iPhone 17 Pro}"
@@ -321,8 +323,8 @@ cmd_test() {
     rm -rf "$result"
     echo "Тесты ($scheme, iOS $os)…"
     local skip=()
-    # UI- и интеграционные тесты требуют доступа к галерее и идут отдельными командами.
-    [[ "$scheme" == "$SCHEME" ]] && skip=(-skip-testing:SpacelyUITests -skip-testing:SpacelyIntegrationTests)
+    # Интеграционные тесты требуют доступа к галерее и идут отдельной командой (UI-тесты — в своей схеме).
+    [[ "$scheme" == "$SCHEME" ]] && skip=(-skip-testing:SpacelyIntegrationTests)
     if ! xcodebuild test \
         -workspace "$ROOT/Spacely.xcworkspace" -scheme "$scheme" \
         -destination "platform=iOS Simulator,id=$udid" \
@@ -355,7 +357,7 @@ cmd_uitest() {
     echo "UI-тесты ($only) на $device, iOS ${os}…"
     local status=0
     xcodebuild test \
-        -workspace "$ROOT/Spacely.xcworkspace" -scheme "$SCHEME" \
+        -workspace "$ROOT/Spacely.xcworkspace" -scheme "$UI_SCHEME" \
         -destination "platform=iOS Simulator,id=$udid" \
         -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
         -skipMacroValidation -quiet -only-testing:"$only" >"$log" 2>&1 || status=$?

@@ -160,9 +160,14 @@ let integrationTestsTarget: Target = .target(
     ]
 )
 
+/// Unit and integration tests compare Russian strings, so they run in Russian whatever the simulator language is.
+let russianTests: TestActionOptions = .options(
+    language: .init(identifier: Constants.testLanguage), region: Constants.testRegion)
+
 let allTestTargets: [TestableTarget] =
-    Module.allCases.filter(\.hasTests).map { "\($0.name)Tests" }
-    + ["\(Constants.appName)UITests", "\(Constants.appName)IntegrationTests"]
+    Module.allCases.filter(\.hasTests).map { "\($0.name)Tests" } + ["\(Constants.appName)IntegrationTests"]
+
+let uiTestsSchemeName = "\(Constants.appName)UITests"
 
 let project = Project(
     name: Constants.appName,
@@ -178,8 +183,7 @@ let project = Project(
         .scheme(
             name: Constants.appName,
             buildAction: .buildAction(targets: [.target(Constants.appName)]),
-            testAction: .targets(
-                allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage), region: Constants.testRegion)),
+            testAction: .targets(allTestTargets, options: russianTests),
             runAction: .runAction(
                 configuration: .debug,
                 // The same flags scripts/sim.sh uses; enable them in Edit Scheme.
@@ -189,14 +193,20 @@ let project = Project(
                     .launchArgument(name: "-SpacelyLogActions YES", isEnabled: false),
                 ])
             )
-        )
+        ),
+        // A separate scheme without a test language: Xcode passes it to the app too, and it would override the language
+        // chosen in the app (`LanguageUITests`). The other UI tests launch the app in Russian themselves.
+        .scheme(
+            name: uiTestsSchemeName,
+            buildAction: .buildAction(targets: [.target(Constants.appName)]),
+            testAction: .targets([.testableTarget(target: .target(uiTestsTarget.name))])
+        ),
     ]
         + Module.allCases.filter(\.hasTests).map { module in
             .scheme(
                 name: module.name,
                 buildAction: .buildAction(targets: [.target(module.name)]),
-                testAction: .targets(
-                    ["\(module.name)Tests"], options: .options(language: .init(identifier: Constants.testLanguage), region: Constants.testRegion))
+                testAction: .targets(["\(module.name)Tests"], options: russianTests)
             )
         }
 )
