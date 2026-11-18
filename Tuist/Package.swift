@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.1
 import PackageDescription
 
 #if TUIST
@@ -14,7 +14,14 @@ import PackageDescription
 let package = Package(
     name: "SpacelyDependencies",
     dependencies: [
-        .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.26.2"),
+        // ComposableArchitecture2Deprecations warns about APIs that TCA 2.0 removes, so new code stays 2.0-ready.
+        // For a migration pass after a TCA update also add "ComposableArchitecture2DeprecationOverloads": it catches
+        // more (e.g. scoping to `\.destination` instead of `\.$destination`) but slows down type checking.
+        .package(
+            url: "https://github.com/pointfreeco/swift-composable-architecture",
+            from: "1.26.2",
+            traits: ["ComposableArchitecture2Deprecations"]
+        ),
         .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2"),
     ]
 )

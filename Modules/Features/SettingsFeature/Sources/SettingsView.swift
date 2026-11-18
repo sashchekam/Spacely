@@ -93,7 +93,7 @@ public struct SettingsView: View {
             }
         }
         .navigationTitle(Text("Настройки", bundle: .module))
-        .alert($store.scope(state: \.alert, action: \.alert))
+        .alert($store.scope(\.$alert, action: \.alert))
         .task { await store.send(.task).finish() }
     }
 

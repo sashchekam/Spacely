@@ -42,7 +42,7 @@ public struct OnboardingView: View {
                     .accessibilityIdentifier("onboarding.continue")
                 } else {
                     Button {
-                        store.send(.nextButtonTapped, animation: reduceMotion ? nil : .default)
+                        withAnimation(reduceMotion ? nil : .default) { _ = store.send(.nextButtonTapped) }
                     } label: {
                         Text("Продолжить", bundle: .module)
                             .frame(maxWidth: .infinity)

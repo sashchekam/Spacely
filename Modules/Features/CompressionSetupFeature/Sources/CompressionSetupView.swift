@@ -88,7 +88,7 @@ public struct CompressionSetupView: View {
         let isSelected = store.settings.preset == preset
         let output = store.state.estimate(for: preset).estimatedSize
         return Button {
-            store.send(.presetTapped(preset), animation: .snappy)
+            withAnimation(.snappy) { _ = store.send(.presetTapped(preset)) }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
@@ -413,7 +413,7 @@ private struct AdvancedSettingsView: View {
             }
             Section {
                 Button {
-                    store.send(.resetAdvancedButtonTapped, animation: .default)
+                    withAnimation(.default) { _ = store.send(.resetAdvancedButtonTapped) }
                 } label: {
                     Text("Сбросить", bundle: .module)
                 }

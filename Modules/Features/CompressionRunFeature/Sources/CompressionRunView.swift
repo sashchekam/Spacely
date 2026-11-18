@@ -526,7 +526,7 @@ private struct ResultContent: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("compressionRun.deleted")
                 Button {
-                    store.send(.cleanupStepsButtonTapped, animation: .default)
+                    withAnimation(.default) { _ = store.send(.cleanupStepsButtonTapped) }
                 } label: {
                     Group {
                         if store.showsCleanupSteps {

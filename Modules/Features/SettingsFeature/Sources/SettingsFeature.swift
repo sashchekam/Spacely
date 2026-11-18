@@ -68,11 +68,10 @@ public struct SettingsFeature {
 
     public var body: some ReducerOf<Self> {
         BindingReducer()
-            .onChange(of: \.settings) { _, settings in
-                Reduce { state, _ in
-                    state.$userSettings.withLock { $0 = settings }
-                    return .none
-                }
+            .onChange(of: \.settings) { _, state in
+                let settings = state.settings
+                state.$userSettings.withLock { $0 = settings }
+                return .none
             }
         Reduce { state, action in
             switch action {

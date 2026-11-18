@@ -88,7 +88,7 @@ public struct AppView: View {
     }
 
     private var onboardingStore: StoreOf<OnboardingFeature>? {
-        store.scope(state: \.destination?.onboarding, action: \.destination.onboarding)
+        store.scope(\.destination?.onboarding, action: \.destination.onboarding)
     }
 
     private var isOnboardingShown: Bool {
@@ -107,7 +107,7 @@ public struct AppView: View {
 
     /// All modals except onboarding. iPad (regular): the setup panel lives in the right column, not in a sheet.
     private var sheetBinding: Binding<StoreOf<AppFeature.Destination>?> {
-        let destination = $store.scope(state: \.destination, action: \.destination)
+        let destination = $store.scope(\.$destination, action: \.destination)
         let isRegular = isRegular
         return Binding {
             guard let store = destination.wrappedValue else { return nil }
@@ -126,8 +126,8 @@ public struct AppView: View {
     // MARK: - iPhone and narrow windows
 
     private var stackLayout: some View {
-        NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
-            OverviewView(store: store.scope(state: \.overview, action: \.overview))
+        NavigationStack(path: $store.scope(\.path, action: \.path)) {
+            OverviewView(store: store.scope(\.overview, action: \.overview))
         } destination: { store in
             PathView(store: store)
         }
@@ -137,12 +137,12 @@ public struct AppView: View {
 
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            OverviewView(store: store.scope(state: \.overview, action: \.overview), layout: .sidebar)
+            OverviewView(store: store.scope(\.overview, action: \.overview), layout: .sidebar)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
         } content: {
             Group {
                 if let id = store.contentColumnID,
-                    let child = store.scope(state: \.path[id: id], action: \.path[id: id])
+                    let child = store.scope(\.path[id: id], action: \.path[id: id])
                 {
                     PathView(store: child)
                 } else {
@@ -158,10 +158,10 @@ public struct AppView: View {
             .environment(\.isCompressionPanelVisible, store.destination?.is(\.compressionSetup) == true)
             .navigationSplitViewColumnWidth(min: 320, ideal: 460, max: 640)
         } detail: {
-            if let setup = store.scope(state: \.destination?.compressionSetup, action: \.destination.compressionSetup) {
+            if let setup = store.scope(\.destination?.compressionSetup, action: \.destination.compressionSetup) {
                 CompressionSetupView(store: setup)
             } else if let id = store.detailColumnID,
-                let child = store.scope(state: \.path[id: id], action: \.path[id: id])
+                let child = store.scope(\.path[id: id], action: \.path[id: id])
             {
                 PathView(store: child)
             } else {

@@ -77,7 +77,7 @@ public struct AppFeature {
     public init() { }
 
     public var body: some ReducerOf<Self> {
-        Scope(state: \.overview, action: \.overview) {
+        Scope(\.overview, action: \.overview) {
             OverviewFeature()
         }
         Reduce { state, action in

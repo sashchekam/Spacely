@@ -193,13 +193,11 @@ public struct MediaBrowserFeature {
 
     public var body: some ReducerOf<Self> {
         BindingReducer()
-            .onChange(of: \.sort) { _, sort in
-                Reduce { state, _ in
-                    if let entries = state.entries {
-                        state.entries = IdentifiedArray(uniqueElements: Self.sorted(Array(entries), by: sort))
-                    }
-                    return .none
+            .onChange(of: \.sort) { _, state in
+                if let entries = state.entries {
+                    state.entries = IdentifiedArray(uniqueElements: Self.sorted(Array(entries), by: state.sort))
                 }
+                return .none
             }
         Reduce { state, action in
             switch action {

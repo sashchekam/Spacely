@@ -180,15 +180,13 @@ public struct CompressionRunFeature {
             case .doneButtonTapped:
                 // An unfinished batch keeps compressing; the overview shows it.
                 let closes = state.isFinished
-                return .concatenate(
-                    .cancel(id: CancelID.updates),
-                    .run { [compressionQueue, dismiss] _ in
-                        if closes {
-                            await compressionQueue.close()
-                        }
-                        await dismiss()
+                return .run { [compressionQueue, dismiss] _ in
+                    Task.cancel(id: CancelID.updates)
+                    if closes {
+                        await compressionQueue.close()
                     }
-                )
+                    await dismiss()
+                }
             }
         }
     }

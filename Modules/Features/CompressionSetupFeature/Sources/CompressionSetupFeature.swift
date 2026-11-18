@@ -210,29 +210,25 @@ public struct CompressionSetupFeature {
                 let items = state.acceptedItems
                 let settings = state.settings
                 let saveMode = state.saveMode
-                return .concatenate(
-                    .cancel(id: CancelID.items),
-                    .run { [compressionQueue] send in
-                        do {
-                            _ = try await compressionQueue.enqueue(items, settings, saveMode)
-                            await send(.delegate(.started))
-                        } catch CompressionQueueError.batchInProgress {
-                            await send(
-                                .startFailed(String(localized: "Сначала завершите текущее сжатие", bundle: .module)))
-                        } catch CompressionQueueError.nothingToCompress {
-                            await send(.startFailed(String(localized: "Эти файлы пока не сжимаются", bundle: .module)))
-                        } catch CompressionQueueError.tooManyFiles {
-                            await send(
-                                .startFailed(
-                                    String(
-                                        localized:
-                                            "За раз можно сжать не больше \(CompressionRules.maxBatchSize) файлов",
-                                        bundle: .module)))
-                        } catch {
-                            await send(.startFailed(error.localizedDescription))
-                        }
+                return .run { [compressionQueue] send in
+                    Task.cancel(id: CancelID.items)
+                    do {
+                        _ = try await compressionQueue.enqueue(items, settings, saveMode)
+                        await send(.delegate(.started))
+                    } catch CompressionQueueError.batchInProgress {
+                        await send(.startFailed(String(localized: "Сначала завершите текущее сжатие", bundle: .module)))
+                    } catch CompressionQueueError.nothingToCompress {
+                        await send(.startFailed(String(localized: "Эти файлы пока не сжимаются", bundle: .module)))
+                    } catch CompressionQueueError.tooManyFiles {
+                        await send(
+                            .startFailed(
+                                String(
+                                    localized: "За раз можно сжать не больше \(CompressionRules.maxBatchSize) файлов",
+                                    bundle: .module)))
+                    } catch {
+                        await send(.startFailed(error.localizedDescription))
                     }
-                )
+                }
 
             case .startFailed(let message):
                 state.isStarting = false
