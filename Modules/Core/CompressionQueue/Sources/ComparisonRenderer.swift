@@ -19,8 +19,6 @@ public struct ComparisonRenderer: Sendable {
     /// Compressors must write their results here or to their own directory (those files are deleted as well).
     public var workspace: URL
 
-    private static let logger = Logger(subsystem: "Spacely", category: "Comparison")
-
     public init(
         loader: any OriginalLoader,
         photoCompressor: any MediaCompressor,
@@ -50,7 +48,7 @@ public struct ComparisonRenderer: Sendable {
             }
         } catch {
             if !(error is CancellationError) {
-                Self.logger.error("Сравнение не готово: \(String(describing: error), privacy: .public)")
+                Logger.comparison.error("Сравнение не готово: \(error.logSummary, privacy: .public)")
             }
             throw error
         }

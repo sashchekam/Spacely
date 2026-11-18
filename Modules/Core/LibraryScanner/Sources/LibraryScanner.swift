@@ -19,7 +19,6 @@ public actor LibraryScanner {
     private let history: HistoryStore
     private let tokens: ChangeTokenStorage
     private let batchSize: Int
-    private let logger = Logger(subsystem: "Spacely", category: "LibraryScanner")
 
     /// In-memory copy of the cache.
     private var items: [String: MediaItem] = [:]
@@ -71,7 +70,7 @@ public actor LibraryScanner {
         do {
             try await cache.removeAll()
         } catch {
-            logger.error("Не удалось очистить кэш сканера: \(String(describing: error), privacy: .public)")
+            Logger.scanner.error("Не удалось очистить кэш сканера: \(error.logSummary, privacy: .public)")
         }
         startIfNeeded()
     }
@@ -143,7 +142,7 @@ public actor LibraryScanner {
     private func run() async {
         defer { task = nil }
         guard source.canRead else {
-            logger.info("Нет доступа к галерее — сканирование не запущено")
+            Logger.scanner.info("Нет доступа к галерее — сканирование не запущено")
             return
         }
         // Subscribe before reading changes, so anything happening during the scan arrives as a notification.
@@ -169,8 +168,8 @@ public actor LibraryScanner {
                 publish(.upToDate)
                 return
             } catch {
-                logger.notice(
-                    "История изменений недоступна, сканирование с нуля: \(String(describing: error), privacy: .public)"
+                Logger.scanner.notice(
+                    "История изменений недоступна, сканирование с нуля: \(error.logSummary, privacy: .public)"
                 )
             }
         }
@@ -198,7 +197,7 @@ public actor LibraryScanner {
             tokens.save(changes.token)
         }
         if !changes.assetIDs.isEmpty {
-            logger.info("Изменения галереи: \(found.count) обновлено, \(removed.count) удалено")
+            Logger.scanner.info("Изменения галереи: \(found.count) обновлено, \(removed.count) удалено")
         }
     }
 
@@ -233,7 +232,7 @@ public actor LibraryScanner {
             tokens.save(token)
         }
         let elapsed = ContinuousClock.now - start
-        logger.info(
+        Logger.scanner.notice(
             "Сканирование с нуля: \(ids.count) файлов за \(elapsed.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))), privacy: .public)"
         )
     }
@@ -244,7 +243,7 @@ public actor LibraryScanner {
         do {
             items = Dictionary(try await cache.items().map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         } catch {
-            logger.error("Не удалось прочитать кэш сканера: \(String(describing: error), privacy: .public)")
+            Logger.scanner.error("Не удалось прочитать кэш сканера: \(error.logSummary, privacy: .public)")
             items = [:]
         }
         compressedIDs = await loadCompressedIDs()
@@ -257,7 +256,7 @@ public actor LibraryScanner {
             try await cache.remove(ids: Array(removed))
             return true
         } catch {
-            logger.error("Не удалось обновить кэш сканера: \(String(describing: error), privacy: .public)")
+            Logger.scanner.error("Не удалось обновить кэш сканера: \(error.logSummary, privacy: .public)")
             return false
         }
     }
@@ -266,7 +265,7 @@ public actor LibraryScanner {
         do {
             return try await history.compressedAssetIDs()
         } catch {
-            logger.error("Не удалось прочитать историю сжатий: \(String(describing: error), privacy: .public)")
+            Logger.scanner.error("Не удалось прочитать историю сжатий: \(error.logSummary, privacy: .public)")
             return compressedIDs
         }
     }

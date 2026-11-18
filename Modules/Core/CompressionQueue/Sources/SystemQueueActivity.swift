@@ -11,7 +11,6 @@ import os
 public final class SystemQueueActivity: QueueActivity {
     /// Info.plist allows `<bundle id>.compression.*`.
     private let identifierPrefix: String
-    private let logger = Logger(subsystem: "Spacely", category: "CompressionQueue")
 
     private var isActive = false
     private var onExpiration: (@Sendable () -> Void)?
@@ -104,7 +103,7 @@ public final class SystemQueueActivity: QueueActivity {
     /// The task must end right away, otherwise iOS terminates the process.
     private func expire() {
         guard isActive else { return }
-        logger.notice("Время в фоне кончилось — очередь на паузе")
+        Logger.queue.notice("Время в фоне кончилось — очередь на паузе")
         onExpiration?()
         isActive = false
         onExpiration = nil
@@ -141,7 +140,7 @@ public final class SystemQueueActivity: QueueActivity {
             MainActor.assumeIsolated { self.continuedTaskLaunched(task, id: id) }
         }
         guard registered else {
-            logger.error("Не удалось зарегистрировать фоновую задачу \(id, privacy: .public)")
+            Logger.queue.error("Не удалось зарегистрировать фоновую задачу \(id, privacy: .public)")
             return false
         }
         let request = BGContinuedProcessingTaskRequest(identifier: id, title: title, subtitle: subtitle)
@@ -151,8 +150,8 @@ public final class SystemQueueActivity: QueueActivity {
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            logger.notice(
-                "Фоновая задача не запущена, работаем как на iOS 17–25: \(String(describing: error), privacy: .public)")
+            Logger.queue.notice(
+                "Фоновая задача не запущена, работаем как на iOS 17–25: \(error.logSummary, privacy: .public)")
             return false
         }
         continuedTaskID = id

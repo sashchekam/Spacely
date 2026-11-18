@@ -78,7 +78,6 @@ public actor CompressionQueue {
     private let cache: ScanCacheStore
     private let services: Services
     private let configuration: Configuration
-    private let logger = Logger(subsystem: "Spacely", category: "CompressionQueue")
     private let progressEvents: AsyncStream<ProgressEvent>
     private let progressContinuation: AsyncStream<ProgressEvent>.Continuation
 
@@ -167,7 +166,7 @@ public actor CompressionQueue {
             throw error
         }
         self.items = Dictionary(accepted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        logger.info("Новая пачка: \(accepted.count) из \(items.count) файлов")
+        Logger.queue.notice("Новая пачка: \(accepted.count) из \(items.count) файлов")
         run()
         return newBatch
     }
@@ -176,6 +175,7 @@ public actor CompressionQueue {
     public func resume() async {
         await prepare()
         guard case .paused = status else { return }
+        Logger.queue.notice("Продолжение пачки")
         run()
     }
 
@@ -190,6 +190,7 @@ public actor CompressionQueue {
             cancelled.append(current.jobs[index])
         }
         batch = current
+        Logger.queue.notice("Остановка: отменено \(cancelled.count), в работе \(self.running.count)")
         for job in running.values {
             job.task.cancel()
         }
@@ -210,6 +211,7 @@ public actor CompressionQueue {
             retried.append(current.jobs[index])
         }
         guard !retried.isEmpty else { return }
+        Logger.queue.notice("Повтор файлов с ошибкой: \(retried.count)")
         batch = current
         for job in retried {
             await persist(job)
@@ -228,9 +230,9 @@ public actor CompressionQueue {
         do {
             try await history.markOriginalsDeleted(originalAssetIDs: ids)
         } catch {
-            logger.error("Не удалось отметить удалённые оригиналы: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось отметить удалённые оригиналы: \(error.logSummary, privacy: .public)")
         }
-        logger.info("Удалено оригиналов: \(ids.count)")
+        Logger.queue.notice("Удалено оригиналов: \(ids.count)")
     }
 
     public func close() async {
@@ -243,7 +245,7 @@ public actor CompressionQueue {
         do {
             try await store.deleteBatch(id: current.id)
         } catch {
-            logger.error("Не удалось удалить пачку: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось удалить пачку: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -271,10 +273,10 @@ public actor CompressionQueue {
             status = stored.isFinished ? .finished : .paused(.interrupted)
             let cached = try await cache.items(ids: stored.jobs.map(\.assetID))
             items = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            logger.info(
+            Logger.queue.notice(
                 "Пачка с прошлого запуска: готово \(stored.finishedCount) из \(stored.jobs.count)")
         } catch {
-            logger.error("Не удалось прочитать очередь: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось прочитать очередь: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -287,7 +289,7 @@ public actor CompressionQueue {
         do {
             records = try await history.records(originalAssetIDs: unfinished, since: batch.createdAt)
         } catch {
-            logger.error("Не удалось прочитать историю: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось прочитать историю: \(error.logSummary, privacy: .public)")
             return batch
         }
         let byOriginal = Dictionary(records.map { ($0.originalAssetID, $0) }) { first, second in
@@ -345,7 +347,7 @@ public actor CompressionQueue {
     /// Running files are cancelled and go back to the queue.
     private func pause(_ reason: CompressionQueueState.PauseReason) {
         guard status == .running else { return }
-        logger.notice("Пауза: \(String(describing: reason), privacy: .public)")
+        Logger.queue.notice("Пауза: \(String(describing: reason), privacy: .public)")
         status = .paused(reason)
         for job in running.values {
             job.task.cancel()
@@ -405,7 +407,7 @@ public actor CompressionQueue {
         let optimal = batch.jobs.filter { $0.status == .alreadyOptimal }.count
         let failed = batch.failedJobs.count
         let saved = batch.savedBytes.formatted(.byteCount(style: .file))
-        logger.info(
+        Logger.queue.notice(
             "Пачка завершена: сжато \(completed), уже оптимальны \(optimal), ошибок \(failed), экономия \(saved, privacy: .public)"
         )
     }
@@ -511,8 +513,11 @@ public actor CompressionQueue {
         } catch {
             // A failure caused by cancellation (e.g. a stopped encoder) is an interruption too, not a failure.
             if Task.isCancelled { return .interrupted }
-            logger.error(
-                "Файл не сжат (\(job.kind.rawValue, privacy: .public)): \(String(describing: error), privacy: .public)")
+            Logger.queue.error(
+                """
+                Файл \(job.assetID, privacy: .private(mask: .hash)) не сжат (\(job.kind.rawValue, privacy: .public)): \
+                \(error.logSummary, privacy: .public)
+                """)
             job.status = .failed
             job.failureMessage = CompressionJob.failureMessage(for: error)
             return .finished(job)
@@ -582,7 +587,7 @@ public actor CompressionQueue {
                     originalAssetID: job.assetID, resultAssetID: resultID, kind: job.kind,
                     originalSize: job.originalSize, resultSize: resultSize, compressedAt: .now))
         } catch {
-            logger.error("Не удалось записать историю: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось записать историю: \(error.logSummary, privacy: .public)")
         }
     }
 
@@ -623,7 +628,7 @@ public actor CompressionQueue {
         do {
             try await store.update(job)
         } catch {
-            logger.error("Не удалось сохранить задачу: \(String(describing: error), privacy: .public)")
+            Logger.queue.error("Не удалось сохранить задачу: \(error.logSummary, privacy: .public)")
         }
     }
 

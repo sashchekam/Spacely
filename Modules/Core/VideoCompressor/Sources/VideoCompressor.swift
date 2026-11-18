@@ -16,8 +16,6 @@ public struct VideoCompressor: MediaCompressor {
     /// Seconds: frame dropping and audio re-encoding shift the end by a fraction of a second.
     static let durationTolerance: Double = 0.25
 
-    private static let logger = Logger(subsystem: "Spacely", category: "VideoCompressor")
-
     public init(outputDirectory: URL = CompressionWorkspace.defaultDirectory, tuning: CompressionTuning = .default) {
         self.outputDirectory = outputDirectory
         self.tuning = tuning
@@ -97,7 +95,7 @@ public struct VideoCompressor: MediaCompressor {
         } catch {
             CompressionWorkspace.removeItem(at: outputURL)
             if !(error is CancellationError) {
-                Self.logger.error("Сжатие не удалось: \(String(describing: error), privacy: .public)")
+                Logger.videoCompressor.error("Сжатие не удалось: \(error.logSummary, privacy: .public)")
             }
             throw error
         }
@@ -189,7 +187,7 @@ extension VideoCompressor {
 
     private static func log(source: VideoSourceInfo, target: VideoTarget, resultSize: Int64, elapsed: Duration) {
         let ratio = Double(resultSize) / Double(max(source.fileSize, 1))
-        logger.info(
+        Logger.videoCompressor.info(
             """
             \(source.pixelWidth)×\(source.pixelHeight) \(source.frameRate ?? 0, format: .fixed(precision: 2)) fps \
             \(source.videoBitrate ?? 0) бит/с\(source.isHDR ? " HDR" : "") → \

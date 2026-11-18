@@ -11,7 +11,6 @@ import os
 /// saved as one asset from the still (`.photo`) and the paired video (`.pairedVideo`): Photos pairs them by the
 /// identifier in both files' metadata.
 public struct PhotoKitLibraryWriter: MediaLibraryWriter {
-    private static let logger = Logger(subsystem: "Spacely", category: "LibraryWriter")
 
     public init() { }
 
@@ -59,7 +58,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
                 }
             }
         } catch {
-            Self.logger.error("Не удалось сохранить результат: \(String(describing: error), privacy: .public)")
+            Logger.libraryWriter.error("Не удалось сохранить результат: \(error.logSummary, privacy: .public)")
             throw LibraryError.saveFailed(error.localizedDescription)
         }
 
@@ -84,7 +83,7 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
         } catch {
             let libraryError = Self.deletionError(error)
             if libraryError != .deletionDeclined {
-                Self.logger.error("Не удалось удалить оригиналы: \(String(describing: error), privacy: .public)")
+                Logger.libraryWriter.error("Не удалось удалить оригиналы: \(error.logSummary, privacy: .public)")
             }
             throw libraryError
         }

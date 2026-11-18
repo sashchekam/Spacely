@@ -34,11 +34,12 @@ public struct WidgetSnapshotStore: Sendable {
     /// From the current process's Info.plist.
     public static let shared: WidgetSnapshotStore = {
         guard let group = Bundle.main.object(forInfoDictionaryKey: appGroupInfoKey) as? String else {
-            logger.error("В Info.plist нет \(appGroupInfoKey, privacy: .public) — снимок для виджетов не хранится")
+            Logger.widget.error(
+                "В Info.plist нет \(appGroupInfoKey, privacy: .public) — снимок для виджетов не хранится")
             return WidgetSnapshotStore(fileURL: nil)
         }
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
-            logger.error("Нет контейнера \(group, privacy: .public) — проверь entitlement App Group")
+            Logger.widget.error("Нет контейнера \(group, privacy: .public) — проверь entitlement App Group")
             return WidgetSnapshotStore(fileURL: nil)
         }
         return WidgetSnapshotStore(fileURL: container.appending(path: "WidgetSnapshot.json"))
@@ -49,7 +50,7 @@ public struct WidgetSnapshotStore: Sendable {
         do {
             return try JSONDecoder().decode(Record.self, from: data)
         } catch {
-            logger.error("Снимок для виджетов не читается: \(error, privacy: .public)")
+            Logger.widget.error("Снимок для виджетов не читается: \(error.logSummary, privacy: .public)")
             return nil
         }
     }
@@ -59,5 +60,3 @@ public struct WidgetSnapshotStore: Sendable {
         try JSONEncoder().encode(record).write(to: fileURL, options: .atomic)
     }
 }
-
-let logger = Logger(subsystem: "Spacely", category: "WidgetData")

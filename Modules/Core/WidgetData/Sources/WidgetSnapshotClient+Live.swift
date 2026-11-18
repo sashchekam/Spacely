@@ -1,6 +1,7 @@
 import Foundation
 import SpacelyCore
 import WidgetKit
+import os
 
 extension WidgetSnapshotClient {
     /// Writes the snapshot to the App Group container and reloads widget timelines. Reloads while the app is on screen
@@ -51,7 +52,7 @@ actor WidgetSnapshotWriter {
             try store.save(WidgetSnapshotStore.Record(snapshot: snapshot, date: date, language: language))
             reload()
         } catch {
-            logger.error("Снимок для виджетов не записан: \(error, privacy: .public)")
+            Logger.widget.error("Снимок для виджетов не записан: \(error.logSummary, privacy: .public)")
         }
     }
 }
