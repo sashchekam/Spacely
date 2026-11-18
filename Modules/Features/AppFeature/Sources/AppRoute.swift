@@ -17,6 +17,7 @@ import SpacelyCore
 /// | `spacely://compress` | Compression setup for a manual selection |
 /// | `spacely://compress/videos` | Compression setup over the category list |
 /// | `spacely://progress` | Compression progress and result |
+/// | `spacely://debug` | Debug menu (Debug builds only) |
 ///
 /// Home Screen quick actions (`UIApplicationShortcutItems` in `Project.swift`) are links too.
 public enum AppRoute: Equatable, Sendable {
@@ -29,6 +30,8 @@ public enum AppRoute: Equatable, Sendable {
     case settings
     case compressionSetup(MediaCategory?)
     case compressionRun
+    /// Parsed only in Debug builds.
+    case debugMenu
 
     /// `["browser", "videos"]` + query.
     init?(components: [String], query: [String: String]) {
@@ -60,6 +63,10 @@ public enum AppRoute: Equatable, Sendable {
             self = .compressionSetup(category)
         case ("progress", 0):
             self = .compressionRun
+        #if DEBUG
+            case ("debug", 0):
+                self = .debugMenu
+        #endif
         default:
             return nil
         }
@@ -90,6 +97,8 @@ public enum AppRoute: Equatable, Sendable {
             if let category { components.path = "/\(category.rawValue)" }
         case .compressionRun:
             components.host = "progress"
+        case .debugMenu:
+            components.host = "debug"
         }
         return components.url!
     }

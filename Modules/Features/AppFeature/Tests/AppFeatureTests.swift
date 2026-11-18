@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import CompressionSetupFeature
+import DebugMenuFeature
 import Foundation
 import MediaBrowserFeature
 import SpacelyCore
@@ -244,6 +245,31 @@ struct AppFeatureTests {
             $0.path.pop(from: 0)
             $0.path[id: 1] = .settings(.init())
             $0.overview.selection = .settings
+        }
+    }
+
+    @Test func shakeOpensDebugMenuOverOpenScreen() async {
+        let store = TestStore(initialState: AppFeature.State(route: .compressionRun)) { AppFeature() }
+
+        await store.send(.deviceShaken) {
+            $0.debugMenu = DebugMenuFeature.State()
+        }
+        // Shaking again keeps the open menu.
+        await store.send(.deviceShaken)
+        await store.send(\.debugMenu.closeButtonTapped)
+        await store.receive(\.debugMenu.dismiss) {
+            $0.debugMenu = nil
+        }
+        #expect(store.state.destination == .compressionRun(.init()))
+    }
+
+    @Test func linkClosesDebugMenu() async {
+        let store = TestStore(initialState: AppFeature.State(route: .debugMenu)) { AppFeature() }
+        #expect(store.state.debugMenu != nil)
+
+        await store.send(.deepLink(.route(.compressionRun))) {
+            $0.debugMenu = nil
+            $0.destination = .compressionRun(.init())
         }
     }
 

@@ -2,6 +2,7 @@ import ComparisonFeature
 import ComposableArchitecture
 import CompressionRunFeature
 import CompressionSetupFeature
+import DebugMenuFeature
 import DesignSystem
 import MediaBrowserFeature
 import OnboardingFeature
@@ -62,18 +63,18 @@ public struct AppView: View {
             }
             .animation(reduceMotion ? .easeOut(duration: 0.25) : .smooth(duration: 0.45), value: isOnboardingShown)
         }
-        // One modifier for both the setup sheet and progress: "Compress" swaps one sheet for the other, and two
-        // separate `.sheet`s changing at once lose the second presentation.
-        .sheet(item: sheetBinding) { store in
-            switch store.case {
-            case .compressionSetup(let store):
-                CompressionSetupView(store: store)
-                    .presentationDetents([.medium, .large], selection: $setupDetent)
-            case .compressionRun(let store):
-                CompressionRunView(store: store)
-                    .interactiveDismissDisabled()
-            case .onboarding:
-                EmptyView()
+        // One modifier for every sheet at the root: "Compress" swaps the setup sheet for progress, a link replaces the
+        // debug menu with progress, and two separate `.sheet`s changing at once lose the second presentation.
+        .sheet(item: rootSheet) { sheet in
+            switch sheet {
+            case .destination(let store):
+                destinationSheet(store)
+                    // Over a sheet the debug menu is presented by that sheet: the root is already presenting one.
+                    .sheet(item: $store.scope(\.$debugMenu, action: \.debugMenu)) { store in
+                        DebugMenuView(store: store)
+                    }
+            case .debugMenu(let store):
+                DebugMenuView(store: store)
             }
         }
         .onOpenURL { url in
@@ -102,6 +103,39 @@ public struct AppView: View {
         case .revealing(.overview): .revealing(.overviewSummary)
         case .revealing(.onboarding): .revealing(.onboardingIllustration)
         case .revealing(.other): .revealing(nil)
+        }
+    }
+
+    /// A destination sheet, or the debug menu when there's none (otherwise it opens over that sheet).
+    private var rootSheet: Binding<RootSheet?> {
+        let destination = sheetBinding
+        let debugMenu = $store.scope(\.$debugMenu, action: \.debugMenu)
+        return Binding {
+            if let store = destination.wrappedValue {
+                return .destination(store)
+            }
+            return debugMenu.wrappedValue.map(RootSheet.debugMenu)
+        } set: { newValue in
+            guard newValue == nil else { return }
+            if destination.wrappedValue != nil {
+                destination.wrappedValue = nil
+            } else {
+                debugMenu.wrappedValue = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func destinationSheet(_ store: StoreOf<AppFeature.Destination>) -> some View {
+        switch store.case {
+        case .compressionSetup(let store):
+            CompressionSetupView(store: store)
+                .presentationDetents([.medium, .large], selection: $setupDetent)
+        case .compressionRun(let store):
+            CompressionRunView(store: store)
+                .interactiveDismissDisabled()
+        case .onboarding:
+            EmptyView()
         }
     }
 
@@ -180,6 +214,18 @@ public struct AppView: View {
             proxy.size.width >= 1100
         } action: { isWide in
             columnVisibility = isWide ? .all : .doubleColumn
+        }
+    }
+}
+
+private enum RootSheet: Identifiable {
+    case destination(StoreOf<AppFeature.Destination>)
+    case debugMenu(StoreOf<DebugMenuFeature>)
+
+    var id: ObjectIdentifier {
+        switch self {
+        case .destination(let store): ObjectIdentifier(store)
+        case .debugMenu(let store): ObjectIdentifier(store)
         }
     }
 }

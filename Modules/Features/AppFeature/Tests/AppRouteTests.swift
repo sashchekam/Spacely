@@ -16,6 +16,7 @@ struct AppRouteTests {
         .compressionSetup(nil),
         .compressionSetup(.raw),
         .compressionRun,
+        .debugMenu,
     ])
     func urlRoundTrips(route: AppRoute) {
         #expect(DeepLink(url: route.url) == .route(route))
@@ -43,7 +44,8 @@ struct AppRouteTests {
         }
     }
 
-    @Test func debugStateLinkIsAvailableInDebug() {
+    @Test func debugLinksAreAvailableInDebug() {
         #expect(DeepLink(string: "debug/state") == .dumpState)
+        #expect(DeepLink(string: "debug") == .route(.debugMenu))
     }
 }

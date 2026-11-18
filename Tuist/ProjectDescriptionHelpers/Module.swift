@@ -51,6 +51,7 @@ public enum Module: String, CaseIterable, Sendable {
     case compressionRunFeature = "CompressionRunFeature"
     case comparisonFeature = "ComparisonFeature"
     case settingsFeature = "SettingsFeature"
+    case debugMenuFeature = "DebugMenuFeature"
     case appFeature = "AppFeature"
     // Testing
     case testSupport = "TestSupport"
@@ -66,7 +67,7 @@ public enum Module: String, CaseIterable, Sendable {
             .ui
         case .onboardingFeature, .overviewFeature, .mediaBrowserFeature,
             .compressionSetupFeature, .compressionRunFeature, .comparisonFeature, .settingsFeature,
-            .appFeature:
+            .debugMenuFeature, .appFeature:
             .feature
         case .testSupport:
             .testing
@@ -86,7 +87,8 @@ public enum Module: String, CaseIterable, Sendable {
         case .designSystem:
             []
         case .onboardingFeature, .overviewFeature, .mediaBrowserFeature,
-            .compressionSetupFeature, .compressionRunFeature, .comparisonFeature, .settingsFeature:
+            .compressionSetupFeature, .compressionRunFeature, .comparisonFeature, .settingsFeature,
+            .debugMenuFeature:
             [.module(.spacelyCore), .module(.designSystem), .external(.composableArchitecture)]
         case .appFeature:
             // The only feature that knows about other features.

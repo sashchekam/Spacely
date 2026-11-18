@@ -2,6 +2,7 @@ import ComparisonFeature
 import ComposableArchitecture
 import CompressionRunFeature
 import CompressionSetupFeature
+import DebugMenuFeature
 import Foundation
 import MediaBrowserFeature
 import OnboardingFeature
@@ -38,6 +39,9 @@ public struct AppFeature {
         public var path = StackState<Path.State>()
         @Presents
         public var destination: Destination.State?
+        /// Not a `Destination`: it opens over whatever is on screen, including a sheet, without closing it.
+        @Presents
+        public var debugMenu: DebugMenuFeature.State?
         /// `nil` when there's none: launched with a route, or the splash is already gone.
         public var splash: Splash?
 
@@ -70,6 +74,9 @@ public struct AppFeature {
         case overview(OverviewFeature.Action)
         case path(StackActionOf<Path>)
         case destination(PresentationAction<Destination.Action>)
+        case debugMenu(PresentationAction<DebugMenuFeature.Action>)
+        /// Debug builds only (`UIWindow.motionEnded` in the app target).
+        case deviceShaken
         case openURL(URL)
         case deepLink(DeepLink)
         case splashFinished
@@ -141,6 +148,12 @@ public struct AppFeature {
                 state.splash = nil
                 return .none
 
+            case .deviceShaken:
+                if state.debugMenu == nil {
+                    state.debugMenu = DebugMenuFeature.State()
+                }
+                return .none
+
             case .deepLink(.dumpState):
                 var dump = ""
                 customDump(state, to: &dump)
@@ -149,12 +162,15 @@ public struct AppFeature {
                 // swiftlint:disable:next no_print
                 return .run { [dump] _ in print("[Spacely] AppFeature.State:\n\(dump)") }
 
-            case .overview, .path, .destination:
+            case .overview, .path, .destination, .debugMenu:
                 return .none
             }
         }
         .forEach(\.path, action: \.path)
         .ifLet(\.$destination, action: \.destination)
+        .ifLet(\.$debugMenu, action: \.debugMenu) {
+            DebugMenuFeature()
+        }
 
         Reduce { state, _ in
             // The sidebar highlight always follows the open screen.
@@ -176,6 +192,7 @@ extension AppFeature.State {
     mutating func apply(_ route: AppRoute) {
         let onboarding = destination?.onboarding
         destination = nil
+        debugMenu = nil
         overview.isPickerPresented = false
         switch route {
         case .overview:
@@ -203,6 +220,9 @@ extension AppFeature.State {
         case .compressionRun:
             path = StackState()
             destination = .compressionRun(CompressionRunFeature.State())
+        case .debugMenu:
+            path = StackState()
+            debugMenu = DebugMenuFeature.State()
         }
         // Until the user is asked for library access, onboarding stays on top of any screen (link, quick action):
         // without access screens are empty, and the overview itself requests onboarding only at launch.
