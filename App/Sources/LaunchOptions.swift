@@ -22,7 +22,7 @@ struct LaunchOptions {
     /// alongside the tests.
     var isTestHost = false
 
-    static var current: LaunchOptions {
+    static let current: LaunchOptions = {
         let defaults = UserDefaults.standard
         var options = LaunchOptions()
         if let string = defaults.string(forKey: "SpacelyRoute") {
@@ -40,5 +40,5 @@ struct LaunchOptions {
             options.isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #endif
         return options
-    }
+    }()
 }
