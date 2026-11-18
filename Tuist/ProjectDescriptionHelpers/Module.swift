@@ -45,6 +45,8 @@ public enum Module: String, CaseIterable, Sendable {
     case videoCompressor = "VideoCompressor"
     case libraryWriter = "LibraryWriter"
     case compressionQueue = "CompressionQueue"
+    /// Снимок сумм для виджетов в общем контейнере App Group: пишет приложение, читает расширение виджетов.
+    case widgetData = "WidgetData"
     // UI
     case designSystem = "DesignSystem"
     // Features
@@ -65,7 +67,7 @@ public enum Module: String, CaseIterable, Sendable {
     public var layer: Layer {
         switch self {
         case .spacelyCore, .persistence, .photoLibrary, .libraryScanner,
-            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue:
+            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue, .widgetData:
             .core
         case .designSystem:
             .ui
@@ -82,7 +84,7 @@ public enum Module: String, CaseIterable, Sendable {
         switch self {
         case .spacelyCore:
             [.external(.dependencies), .external(.dependenciesMacros), .external(.sharing)]
-        case .persistence, .photoLibrary, .photoCompressor, .videoCompressor, .libraryWriter:
+        case .persistence, .photoLibrary, .photoCompressor, .videoCompressor, .libraryWriter, .widgetData:
             [.module(.spacelyCore)]
         case .libraryScanner:
             [.module(.spacelyCore), .module(.persistence), .module(.photoLibrary)]

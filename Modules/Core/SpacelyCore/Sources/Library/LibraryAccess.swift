@@ -1,7 +1,9 @@
 import Foundation
 
 /// Доступ к галерее (`PHAuthorizationStatus` для `.readWrite`) глазами домена.
-public enum LibraryAccess: String, CaseIterable, Hashable, Sendable {
+///
+/// `rawValue` хранится в снимке для виджетов (`WidgetSnapshot`) — не меняй.
+public enum LibraryAccess: String, CaseIterable, Codable, Hashable, Sendable {
     /// Пользователя ещё не спрашивали — показываем онбординг.
     case notDetermined
     /// Полный доступ: сканируется вся галерея.

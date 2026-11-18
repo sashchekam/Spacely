@@ -30,19 +30,22 @@ extension DeviceStorageClient: TestDependencyKey {
         current: { DeviceStorage(totalCapacity: 128_000_000_000, availableCapacity: 16_000_000_000) }
     )
 
+    public static let live = DeviceStorageClient(current: { try DeviceStorage.current() })
+}
+
+extension DeviceStorage {
     /// `volumeTotalCapacity` и `volumeAvailableCapacityForImportantUsage` тома с домашней папкой
-    /// (required reason API «Disk space» E174.1 объявлен в `PrivacyInfo.xcprivacy`).
-    public static let live = DeviceStorageClient(
-        current: {
-            let values = try URL.homeDirectory.resourceValues(forKeys: [
-                .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
-            ])
-            return DeviceStorage(
-                totalCapacity: Int64(values.volumeTotalCapacity ?? 0),
-                availableCapacity: values.volumeAvailableCapacityForImportantUsage ?? 0
-            )
-        }
-    )
+    /// (required reason API «Disk space» объявлен в `PrivacyInfo.xcprivacy` приложения и виджетов).
+    /// Виджеты читают его сами — без клиента зависимостей.
+    public static func current() throws -> DeviceStorage {
+        let values = try URL.homeDirectory.resourceValues(forKeys: [
+            .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+        ])
+        return DeviceStorage(
+            totalCapacity: Int64(values.volumeTotalCapacity ?? 0),
+            availableCapacity: values.volumeAvailableCapacityForImportantUsage ?? 0
+        )
+    }
 }
 
 extension DependencyValues {

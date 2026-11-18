@@ -101,7 +101,7 @@ public enum DeepLink: Equatable, Sendable {
     /// `spacely://debug/state` — печатает текущее состояние `AppFeature` в stdout (только Debug).
     case dumpState
 
-    public static let scheme = "spacely"
+    public static let scheme = AppLink.scheme
 
     public init?(url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
