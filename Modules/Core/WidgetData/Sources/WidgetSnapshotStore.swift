@@ -8,10 +8,14 @@ public struct WidgetSnapshotStore: Sendable {
     public struct Record: Codable, Equatable, Sendable {
         public var snapshot: WidgetSnapshot
         public var date: Date
+        /// The language chosen in the app, `nil` to follow the system. The widget's process has its own preferences
+        /// and doesn't see the app's choice otherwise.
+        public var language: AppLanguage?
 
-        public init(snapshot: WidgetSnapshot, date: Date) {
+        public init(snapshot: WidgetSnapshot, date: Date, language: AppLanguage? = nil) {
             self.snapshot = snapshot
             self.date = date
+            self.language = language
         }
     }
 

@@ -30,8 +30,11 @@ enum WidgetAction: CaseIterable, Identifiable {
         category?.systemImage ?? "plus"
     }
 
-    var title: LocalizedStringResource {
-        category?.title ?? LocalizedStringResource("Выбрать вручную")
+    /// A resource resolves in its own locale rather than the environment's.
+    func title(locale: Locale) -> LocalizedStringResource {
+        var title = category?.title ?? LocalizedStringResource("Выбрать вручную")
+        title.locale = locale
+        return title
     }
 }
 
@@ -119,7 +122,7 @@ private struct SummaryPanel: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if snapshot.freeableBytes > 0 {
-                    Text("≈ \(snapshot.freeableBytes.formatted(.byteCount(style: .file)))")
+                    Text("≈ \(snapshot.freeableBytes, format: .byteCount(style: .file))")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.tint)
@@ -156,15 +159,17 @@ private struct SummaryPanel: View {
     @ViewBuilder
     private func footer(storage: DeviceStorage?, staleSince: Date?) -> some View {
         if let staleSince {
-            Text("Данные на \(staleSince.formatted(.dateTime.day().month()))")
+            Text("Данные на \(staleSince, format: .dateTime.day().month())")
         } else if let storage {
-            Text("Свободно \(storage.availableCapacity.formatted(.byteCount(style: .file)))")
+            Text("Свободно \(storage.availableCapacity, format: .byteCount(style: .file))")
         }
     }
 }
 
 private struct ActionList: View {
     let snapshot: WidgetSnapshot
+    @Environment(\.locale)
+    private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -187,14 +192,14 @@ private struct ActionList: View {
                 .background(Color.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .widgetAccentable()
                 .accessibilityHidden(true)
-            Text(action.title)
+            Text(action.title(locale: locale))
                 .font(.footnote.weight(.medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             if let category = action.category, snapshot.freeableBytes(in: category) > 0 {
                 // The amount wins over the title: a narrow widget truncates the category name, not the size.
-                Text("≈ \(snapshot.freeableBytes(in: category).formatted(.byteCount(style: .file)))")
+                Text("≈ \(snapshot.freeableBytes(in: category), format: .byteCount(style: .file))")
                     .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

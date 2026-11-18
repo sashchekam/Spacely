@@ -10,6 +10,7 @@ struct SavingsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: SavingsProvider()) { entry in
             SavingsWidgetView(entry: entry)
+                .environment(\.locale, entry.language?.locale() ?? .autoupdatingCurrent)
         }
         .configurationDisplayName(Text("Можно освободить"))
         .description(Text("Сколько места освободит сжатие фото и видео."))
@@ -22,6 +23,9 @@ struct SavingsEntry: TimelineEntry {
     var content: SavingsWidgetContent
     /// Read by the widget itself on every refresh; `nil` if it couldn't be read.
     var storage: DeviceStorage?
+    /// Chosen in the app; `nil` follows the system like the widget's process does. Text and numbers take it from the
+    /// environment's locale.
+    var language: AppLanguage?
 }
 
 extension SavingsEntry {
@@ -63,10 +67,12 @@ struct SavingsProvider: TimelineProvider {
 
     private func currentEntry() -> SavingsEntry {
         let now = Date.now
+        let record = WidgetSnapshotStore.shared.load()
         return SavingsEntry(
             date: now,
-            content: SavingsWidgetContent(record: WidgetSnapshotStore.shared.load(), now: now),
-            storage: try? DeviceStorage.current()
+            content: SavingsWidgetContent(record: record, now: now),
+            storage: try? DeviceStorage.current(),
+            language: record?.language
         )
     }
 }

@@ -45,6 +45,15 @@ public enum AppLanguage: String, CaseIterable, Codable, Hashable, Sendable {
         identifiers.lazy.compactMap(AppLanguage.init(matching:)).first ?? fallback
     }
 
+    /// `base` with this language: numbers and dates keep the user's region.
+    public func locale(region base: Locale = .current) -> Locale {
+        var language = Locale.Language.Components(identifier: rawValue)
+        language.region = base.region
+        var components = Locale.Components(locale: base)
+        components.languageComponents = language
+        return Locale(components: components)
+    }
+
     private static func maximal(_ identifier: String) -> Locale.Language {
         Locale.Language(identifier: Locale.Language(identifier: identifier).maximalIdentifier)
     }

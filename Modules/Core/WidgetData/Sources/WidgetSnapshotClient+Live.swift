@@ -5,13 +5,14 @@ import WidgetKit
 extension WidgetSnapshotClient {
     /// Writes the snapshot to the App Group container and reloads widget timelines. Reloads while the app is on screen
     /// don't count against the widget's daily budget, but aren't requested needlessly: the same snapshot is rewritten
-    /// at most every `WidgetSnapshotWriter.refreshInterval`, only to update the date.
+    /// at most every `WidgetSnapshotWriter.refreshInterval`, only to update the date, or when the app language changed.
     public static func live(
         store: WidgetSnapshotStore = .shared,
         now: @escaping @Sendable () -> Date = { Date() },
+        language: @escaping @Sendable () -> AppLanguage? = { LanguageClient.live.selected() },
         reload: @escaping @Sendable () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
     ) -> Self {
-        let writer = WidgetSnapshotWriter(store: store, now: now, reload: reload)
+        let writer = WidgetSnapshotWriter(store: store, now: now, language: language, reload: reload)
         return Self(update: { snapshot in await writer.update(snapshot) })
     }
 }
@@ -23,11 +24,16 @@ actor WidgetSnapshotWriter {
 
     private let store: WidgetSnapshotStore
     private let now: @Sendable () -> Date
+    private let language: @Sendable () -> AppLanguage?
     private let reload: @Sendable () -> Void
 
-    init(store: WidgetSnapshotStore, now: @escaping @Sendable () -> Date, reload: @escaping @Sendable () -> Void) {
+    init(
+        store: WidgetSnapshotStore, now: @escaping @Sendable () -> Date,
+        language: @escaping @Sendable () -> AppLanguage?, reload: @escaping @Sendable () -> Void
+    ) {
         self.store = store
         self.now = now
+        self.language = language
         self.reload = reload
     }
 
@@ -35,13 +41,14 @@ actor WidgetSnapshotWriter {
         // The overview cancels the previous snapshot when it sends a new one.
         guard !Task.isCancelled else { return }
         let date = now()
-        if let previous = store.load(), previous.snapshot == snapshot,
+        let language = language()
+        if let previous = store.load(), previous.snapshot == snapshot, previous.language == language,
             date.timeIntervalSince(previous.date) < Self.refreshInterval
         {
             return
         }
         do {
-            try store.save(WidgetSnapshotStore.Record(snapshot: snapshot, date: date))
+            try store.save(WidgetSnapshotStore.Record(snapshot: snapshot, date: date, language: language))
             reload()
         } catch {
             logger.error("Снимок для виджетов не записан: \(error, privacy: .public)")

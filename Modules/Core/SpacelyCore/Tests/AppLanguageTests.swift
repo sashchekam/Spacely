@@ -31,4 +31,11 @@ struct AppLanguageTests {
         #expect(AppLanguage.preferred(from: ["it-IT", "pt-BR"]) == .english)
         #expect(AppLanguage.preferred(from: []) == .english)
     }
+
+    @Test func localeKeepsTheRegion() {
+        let locale = AppLanguage.simplifiedChinese.locale(region: Locale(identifier: "en_US"))
+        #expect(locale.language.languageCode == .chinese)
+        #expect(locale.language.script == .hanSimplified)
+        #expect(locale.region == .unitedStates)
+    }
 }

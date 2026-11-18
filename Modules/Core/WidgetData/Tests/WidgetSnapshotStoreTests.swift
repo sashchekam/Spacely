@@ -80,6 +80,22 @@ struct WidgetSnapshotStoreTests {
         #expect(reloads.withLock { $0 } == 2)
     }
 
+    /// The language applies only after the app restarts, and the totals may stay the same.
+    @Test func changedLanguageReloadsWidgets() async {
+        let reloads = OSAllocatedUnfairLock(initialState: 0)
+        let language = OSAllocatedUnfairLock<AppLanguage?>(initialState: nil)
+        let client = WidgetSnapshotClient.live(
+            store: store, now: { start }, language: { language.withLock { $0 } },
+            reload: { reloads.withLock { $0 += 1 } })
+
+        await client.update(.preview)
+        language.withLock { $0 = .german }
+        await client.update(.preview)
+
+        #expect(store.load()?.language == .german)
+        #expect(reloads.withLock { $0 } == 2)
+    }
+
     @Test func cancelledUpdateIsSkipped() async {
         let reloads = OSAllocatedUnfairLock(initialState: 0)
         let client = WidgetSnapshotClient.live(store: store, now: { start }, reload: { reloads.withLock { $0 += 1 } })
