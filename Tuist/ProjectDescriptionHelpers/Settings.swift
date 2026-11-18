@@ -11,8 +11,10 @@ public enum Constants {
     public static let developmentRegion = "en"
     /// Interface languages; the same list as `AppLanguage` in SpacelyCore.
     public static let localizations = ["ru", "en", "es", "de", "fr", "zh-Hans"]
-    /// Tests compare Russian strings, so they run in Russian whatever the simulator language is.
+    /// Tests compare Russian strings, so they run in Russian whatever the simulator language is. The region matters too:
+    /// `LocalizedStringResource` resolves in the language of `Locale.current`.
     public static let testLanguage = "ru"
+    public static let testRegion = "RU"
     public static let urlScheme = "spacely"
     /// Reaches the code via the `SpacelyAppGroup` Info.plist key (`WidgetSnapshotStore.shared`).
     public static let appGroup = "group.\(bundleId)"

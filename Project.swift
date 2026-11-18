@@ -179,7 +179,7 @@ let project = Project(
             name: Constants.appName,
             buildAction: .buildAction(targets: [.target(Constants.appName)]),
             testAction: .targets(
-                allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage))),
+                allTestTargets, options: .options(language: .init(identifier: Constants.testLanguage), region: Constants.testRegion)),
             runAction: .runAction(
                 configuration: .debug,
                 // The same flags scripts/sim.sh uses; enable them in Edit Scheme.
@@ -196,7 +196,7 @@ let project = Project(
                 name: module.name,
                 buildAction: .buildAction(targets: [.target(module.name)]),
                 testAction: .targets(
-                    ["\(module.name)Tests"], options: .options(language: .init(identifier: Constants.testLanguage)))
+                    ["\(module.name)Tests"], options: .options(language: .init(identifier: Constants.testLanguage), region: Constants.testRegion))
             )
         }
 )
