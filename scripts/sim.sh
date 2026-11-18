@@ -146,10 +146,12 @@ build() {
 sync_strings() {
     local objects="$DERIVED/Build/Intermediates.noindex/Spacely.build/Debug-iphonesimulator"
     local catalog module dir changed=()
-    for catalog in "$ROOT"/Modules/*/*/Resources/Localizable.xcstrings "$ROOT"/App/Resources/Localizable.xcstrings; do
+    for catalog in "$ROOT"/Modules/*/*/Resources/Localizable.xcstrings "$ROOT"/App/Resources/Localizable.xcstrings \
+        "$ROOT"/App/Widgets/Resources/Localizable.xcstrings; do
         [[ -f "$catalog" ]] || continue
         module="$(basename "$(dirname "$(dirname "$catalog")")")"
         [[ "$module" == "App" ]] && module="Spacely"
+        [[ "$module" == "Widgets" ]] && module="SpacelyWidgets"
         dir="$objects/$module.build/Objects-normal/arm64"
         compgen -G "$dir/*.stringsdata" >/dev/null || continue
         local before

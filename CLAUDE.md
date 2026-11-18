@@ -48,6 +48,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   `App/Sources/QuickActions.swift`): `QuickActionsUITests` жмёт иконку в SpringBoard — запуск с иконки (без аргументов,
   то есть настоящая галерея: сам проходит онбординг и выдаёт доступ) и действие в работающем приложении. Тест нажимает
   «Домой» — не гоняй параллельно другие UI-тесты на том же симуляторе;
+- виджеты домашнего экрана (расширение `SpacelyWidgets` в `App/Widgets`, снимок сумм — модуль `WidgetData` через App
+  Group): `WidgetsUITests` добавляет средний виджет через галерею SpringBoard, жмёт «Видео» и сумму, в конце убирает
+  виджет; `run --mock [--access …]` пишет снимок моков, и виджет на симуляторе показывает их (см. скил simulator);
 - сравнение на настоящей галерее: `scripts/sim.sh run -r browser/photos`, `scripts/sim.sh state | grep 'id: "'` —
   `localIdentifier`, затем `scripts/sim.sh open "compare/photos?item=<id>"`;
 - `scripts/sim.sh calibrate [photo|video]` — сжатие всех файлов из `Fixtures/` всеми пресетами, отчёт
@@ -141,6 +144,12 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   `NavigationStack` под открытым списком) — их анимация не идёт, и `completion` не вызывается никогда. Конец перехода,
   от которого зависит состояние, отсчитывай по времени (`LaunchSplash.dissolve`).
 - Шаблон Info.plist Tuist ставит `UIRequiredDeviceCapabilities = armv7` — переопределено в `Project.swift`, иначе iOS 26 не запускает приложение.
+- Entitlements — файлом в репозитории (`App/AppGroup.entitlements`), не `.dictionary`: сгенерированный файл Tuist
+  переписывает при каждом `tuist generate`, и идущая в это время сборка падает («Entitlements file … was modified
+  during the build»), а в `.appex` не остаётся бинарника.
+- Виджет: после переустановки iOS не перезапускает процесс расширения — виджет рисуется старым кодом
+  (`pkill -f SpacelyWidgets.appex/SpacelyWidgets`). В виджете `.tint` и `Color.accentColor` не берут
+  `NSAccentColorName` — фирменный цвет задаётся явно (`Color.brand`).
 - `simctl privacy grant photos` на PhotoKit не действует (статус остаётся `notDetermined`) — доступ выдаёт
   `scripts/sim.sh allow-photos`. Системный диалог доступа не оставляй открытым: при перезапуске приложения iOS 17
   засчитает отказ (сброс — `scripts/sim.sh privacy reset photos`).

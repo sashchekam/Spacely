@@ -18,6 +18,21 @@ func quickAction(_ title: String, symbol: String, route: String) -> Plist.Value 
     ])
 }
 
+/// Общее для приложения и расширения виджетов: версия (у встроенного расширения она должна совпадать)
+/// и App Group — приложение кладёт туда снимок сумм (`WidgetSnapshotStore`), виджет его читает.
+let sharedSettings: SettingsDictionary = [
+    "MARKETING_VERSION": "0.1.0",
+    "CURRENT_PROJECT_VERSION": "1",
+    "SPACELY_APP_GROUP": .string(Constants.appGroup),
+]
+
+/// Файл в репозитории, а не `.dictionary`: сгенерированный Tuist переписывает при каждом `tuist generate`,
+/// и сборка, которая в это время идёт, падает («Entitlements file … was modified during the build»).
+/// Идентификатор группы приходит из `SPACELY_APP_GROUP`.
+let appGroupEntitlements: Entitlements = .file(path: "App/AppGroup.entitlements")
+
+let widgetsTargetName = "\(Constants.appName)Widgets"
+
 let appTarget: Target = .target(
     name: Constants.appName,
     destinations: Constants.destinations,
@@ -50,21 +65,62 @@ let appTarget: Target = .target(
             ]
         ],
         "UIApplicationShortcutItems": .array(quickActions),
+        Constants.appGroupInfoKey: "$(SPACELY_APP_GROUP)",
     ]),
     sources: ["App/Sources/**"],
-    resources: ["App/Resources/**"],
+    // App/Shared — фирменные цвета, общие с виджетами.
+    resources: ["App/Resources/**", "App/Shared/**"],
+    entitlements: appGroupEntitlements,
     dependencies: Module.allCases
         .filter { $0.layer != .testing }
         .map { .target(name: $0.name) }
-        + [.external(name: External.composableArchitecture.rawValue)],
-    settings: .settings(base: [
-        "MARKETING_VERSION": "0.1.0",
-        "CURRENT_PROJECT_VERSION": "1",
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
-        "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
-        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
-        "TARGETED_DEVICE_FAMILY": "1,2",
-    ])
+        + [
+            .external(name: External.composableArchitecture.rawValue),
+            .target(name: widgetsTargetName),
+        ],
+    settings: .settings(
+        base: sharedSettings.merging([
+            "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+            "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+            "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+            "TARGETED_DEVICE_FAMILY": "1,2",
+        ]) { _, new in new })
+)
+
+/// Виджеты домашнего экрана (WidgetKit): «Можно освободить ≈ X» и действия с иконки — те же ссылки, что
+/// `quickActions`. Галерею не сканируют: читают снимок сумм, который приложение кладёт в App Group.
+/// TCA сюда не линкуется — только доменные типы, снимок и компоненты DesignSystem.
+let widgetsTarget: Target = .target(
+    name: widgetsTargetName,
+    destinations: Constants.destinations,
+    product: .appExtension,
+    bundleId: "\(Constants.bundleId).widgets",
+    deploymentTargets: Constants.deploymentTargets,
+    infoPlist: .extendingDefault(with: [
+        "CFBundleDisplayName": "Spacely",
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+        "UIRequiredDeviceCapabilities": ["arm64"],
+        "NSExtension": [
+            "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"
+        ],
+        Constants.appGroupInfoKey: "$(SPACELY_APP_GROUP)",
+    ]),
+    sources: ["App/Widgets/Sources/**"],
+    resources: ["App/Widgets/Resources/**", "App/Shared/**"],
+    entitlements: appGroupEntitlements,
+    dependencies: [
+        .target(name: Module.spacelyCore.name),
+        .target(name: Module.designSystem.name),
+        .target(name: Module.widgetData.name),
+    ],
+    settings: .settings(
+        base: sharedSettings.merging([
+            "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
+            "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
+            "TARGETED_DEVICE_FAMILY": "1,2",
+            "APPLICATION_EXTENSION_API_ONLY": "YES",
+        ]) { _, new in new })
 )
 
 /// UI-тесты: сценарии «открыть экран → нажать → проверить» со скриншотами (scripts/sim.sh uitest).
@@ -117,7 +173,7 @@ let project = Project(
         disableSynthesizedResourceAccessors: true
     ),
     settings: .project,
-    targets: [appTarget, uiTestsTarget, integrationTestsTarget] + Module.allCases.flatMap(\.targets),
+    targets: [appTarget, widgetsTarget, uiTestsTarget, integrationTestsTarget] + Module.allCases.flatMap(\.targets),
     schemes: [
         .scheme(
             name: Constants.appName,

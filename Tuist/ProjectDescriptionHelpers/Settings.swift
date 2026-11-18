@@ -10,6 +10,11 @@ public enum Constants {
     public static let developmentRegion = "ru"
     /// Схема для deep links: `spacely://browser/videos`.
     public static let urlScheme = "spacely"
+    /// Общий контейнер приложения и виджетов: приложение кладёт туда снимок сумм, виджет его читает.
+    /// В код попадает через ключ `SpacelyAppGroup` в Info.plist (`WidgetSnapshotStore.shared`).
+    public static let appGroup = "group.\(bundleId)"
+    /// Ключ Info.plist с идентификатором App Group.
+    public static let appGroupInfoKey = "SpacelyAppGroup"
 }
 
 extension SettingsDictionary {
