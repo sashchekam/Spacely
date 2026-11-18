@@ -8,6 +8,7 @@ import OnboardingFeature
 import OverviewFeature
 import SettingsFeature
 import SpacelyCore
+import os
 
 /// Root reducer: connects features and owns navigation.
 ///
@@ -127,7 +128,7 @@ public struct AppFeature {
 
             case .openURL(let url):
                 guard let link = DeepLink(url: url) else {
-                    print("[Spacely] Неизвестная ссылка: \(url.absoluteString)")
+                    Logger.navigation.error("Неизвестная ссылка: \(url.absoluteString, privacy: .public)")
                     return .none
                 }
                 return .send(.deepLink(link))
@@ -143,6 +144,9 @@ public struct AppFeature {
             case .deepLink(.dumpState):
                 var dump = ""
                 customDump(state, to: &dump)
+                // Not a log: `scripts/sim.sh state` reads the app's stdout, and the unified log truncates long
+                // messages.
+                // swiftlint:disable:next no_print
                 return .run { [dump] _ in print("[Spacely] AppFeature.State:\n\(dump)") }
 
             case .overview, .path, .destination:

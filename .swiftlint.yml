@@ -39,3 +39,23 @@ custom_rules:
     excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field]
     message: "Обёртка свойства пишется на строке над объявлением: «@State» ⏎ «var x»"
     severity: error
+
+  # Логи пишутся в unified log через категории из SpacelyCore (Logger+Spacely.swift): `Logger.queue.notice(…)`.
+  # stdout — только для вывода, который читают инструменты (дамп состояния для `scripts/sim.sh state`); такую строку
+  # помечай `// swiftlint:disable:next no_print` с причиной. Тесты и TestSupport правило не трогает.
+  no_print:
+    name: "print вместо логгера"
+    regex: '(?<![\w.])(?:Swift\.)?(?:print|debugPrint|NSLog)\('
+    excluded: '/(?:Tests|UITests|IntegrationTests)/|/Modules/Testing/'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Лог — через Logger.<категория> из SpacelyCore (Logger+Spacely.swift), а не print"
+    severity: error
+
+  # Подсистема и категории объявлены в одном месте, чтобы фильтр `subsystem == "Spacely"` видел все логи.
+  logger_outside_spacely_core:
+    name: "Логгер вне SpacelyCore"
+    regex: '\b(?:Logger|OSLog)\(\s*subsystem:|\bos_log\('
+    excluded: 'Logger\+Spacely\.swift$'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Новую категорию добавь в Logger+Spacely.swift (SpacelyCore) и пиши через Logger.<категория>"
+    severity: error

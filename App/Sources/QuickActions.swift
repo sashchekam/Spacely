@@ -1,5 +1,7 @@
 import AppFeature
+import SpacelyCore
 import UIKit
+import os
 
 /// Home Screen quick actions.
 ///
@@ -10,7 +12,7 @@ enum QuickActions {
     @discardableResult
     static func perform(_ item: UIApplicationShortcutItem) -> Bool {
         guard case .route(let route)? = DeepLink(string: item.type) else {
-            print("[Spacely] Неизвестное быстрое действие: \(item.type)")
+            Logger.navigation.error("Неизвестное быстрое действие: \(item.type, privacy: .public)")
             return false
         }
         SpacelyApp.store.send(.deepLink(.route(route)))

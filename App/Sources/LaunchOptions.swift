@@ -1,6 +1,7 @@
 import AppFeature
 import Foundation
 import SpacelyCore
+import os
 
 /// Development launch arguments, e.g. `xcrun simctl launch booted app.spacely.Spacely -SpacelyRoute browser/videos
 /// -SpacelyMock YES`, or set in the Spacely scheme (Edit Scheme → Run → Arguments). See `scripts/sim.sh help`.
@@ -28,7 +29,7 @@ struct LaunchOptions {
             if case .route(let route) = DeepLink(string: string) {
                 options.route = route
             } else {
-                print("[Spacely] Неизвестный маршрут в -SpacelyRoute: \(string)")
+                Logger.navigation.error("Неизвестный маршрут в -SpacelyRoute: \(string, privacy: .public)")
             }
         }
         #if DEBUG

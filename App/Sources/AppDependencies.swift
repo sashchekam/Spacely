@@ -10,6 +10,7 @@ import SpacelyCore
 import SwiftData
 import VideoCompressor
 import WidgetData
+import os
 
 /// Composition root: live implementations from the Core modules are plugged into the dependency clients declared in
 /// SpacelyCore.
@@ -80,7 +81,7 @@ enum AppDependencies {
         do {
             return try ModelContainer.spacely()
         } catch {
-            print("[Spacely] Хранилище недоступно, работаем в памяти: \(error)")
+            Logger.storage.fault("Хранилище недоступно, работаем в памяти: \(error.logSummary, privacy: .public)")
             do {
                 return try ModelContainer.spacely(inMemory: true)
             } catch {
