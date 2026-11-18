@@ -16,6 +16,8 @@ SHOTS="$BUILD_DIR/screenshots"
 STATE_FILE="$BUILD_DIR/sim-device"
 LAUNCH_FILE="$BUILD_DIR/sim-launch-flags"
 BUNDLE_ID="app.spacely.Spacely"
+# Logger.subsystem в SpacelyCore (Logging/Logger+Spacely.swift).
+LOG_SUBSYSTEM="Spacely"
 SCHEME="Spacely"
 # UI tests: without the Russian test language of the main scheme (see Project.swift).
 UI_SCHEME="SpacelyUITests"
@@ -60,7 +62,13 @@ usage() {
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
   state                                     напечатать состояние AppFeature в stdout приложения
-  log     [N]                               последние N строк stdout приложения
+  log     [N]                               последние N строк stdout приложения (дамп state,
+                                            --log-actions)
+  oslog   [-c категория] [--last 5m] [--debug] [-f]
+                                            unified log приложения и виджета (Logger.<категория>):
+                                            -c — часть имени категории (queue, scanner, nav…),
+                                            --last — за сколько (30s, 10m, 1h), --debug — с уровнем
+                                            debug, -f — следить в реальном времени
 
 Симулятор
   devices                                   доступные симуляторы
@@ -306,6 +314,35 @@ cmd_log() {
     tail -n "${1:-50}" "$APP_LOG"
 }
 
+# Без запуска через sim.sh — загруженный симулятор. Юнит-тесты (процесс xctest) пишут в ту же подсистему —
+# их записи отброшены; интеграционные тесты идут в процессе приложения и видны.
+cmd_oslog() {
+    local last="5m" category="" debug="NO" follow="NO" udid="booted"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -c) category="$2"; shift 2 ;;
+            --last) last="$2"; shift 2 ;;
+            --debug) debug="YES"; shift ;;
+            -f|--follow) follow="YES"; shift ;;
+            *) die "неизвестная опция $1" ;;
+        esac
+    done
+    [[ -f "$STATE_FILE" ]] && udid="$(cat "$STATE_FILE")"
+    local predicate="subsystem == \"$LOG_SUBSYSTEM\" AND process != \"xctest\""
+    [[ -n "$category" ]] && predicate+=" AND category CONTAINS[c] \"$category\""
+    if [[ "$follow" == YES ]]; then
+        local level=info
+        [[ "$debug" == YES ]] && level=debug
+        # `log` в симуляторе пишет в stderr «getpwuid_r did not find a match for uid 501».
+        exec xcrun simctl spawn "$udid" log stream --level "$level" --style compact --predicate "$predicate" \
+            2> >(grep -v getpwuid_r >&2)
+    fi
+    local levels=(--info)
+    [[ "$debug" == YES ]] && levels+=(--debug)
+    xcrun simctl spawn "$udid" log show --last "$last" "${levels[@]}" --style compact --predicate "$predicate" \
+        2> >(grep -v getpwuid_r >&2)
+}
+
 cmd_test() {
     local scheme="$SCHEME" os="$DEFAULT_OS"
     while [[ $# -gt 0 ]]; do
@@ -510,6 +547,7 @@ case "$command" in
     shot) cmd_shot "$@" ;;
     state) cmd_state ;;
     log) cmd_log "$@" ;;
+    oslog) cmd_oslog "$@" ;;
     test) cmd_test "$@" ;;
     uitest) cmd_uitest "$@" ;;
     calibrate) cmd_calibrate "$@" ;;
