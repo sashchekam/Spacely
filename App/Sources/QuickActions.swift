@@ -1,11 +1,11 @@
 import AppFeature
 import UIKit
 
-/// Быстрые действия на иконке приложения (долгое нажатие): «Сжать видео», «Выбрать вручную» и т. д.
+/// Home Screen quick actions.
 ///
-/// Сами действия — `UIApplicationShortcutItems` в `Project.swift`, тип каждого — ссылка `AppRoute`
-/// (`spacely://browser/videos`). Работающее приложение получает действие в `windowScene(_:performActionFor:)`,
-/// запущенное им — при подключении сцены. Сцену SwiftUI создаёт сам, `SceneDelegate` получает только эти вызовы.
+/// The actions are `UIApplicationShortcutItems` in `Project.swift`; each type is an `AppRoute` link
+/// (`spacely://browser/videos`). A running app gets the action in `windowScene(_:performActionFor:)`, a launching one —
+/// when the scene connects. SwiftUI creates the scene itself; `SceneDelegate` only receives these calls.
 enum QuickActions {
     @discardableResult
     static func perform(_ item: UIApplicationShortcutItem) -> Bool {
@@ -33,8 +33,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     func scene(
         _ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions
     ) {
-        // Запуск с иконки: и для новой сессии сцены, и для восстановленной (`configurationForConnecting` у неё
-        // не вызывается).
+        // Covers both new and restored scene sessions (`configurationForConnecting` isn't called for restored ones).
         if let item = connectionOptions.shortcutItem {
             QuickActions.perform(item)
         }

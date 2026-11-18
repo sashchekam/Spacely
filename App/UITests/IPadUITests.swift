@@ -1,7 +1,6 @@
 import XCTest
 
-/// iPad в альбомной ориентации: три колонки, шторка сжатия — в правой колонке и следует за выбором в списке.
-/// На iPhone тесты пропускаются: `scripts/sim.sh uitest IPadUITests -d "iPad Pro 13-inch (M4)"`.
+/// Skipped on iPhone: `scripts/sim.sh uitest IPadUITests -d "iPad Pro 13-inch (M4)"`.
 final class IPadUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -27,7 +26,7 @@ final class IPadUITests: XCTestCase {
         compress.tap()
         let start = app.buttons["compressionSetup.start"]
         XCTAssertTrue(app.waitUntilEnabled(start))
-        // Кнопка списка уступает место кнопке панели — ↩ не двоится.
+        // The list's button gives way to the panel's one.
         XCTAssertFalse(compress.exists)
         let before = start.label
 
@@ -42,7 +41,6 @@ final class IPadUITests: XCTestCase {
         XCTAssertTrue(compress.waitForExistence(timeout: 5))
     }
 
-    /// Обычный запуск: фон сплэша уходит в «Можно освободить» в боковой панели и пропускает касания к колонкам.
     @MainActor
     func testLaunchSplashGivesWayToSidebar() {
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -50,7 +48,7 @@ final class IPadUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["overview.freeable"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.launchSplash.waitForNonExistence(timeout: 5), "Сплэш не ушёл")
-        // Строки боковой панели — ячейки списка с выделением, а не кнопки.
+        // Sidebar rows are selectable list cells, not buttons.
         app.descendants(matching: .any)["overview.category.videos"].firstMatch.tap()
         XCTAssertTrue(app.buttons["browser.selectAll"].waitForExistence(timeout: 5))
         screenshot("ipad-launch", of: app)

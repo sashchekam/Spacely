@@ -5,14 +5,13 @@
     import SwiftUI
     import os
 
-    /// Отладочный экран для UI-теста `LibraryDeletionUITests` (`-SpacelyDeletionCheck YES`).
+    /// Debug screen for the UI test `LibraryDeletionUITests` (`-SpacelyDeletionCheck YES`).
     ///
-    /// Удаление из галереи всегда подтверждается системным диалогом, а нажать его может только UI-тест.
-    /// Экран создаёт несколько фото, добавляет к ним файлы, оставленные интеграционными тестами
-    /// (`SpacelyIntegrationTests`), и удаляет всё одним вызовом `PhotoKitLibraryWriter.deleteAssets` —
-    /// так проверяется «одно подтверждение на пачку» и заодно чистится галерея симулятора.
+    /// Deleting from the library always requires a system alert that only a UI test can tap. The screen creates a few
+    /// photos, adds the assets left by `SpacelyIntegrationTests`, and deletes everything with a single
+    /// `PhotoKitLibraryWriter.deleteAssets` call.
     struct DeletionCheckView: View {
-        /// Тот же ключ пишет `TestLibrary` в интеграционных тестах.
+        /// Also written by `TestLibrary` in the integration tests.
         static let integrationTestAssetsKey = "SpacelyIntegrationTestAssetIDs"
         static let sampleCount = 3
 
@@ -30,7 +29,7 @@
                 Button {
                     Task { await delete() }
                 } label: {
-                    // Отладочный экран — строки не локализуются.
+                    // Debug screen: strings aren't localized.
                     Text(verbatim: "Удалить одним вызовом")
                 }
                 .buttonStyle(.borderedProminent)
@@ -44,8 +43,7 @@
         private func prepare() async {
             do {
                 let samples = try await Self.createSamplePhotos(count: Self.sampleCount)
-                // Скрытые файлы при заблокированном альбоме «Скрытые» PhotoKit не отдаёт — удалить их нельзя,
-                // поэтому в пачку идут только видимые.
+                // PhotoKit doesn't return hidden assets while the Hidden album is locked, so they can't be deleted.
                 let leftovers = Self.existingIDs(
                     UserDefaults.standard.stringArray(forKey: Self.integrationTestAssetsKey) ?? [])
                 ids = samples + leftovers
@@ -85,10 +83,10 @@
             return existing
         }
 
-        /// Маленькие однотонные фото — создание ассетов, в отличие от удаления, подтверждения не требует.
+        /// Creating assets, unlike deleting them, needs no confirmation.
         ///
-        /// `nonisolated`: в таргете App изоляция по умолчанию — MainActor, и без этого замыкание
-        /// `performChanges` унаследовало бы её, а PhotoKit вызывает его на своей очереди (падение в рантайме).
+        /// `nonisolated`: the App target defaults to MainActor isolation, and the `performChanges` closure would
+        /// inherit it, while PhotoKit calls it on its own queue (runtime crash).
         nonisolated private static func createSamplePhotos(count: Int) async throws -> [String] {
             let images = (0..<count).map { index in
                 UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in

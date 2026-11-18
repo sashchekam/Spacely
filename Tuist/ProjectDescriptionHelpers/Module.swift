@@ -1,24 +1,19 @@
 import ProjectDescription
 
-/// Слой модуля — определяет папку и набор build settings.
+/// Defines the module's directory and build settings.
 public enum Layer: String, Sendable {
-    /// Логика без UI: доменные типы, движки, PhotoKit, SwiftData.
     case core = "Core"
-    /// Переиспользуемые UI-компоненты без бизнес-логики.
     case ui = "UI"
-    /// Экраны на TCA: редьюсер + View.
     case feature = "Features"
-    /// Вспомогательный код только для тестов.
     case testing = "Testing"
 }
 
-/// Внешние зависимости из `Tuist/Package.swift`.
 public enum External: String, Sendable {
     case composableArchitecture = "ComposableArchitecture"
     case dependencies = "Dependencies"
     case dependenciesMacros = "DependenciesMacros"
     case dependenciesTestSupport = "DependenciesTestSupport"
-    /// swift-sharing (приходит вместе с TCA): `@Shared` для настроек пользователя.
+    /// Comes with TCA.
     case sharing = "Sharing"
 }
 
@@ -34,7 +29,7 @@ public enum ModuleDependency: Equatable, Sendable {
     }
 }
 
-/// Все модули приложения. Граф зависимостей описан только здесь.
+/// The dependency graph is defined only here.
 public enum Module: String, CaseIterable, Sendable {
     // Core
     case spacelyCore = "SpacelyCore"
@@ -45,7 +40,6 @@ public enum Module: String, CaseIterable, Sendable {
     case videoCompressor = "VideoCompressor"
     case libraryWriter = "LibraryWriter"
     case compressionQueue = "CompressionQueue"
-    /// Снимок сумм для виджетов в общем контейнере App Group: пишет приложение, читает расширение виджетов.
     case widgetData = "WidgetData"
     // UI
     case designSystem = "DesignSystem"
@@ -57,7 +51,6 @@ public enum Module: String, CaseIterable, Sendable {
     case compressionRunFeature = "CompressionRunFeature"
     case comparisonFeature = "ComparisonFeature"
     case settingsFeature = "SettingsFeature"
-    /// Корневой редьюсер: навигация между фичами, маршруты и deep links.
     case appFeature = "AppFeature"
     // Testing
     case testSupport = "TestSupport"
@@ -96,20 +89,19 @@ public enum Module: String, CaseIterable, Sendable {
             .compressionSetupFeature, .compressionRunFeature, .comparisonFeature, .settingsFeature:
             [.module(.spacelyCore), .module(.designSystem), .external(.composableArchitecture)]
         case .appFeature:
-            // Единственная фича, которая знает о других фичах.
+            // The only feature that knows about other features.
             [.module(.spacelyCore), .module(.designSystem), .external(.composableArchitecture)]
                 + Module.allCases.filter { $0.layer == .feature && $0 != .appFeature }.map { .module($0) }
         case .testSupport:
-            // Persistence — ради общего SwiftData-контейнера тестов (`TestContainer`).
+            // Persistence for the shared SwiftData test container (`TestContainer`).
             [.module(.spacelyCore), .module(.persistence), .external(.dependencies)]
         }
     }
 
-    /// Есть ли у модуля `Resources/` (строки, ассеты).
     public var hasResources: Bool {
         switch layer {
         case .ui, .feature: true
-        // CompressionQueue — подписи системного индикатора фоновой задачи.
+        // CompressionQueue: labels of the system background task indicator.
         case .core: self == .spacelyCore || self == .compressionQueue
         case .testing: false
         }
@@ -121,16 +113,16 @@ public enum Module: String, CaseIterable, Sendable {
 
     var bundleId: String { "\(Constants.bundleId).\(name)" }
 
-    /// MainActor по умолчанию — только в DesignSystem (чистый SwiftUI).
-    /// TCA-фичи остаются без изоляции по умолчанию: макрос `@Reducer` с ней не компилируется
-    /// («circular reference»), а View и так изолированы на MainActor через протокол `View`.
+    /// MainActor by default only in DesignSystem (pure SwiftUI). TCA features stay without default isolation:
+    /// `@Reducer` doesn't compile with it ("circular reference"), and views are MainActor-isolated via the `View`
+    /// protocol anyway.
     var settings: Settings {
         var base: SettingsDictionary = [:]
         if layer == .ui {
             base["SWIFT_DEFAULT_ACTOR_ISOLATION"] = "MainActor"
         }
         if layer == .testing {
-            // TestSupport импортирует Testing/XCTest.
+            // TestSupport imports Testing/XCTest.
             base["ENABLE_TESTING_SEARCH_PATHS"] = "YES"
         }
         return .settings(base: base)
@@ -138,7 +130,6 @@ public enum Module: String, CaseIterable, Sendable {
 }
 
 extension Module {
-    /// Фреймворк модуля + тестовый таргет.
     public var targets: [Target] {
         var targets: [Target] = [
             .target(
@@ -172,7 +163,7 @@ extension Module {
         return targets
     }
 
-    /// Тесты видят сам модуль, его прямые зависимости, `SpacelyCore` и `TestSupport`.
+    /// The module itself, its direct dependencies, `SpacelyCore` and `TestSupport`.
     var testDependencies: [ModuleDependency] {
         var deps: [ModuleDependency] = [.module(self), .module(.testSupport)]
         for dependency in dependencies + [.module(.spacelyCore)] where dependency != .module(self) {

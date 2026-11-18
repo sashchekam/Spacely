@@ -2,14 +2,14 @@
     import AppFeature
     import Foundation
 
-    /// Команды отладки из `scripts/sim.sh` через Darwin-уведомления
-    /// (`xcrun simctl spawn <udid> notifyutil -p app.spacely.Spacely.debug.<команда>`).
+    /// Debug commands from `scripts/sim.sh` sent as Darwin notifications (`xcrun simctl spawn <udid> notifyutil -p
+    /// app.spacely.Spacely.debug.<command>`).
     ///
-    /// В отличие от `simctl openurl`, уведомления не вызывают системный диалог «Открыть в Spacely?»,
-    /// поэтому работают без участия человека. Только Debug-сборки.
+    /// Unlike `simctl openurl`, notifications don't trigger the "Open in Spacely?" system alert, so they work
+    /// unattended. Debug builds only.
     enum DebugBridge {
         enum Command: String, CaseIterable {
-            /// Напечатать `AppFeature.State` в stdout.
+            /// Prints `AppFeature.State` to stdout.
             case state
         }
 

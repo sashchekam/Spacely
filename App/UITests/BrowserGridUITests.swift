@@ -1,8 +1,6 @@
 import XCTest
 
-/// Колонки сетки списка: «Ещё» (•••) → «Колонки» → 3, 4 или 5 превью в ряду. На iPad список — в средней колонке
-/// `NavigationSplitView` (compact), колонки те же; тест идёт в альбомной ориентации:
-/// `scripts/sim.sh uitest BrowserGridUITests -d "iPad Pro 13-inch (M4)"`.
+/// On iPad run in landscape: `scripts/sim.sh uitest BrowserGridUITests -d "iPad Pro 13-inch (M4)"`.
 final class BrowserGridUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -30,11 +28,10 @@ final class BrowserGridUITests: XCTestCase {
         }
     }
 
-    /// «Ещё» (•••) → «Колонки» → пункт. В меню «Ещё» идентификаторы пунктов не попадают — пункты ищутся
-    /// по названию.
+    /// Menu item identifiers don't reach the "More" menu, so items are found by title.
     @MainActor
     private func chooseColumns(_ title: String, in app: XCUIApplication) {
-        // iOS 26 — идентификатор `OverflowBarButtonItem`, iOS 17 — только подпись «еще».
+        // iOS 26 exposes the `OverflowBarButtonItem` identifier, iOS 17 only the "еще" label.
         let more = app.navigationBars.buttons.matching(
             NSPredicate(format: "identifier == 'OverflowBarButtonItem' OR label ==[c] 'еще' OR label ==[c] 'ещё'")
         ).firstMatch
@@ -51,7 +48,6 @@ final class BrowserGridUITests: XCTestCase {
         option.tap()
     }
 
-    /// Сколько превью в первом ряду сетки (в моках видео больше, чем помещается в ряд).
     @MainActor
     private func columns(in app: XCUIApplication) -> Int {
         let frames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browser.item.'"))

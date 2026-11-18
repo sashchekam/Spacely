@@ -1,8 +1,8 @@
 import ProjectDescription
 import ProjectDescriptionHelpers
 
-/// Быстрые действия на иконке (долгое нажатие) — главное с обзора: категории и «Выбрать вручную». Тип действия —
-/// ссылка `AppRoute`, её открывает `QuickActions` в приложении. Система показывает не больше четырёх.
+/// Home Screen quick actions. The type is an `AppRoute` link opened by `QuickActions` in the app. The system shows at
+/// most four.
 let quickActions: [Plist.Value] = [
     quickAction("Сжать видео", symbol: "video", route: "browser/videos"),
     quickAction("Сжать скриншоты", symbol: "camera.viewfinder", route: "browser/screenshots"),
@@ -18,17 +18,17 @@ func quickAction(_ title: String, symbol: String, route: String) -> Plist.Value 
     ])
 }
 
-/// Общее для приложения и расширения виджетов: версия (у встроенного расширения она должна совпадать)
-/// и App Group — приложение кладёт туда снимок сумм (`WidgetSnapshotStore`), виджет его читает.
+/// Shared by the app and the widget extension: the version (an embedded extension must match) and the App Group where
+/// the app puts the totals snapshot (`WidgetSnapshotStore`).
 let sharedSettings: SettingsDictionary = [
     "MARKETING_VERSION": "0.1.0",
     "CURRENT_PROJECT_VERSION": "1",
     "SPACELY_APP_GROUP": .string(Constants.appGroup),
 ]
 
-/// Файл в репозитории, а не `.dictionary`: сгенерированный Tuist переписывает при каждом `tuist generate`,
-/// и сборка, которая в это время идёт, падает («Entitlements file … was modified during the build»).
-/// Идентификатор группы приходит из `SPACELY_APP_GROUP`.
+/// A file in the repository rather than `.dictionary`: Tuist rewrites a generated one on every `tuist generate`, and a
+/// build running at that moment fails ("Entitlements file … was modified during the build"). The group identifier comes
+/// from `SPACELY_APP_GROUP`.
 let appGroupEntitlements: Entitlements = .file(path: "App/AppGroup.entitlements")
 
 let widgetsTargetName = "\(Constants.appName)Widgets"
@@ -44,9 +44,9 @@ let appTarget: Target = .target(
         "CFBundleShortVersionString": "$(MARKETING_VERSION)",
         "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
         "ITSAppUsesNonExemptEncryption": false,
-        // Шаблон Tuist ставит armv7 — с ним iOS 26 отказывается запускать приложение.
+        // The Tuist template sets armv7, with which iOS 26 refuses to launch the app.
         "UIRequiredDeviceCapabilities": ["arm64"],
-        // Экран запуска повторяет первый кадр сплэша (`LaunchSplash`): фон и знак без текста.
+        // The launch screen matches the splash's first frame (`LaunchSplash`).
         "UILaunchScreen": [
             "UIColorName": "LaunchBackground",
             "UIImageName": "LaunchMark",
@@ -68,7 +68,7 @@ let appTarget: Target = .target(
         Constants.appGroupInfoKey: "$(SPACELY_APP_GROUP)",
     ]),
     sources: ["App/Sources/**"],
-    // App/Shared — фирменные цвета, общие с виджетами.
+    // App/Shared holds the brand colors shared with the widgets.
     resources: ["App/Resources/**", "App/Shared/**"],
     entitlements: appGroupEntitlements,
     dependencies: Module.allCases
@@ -87,9 +87,8 @@ let appTarget: Target = .target(
         ]) { _, new in new })
 )
 
-/// Виджеты домашнего экрана (WidgetKit): «Можно освободить ≈ X» и действия с иконки — те же ссылки, что
-/// `quickActions`. Галерею не сканируют: читают снимок сумм, который приложение кладёт в App Group.
-/// TCA сюда не линкуется — только доменные типы, снимок и компоненты DesignSystem.
+/// Home Screen widgets (WidgetKit). They don't scan the library but read the totals snapshot the app puts into the App
+/// Group. TCA isn't linked here, only domain types, the snapshot and DesignSystem components.
 let widgetsTarget: Target = .target(
     name: widgetsTargetName,
     destinations: Constants.destinations,
@@ -123,7 +122,6 @@ let widgetsTarget: Target = .target(
         ]) { _, new in new })
 )
 
-/// UI-тесты: сценарии «открыть экран → нажать → проверить» со скриншотами (scripts/sim.sh uitest).
 let uiTestsTarget: Target = .target(
     name: "\(Constants.appName)UITests",
     destinations: Constants.destinations,
@@ -135,8 +133,8 @@ let uiTestsTarget: Target = .target(
     dependencies: [.target(name: Constants.appName)]
 )
 
-/// Интеграционные тесты на настоящей галерее (scripts/sim.sh integration): идут в процессе приложения
-/// (TEST_HOST), поэтому видят выданный ему доступ к фото — `simctl privacy grant` на PhotoKit не действует.
+/// Integration tests on the real library (scripts/sim.sh integration). They run inside the app process (TEST_HOST) to
+/// use its photo access: `simctl privacy grant` has no effect on PhotoKit.
 let integrationTestsTarget: Target = .target(
     name: "\(Constants.appName)IntegrationTests",
     destinations: Constants.destinations,
@@ -145,8 +143,8 @@ let integrationTestsTarget: Target = .target(
     deploymentTargets: Constants.deploymentTargets,
     infoPlist: .default,
     sources: ["App/IntegrationTests/**"],
-    // Модули уже слинкованы в приложение — Tuist линкует в бандл тестов только TestSupport,
-    // остальное берётся из процесса приложения (BUNDLE_LOADER).
+    // The modules are already linked into the app: Tuist links only TestSupport into the test bundle, the rest comes
+    // from the app process (BUNDLE_LOADER).
     dependencies: [
         .target(name: Constants.appName),
         .target(name: Module.spacelyCore.name),
@@ -181,7 +179,7 @@ let project = Project(
             testAction: .targets(allTestTargets),
             runAction: .runAction(
                 configuration: .debug,
-                // Те же флаги, что использует scripts/sim.sh. Включаются галочкой в Edit Scheme.
+                // The same flags scripts/sim.sh uses; enable them in Edit Scheme.
                 arguments: .arguments(launchArguments: [
                     .launchArgument(name: "-SpacelyMock YES", isEnabled: false),
                     .launchArgument(name: "-SpacelyRoute overview", isEnabled: false),

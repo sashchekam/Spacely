@@ -1,12 +1,7 @@
 import XCTest
 
 extension XCUIApplication {
-    /// Приложение с теми же аргументами запуска, что и у `scripts/sim.sh run`.
-    ///
-    /// - Parameters:
-    ///   - route: экран при запуске, например `"browser/videos"` (см. `AppRoute`).
-    ///   - mock: фейковые данные вместо галереи.
-    ///   - access: доступ к галерее в режиме моков (`notDetermined`, `limited`, `denied`); по умолчанию полный.
+    /// Same launch arguments as `scripts/sim.sh run`.
     @MainActor
     static func spacely(route: String? = nil, mock: Bool = true, access: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
@@ -20,13 +15,11 @@ extension XCUIApplication {
         return app
     }
 
-    /// Сплэш при запуске (`LaunchSplash`): есть, пока не закончится переход к первому экрану.
     @MainActor
     var launchSplash: XCUIElement {
         descendants(matching: .any)["launch.splash"]
     }
 
-    /// Пролистать онбординг до последней страницы и нажать «Разрешить доступ к фото».
     @MainActor
     func completeOnboarding(file: StaticString = #filePath, line: UInt = #line) {
         let next = buttons["onboarding.next"]
@@ -39,7 +32,6 @@ extension XCUIApplication {
         allow.tap()
     }
 
-    /// Дождаться, пока кнопка станет доступной (например, «Сжать» — после загрузки файлов).
     @MainActor
     func waitUntilEnabled(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
         let predicate = NSPredicate(format: "exists == true AND isEnabled == true")
@@ -49,7 +41,7 @@ extension XCUIApplication {
 }
 
 extension XCTestCase {
-    /// Скриншот во вложения теста. `scripts/sim.sh uitest` выгружает их в `.build/screenshots/uitest/`.
+    /// `scripts/sim.sh uitest` exports attachments to `.build/screenshots/uitest/`.
     @MainActor
     func screenshot(_ name: String, of app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
@@ -59,16 +51,16 @@ extension XCTestCase {
     }
 }
 
-// MARK: - Системные диалоги и ожидание подписи
+// MARK: - System alerts and label waits
 
 extension XCTestCase {
-    /// Нажимает «Полный доступ» в системном запросе доступа к фото; если доступ уже выдан, запроса нет.
+    /// No alert if access has already been granted.
     @MainActor
     func allowFullPhotoAccessIfAsked() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let alert = springboard.alerts.firstMatch
         guard alert.waitForExistence(timeout: 5) else { return }
-        // Подпись зависит от версии iOS и языка симулятора.
+        // The label depends on the iOS version and the simulator language.
         let fullAccess = alert.buttons.matching(
             NSPredicate(format: "label CONTAINS[c] 'Full' OR label CONTAINS[c] 'полный' OR label CONTAINS[c] 'всем'")
         ).firstMatch
@@ -79,7 +71,7 @@ extension XCTestCase {
 }
 
 extension XCTestCase {
-    /// Диалог удаления показывает система; в зависимости от версии iOS он виден в приложении или в SpringBoard.
+    /// Depending on the iOS version, the alert is visible in the app or in SpringBoard.
     @MainActor
     func deletionAlert(of app: XCUIApplication) -> XCUIElement {
         let inApp = app.alerts.firstMatch
@@ -88,9 +80,6 @@ extension XCTestCase {
     }
 
     @MainActor
-    /// Ответить на системный диалог удаления: `confirm` — «Удалить», иначе — отказ.
-    ///
-    /// - Parameter screenshotName: имя скриншота диалога; по умолчанию `deletion-alert-confirm` / `-decline`.
     func respondToDeletionAlert(of app: XCUIApplication, confirm: Bool, screenshotName: String? = nil) {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let deadline = Date.now.addingTimeInterval(15)
@@ -109,7 +98,7 @@ extension XCTestCase {
             return
         }
         screenshot(screenshotName ?? (confirm ? "deletion-alert-confirm" : "deletion-alert-decline"), of: app)
-        // Подписи зависят от версии iOS и языка симулятора.
+        // Labels depend on the iOS version and the simulator language.
         let predicate =
             confirm
             ? NSPredicate(format: "label ==[c] 'Delete' OR label ==[c] 'Удалить'")

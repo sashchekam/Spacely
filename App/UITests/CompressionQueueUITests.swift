@@ -1,14 +1,10 @@
 import XCTest
 
-/// Очередь на настоящей галерее: пачка переживает выгрузку приложения из памяти.
+/// The queue on the real library: the batch survives the app being terminated midway.
 ///
-/// Сценарий: «Видео» → «Сжать» (режим «Заменить») → приложение завершается посреди пачки → при запуске на обзоре
-/// баннер «Сжатие прервано: готово N из M» → «Продолжить» → пачка доходит до конца → один системный диалог
-/// удаления оригиналов → «Удалить».
-///
-/// Нужны полный доступ к галерее (`scripts/sim.sh allow-photos`) и несколько видео в ней — например,
-/// `scripts/sim.sh media Fixtures/simulator/screencast-*.mov`. HEVC в симуляторе кодируется медленнее реального
-/// времени, поэтому приложение успевает завершиться посреди пачки. Без видео тест пропускается.
+/// Requires full library access (`scripts/sim.sh allow-photos`) and a few videos in it, e.g. `scripts/sim.sh media
+/// Fixtures/simulator/screencast-*.mov`. HEVC encodes slower than real time in the simulator, so the app gets
+/// terminated mid-batch. Skipped without videos.
 final class CompressionQueueUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -34,7 +30,6 @@ final class CompressionQueueUITests: XCTestCase {
         waitForLabel(of: status, beginningWith: "Сжатие: готово", timeout: 10)
         screenshot("queue-02-running", of: app)
 
-        // Выгрузка из памяти посреди пачки.
         app.terminate()
         let relaunched = XCUIApplication.spacely(route: "overview", mock: false)
         relaunched.launch()
@@ -48,7 +43,7 @@ final class CompressionQueueUITests: XCTestCase {
         XCTAssertTrue(resumedStatus.waitForExistence(timeout: 10))
         waitForLabel(of: resumedStatus, beginningWith: "Сжато файлов", timeout: 600)
 
-        // «Заменить»: один системный диалог на всю пачку, если что-то сжалось.
+        // Replace mode: one system alert for the whole batch, if anything was compressed.
         if !resumedStatus.label.hasPrefix("Сжато файлов: 0 ") {
             respondToDeletionAlert(of: relaunched, confirm: true, screenshotName: "queue-04-delete-alert")
             XCTAssertTrue(relaunched.staticTexts["compressionRun.deleted"].waitForExistence(timeout: 15))

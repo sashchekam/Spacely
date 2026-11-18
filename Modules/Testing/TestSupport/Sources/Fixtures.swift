@@ -1,10 +1,10 @@
 import Foundation
 
-/// Реальные тестовые медиа из папки `Fixtures/` в корне репозитория (вне git) — для калибровки.
+/// Real test media from `Fixtures/` at the repository root (not in git), for calibration.
 ///
-/// Процессы симулятора не читают `~/Desktop` (TCC), поэтому `scripts/sim.sh calibrate` копирует папку
-/// в `~/Library/Developer/Xcode/DerivedData/Spacely-CLI/Fixtures` и передаёт путь в `SPACELY_FIXTURES`.
-/// Без переменной используется папка в репозитории (работает, если репозиторий не в защищённой папке).
+/// Simulator processes can't read `~/Desktop` (TCC), so `scripts/sim.sh calibrate` copies the directory to
+/// `~/Library/Developer/Xcode/DerivedData/Spacely-CLI/Fixtures` and passes the path in `SPACELY_FIXTURES`. Without the
+/// variable the repository directory is used.
 public enum Fixtures {
     public static var directory: URL {
         if let path = ProcessInfo.processInfo.environment["SPACELY_FIXTURES"], !path.isEmpty {
@@ -15,17 +15,17 @@ public enum Fixtures {
             .deletingLastPathComponent()  // TestSupport
             .deletingLastPathComponent()  // Testing
             .deletingLastPathComponent()  // Modules
-            .deletingLastPathComponent()  // корень репозитория
+            .deletingLastPathComponent()  // repository root
             .appending(path: "Fixtures", directoryHint: .isDirectory)
     }
 
-    /// URL файла фикстуры или `nil`, если его нет (тест стоит пропустить).
+    /// `nil` if missing (the test should be skipped).
     public static func url(named name: String) -> URL? {
         let url = directory.appending(path: name)
         return FileManager.default.fileExists(atPath: url.path()) ? url : nil
     }
 
-    /// Все файлы папки (рекурсивно), кроме скрытых; пусто — фикстур нет.
+    /// Recursive, without hidden files.
     public static func allFiles() -> [URL] {
         guard
             let enumerator = FileManager.default.enumerator(

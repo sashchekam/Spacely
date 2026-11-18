@@ -11,20 +11,19 @@ import SwiftData
 import VideoCompressor
 import WidgetData
 
-/// Composition root: здесь живые реализации из Core-модулей подставляются в клиенты зависимостей,
-/// объявленные в SpacelyCore. Фичи видят только интерфейсы.
+/// Composition root: live implementations from the Core modules are plugged into the dependency clients declared in
+/// SpacelyCore.
 enum AppDependencies {
     static func prepare(_ options: LaunchOptions) {
         prepareDependencies { values in
             #if DEBUG
                 if options.useMocks {
-                    // Все клиенты отдают previewValue — фейковые данные без доступа к галерее.
                     values.context = .preview
-                    // Кроме виджетов: суммы моков попадают на домашний экран симулятора — так их проще проверять
-                    // (`scripts/sim.sh run --mock [--access …]`). Обычный запуск перезапишет снимок.
+                    // Except the widget: mock totals go to the simulator's Home Screen, which makes them easy to check.
+                    // A regular launch overwrites the snapshot.
                     values.widgetSnapshot = .live()
                     if let access = options.mockAccess {
-                        // Как в системе: после ответа в онбординге статус становится полным.
+                        // Like the system: once the onboarding prompt is answered, access becomes full.
                         let current = LockIsolated(access)
                         values.photoLibrary.authorizationStatus = { current.value }
                         values.photoLibrary.requestAuthorization = {
@@ -36,7 +35,8 @@ enum AppDependencies {
                 }
             #endif
             let modelContainer = makeModelContainer()
-            // Один экземпляр истории: очередь пишет в неё, сканер по её сигналу помечает результаты «Уже сжато».
+            // A single history instance: the queue writes to it, and the scanner marks results as already compressed on
+            // its changes.
             let history = HistoryStore(modelContainer: modelContainer)
             values.photoLibrary = .live()
             values.thumbnails = .live()
@@ -64,16 +64,16 @@ enum AppDependencies {
                 videoCompressor: VideoCompressor(),
                 loader: PhotoKitOriginalLoader(),
                 writer: PhotoKitLibraryWriter(),
-                // Info.plist разрешает `<bundle id>.compression.*` (BGTaskSchedulerPermittedIdentifiers).
+                // Info.plist allows `<bundle id>.compression.*` (BGTaskSchedulerPermittedIdentifiers).
                 activity: SystemQueueActivity(identifierPrefix: "\(bundleID).compression")
             )
         )
     }
 
-    /// Единственный контейнер SwiftData в процессе (см. `ModelContainer.spacely`).
+    /// The only SwiftData container in the process (see `ModelContainer.spacely`).
     ///
-    /// Если хранилище на диске не открывается, приложение работает с хранилищем в памяти: кэш сканера
-    /// пересоберётся, а очередь и история до следующего запуска не сохранятся.
+    /// If the on-disk store can't be opened, the app falls back to an in-memory store: the scanner cache is rebuilt,
+    /// but the queue and history aren't persisted until the next launch.
     private static func makeModelContainer() -> ModelContainer {
         do {
             return try ModelContainer.spacely()

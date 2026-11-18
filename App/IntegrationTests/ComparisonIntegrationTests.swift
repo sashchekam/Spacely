@@ -7,8 +7,6 @@ import TestSupport
 import Testing
 import VideoCompressor
 
-/// Кадры для сравнения до/после на настоящей галерее: загрузка оригинала, сжатие фото или фрагмента видео,
-/// кадры в один и тот же момент.
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct ComparisonIntegrationTests {
     let directory: URL
@@ -28,7 +26,7 @@ struct ComparisonIntegrationTests {
     }
 
     @Test func photoFramesHaveSameSizeAndOrientation() async throws {
-        // Вертикальный снимок: пиксели лежат горизонтально, поворот — в EXIF.
+        // Portrait shot: pixels are stored landscape, the rotation is in EXIF.
         let file = try MediaFixtures.photo(.init(width: 1600, height: 1200, orientation: 6), in: directory)
         let id = try await TestLibrary.createAsset(
             from: file, kind: .photo, options: .init(originalFilename: "IMG_0200.JPG"))
@@ -51,7 +49,7 @@ struct ComparisonIntegrationTests {
 
         #expect(frames.time == 4)
         #expect(frames.original.width == 1280 && frames.original.height == 720)
-        // «Максимальное сжатие» — до 720p: кадр того же размера, но из сжатого фрагмента.
+        // "Maximum compression" is capped at 720p: the frame comes from the compressed clip, not the original.
         #expect(frames.compressed.width == 1280 && frames.compressed.height == 720)
         #expect(leftoverFiles().isEmpty)
     }

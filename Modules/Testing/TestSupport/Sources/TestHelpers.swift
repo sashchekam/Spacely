@@ -1,6 +1,5 @@
 import Foundation
 
-/// Ошибка с сообщением — когда тесту нужно прервать проверку с понятной причиной.
 public struct TestFailure: Error, CustomStringConvertible {
     public var description: String
 
@@ -9,7 +8,7 @@ public struct TestFailure: Error, CustomStringConvertible {
     }
 }
 
-/// Потокобезопасный список значений: собирает то, что колбэки присылают с чужих потоков (прогресс).
+/// Collects values callbacks send from other threads (progress).
 public final class LockedValues: @unchecked Sendable {
     private let lock = NSLock()
     private var values: [Double] = []

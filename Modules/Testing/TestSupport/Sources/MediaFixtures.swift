@@ -5,13 +5,11 @@ import ImageIO
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// Синтетические медиа для тестов компрессоров: генерируются на лету, в git не хранятся.
+/// Synthetic media for compressor tests, generated on the fly.
 ///
-/// Содержимое подобрано так, чтобы проверять поведение (размер, метаданные, HDR, поворот, звук),
-/// а не качество: шум делает файлы «тяжёлыми», как снимки камеры. Калибровка прогнозов идёт
-/// на реальных файлах из `Fixtures/` (`scripts/sim.sh calibrate`).
+/// The content is chosen to test behavior (size, metadata, HDR, rotation, audio), not quality: noise makes files
+/// "heavy" like camera shots. Estimates are calibrated on real files from `Fixtures/` (`scripts/sim.sh calibrate`).
 public enum MediaFixtures {
-    /// Новая пустая временная папка для файлов одного теста.
     public static func makeDirectory() throws -> URL {
         let url = URL.temporaryDirectory.appending(path: "Fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -19,7 +17,7 @@ public enum MediaFixtures {
     }
 }
 
-// MARK: - Фото
+// MARK: - Photo
 
 extension MediaFixtures {
     public enum ColorSpace: Sendable {
@@ -35,9 +33,9 @@ extension MediaFixtures {
     }
 
     public enum PhotoContent: Sendable {
-        /// Градиенты и шум — сжимается как снимок камеры.
+        /// Gradients and noise: compresses like a camera shot.
         case camera
-        /// Белый фон, «строки текста» и плашки — как скриншот.
+        /// White background, "text lines" and blocks, like a screenshot.
         case screenshot
     }
 
@@ -45,14 +43,14 @@ extension MediaFixtures {
         public var width: Int
         public var height: Int
         public var type: UTType
-        /// Качество для JPEG / HEIC.
         public var quality: Double
         public var content: PhotoContent
         public var colorSpace: ColorSpace
-        /// EXIF-ориентация 1…8; пиксели записываются как есть.
+        /// EXIF orientation 1…8; pixels are written as is.
         public var orientation: Int
         public var hasLocation: Bool
-        /// Кадр Live Photo: идентификатор пары в `MakerApple` «17» (см. `VideoOptions.livePhotoIdentifier`).
+        /// A Live Photo still: the pair identifier goes into `MakerApple` "17" (see
+        /// `VideoOptions.livePhotoIdentifier`).
         public var livePhotoIdentifier: String?
 
         public init(
@@ -78,12 +76,10 @@ extension MediaFixtures {
         }
     }
 
-    /// Ключ идентификатора пары Live Photo в `kCGImagePropertyMakerAppleDictionary`.
     public static let livePhotoMakerAppleKey = "17"
 
-    /// Координаты, которые фикстуры пишут в GPS / ISO 6709.
     public static let location = (latitude: 55.7558, longitude: 37.6173)
-    /// Модель камеры в EXIF / TIFF — по ней тесты проверяют перенос метаданных.
+    /// Tests use it to check metadata transfer.
     public static let cameraModel = "Spacely Test Camera"
 
     public static func photo(_ options: PhotoOptions = PhotoOptions(), in directory: URL) throws -> URL {
@@ -151,7 +147,7 @@ extension MediaFixtures {
                     in: CGRect(
                         x: random.unit() * Double(width), y: random.unit() * Double(height), width: size, height: size))
             }
-            // Шум в младших битах — «зерно» камеры, без него HEIC сжимает слишком хорошо.
+            // Noise in the low bits is camera grain; without it HEIC compresses too well.
             guard let data = context.data else { throw FixtureError.unsupported("CGContext.data") }
             let words = context.bytesPerRow * height / 8
             let pointer = data.bindMemory(to: UInt64.self, capacity: words)
@@ -181,7 +177,7 @@ extension MediaFixtures {
     }
 }
 
-// MARK: - Видео
+// MARK: - Video
 
 extension MediaFixtures {
     public struct VideoOptions: Sendable {
@@ -190,17 +186,17 @@ extension MediaFixtures {
         public var frameRate: Int
         public var duration: Double
         public var codec: AVVideoCodecType
-        /// Битрейт видеодорожки, бит/с.
+        /// bit/s.
         public var bitrate: Int
-        /// 10-бит HEVC с HLG и BT.2020 — как HDR-видео iPhone.
+        /// 10-bit HEVC with HLG and BT.2020, like iPhone HDR video.
         public var isHDR: Bool
-        /// Поворот в `preferredTransform`, градусы (90 — вертикальное видео iPhone).
+        /// Degrees in `preferredTransform` (90 is a portrait iPhone video).
         public var rotation: Int
-        /// Битрейт AAC, бит/с; `nil` — без звука.
+        /// bit/s; `nil` means no audio.
         public var audioBitrate: Int?
         public var hasLocation: Bool
-        /// Видео Live Photo: идентификатор пары (`com.apple.quicktime.content.identifier`) и дорожка
-        /// с моментом кадра (`still-image-time`) посередине.
+        /// A Live Photo video: the pair identifier (`com.apple.quicktime.content.identifier`) and a still image time
+        /// track (`still-image-time`) in the middle.
         public var livePhotoIdentifier: String?
 
         public init(
@@ -230,7 +226,6 @@ extension MediaFixtures {
         }
     }
 
-    /// Строка ISO 6709, которую фикстуры пишут в метаданные видео.
     public static let locationISO6709 = "+55.7558+037.6173/"
 
     public static func video(_ options: VideoOptions = VideoOptions(), in directory: URL) async throws -> URL {
@@ -331,12 +326,12 @@ extension MediaFixtures {
     }
 }
 
-/// Подача кадров, звука и момента кадра Live Photo в `AVAssetWriter`: каждая дорожка — через
-/// `requestMediaDataWhenReady` на одной последовательной очереди, как в `Transcoder`.
+/// Feeds frames, audio and the Live Photo still time into `AVAssetWriter`: each track via `requestMediaDataWhenReady`
+/// on one serial queue, as in `Transcoder`.
 ///
-/// Писатель сам решает, какой дорожке нужны данные: ради чередования он держит одну неготовой, пока не получит
-/// данные в другую. Цикл, который сам выбирает дорожку по `isReadyForMoreMediaData`, с тремя дорожками
-/// (видео, звук, момент кадра) зависал через раз; на двух — на iOS 17.
+/// The writer decides which track needs data: for interleaving it keeps one track not ready until another gets data. A
+/// loop choosing the track by `isReadyForMoreMediaData` hung every other time with three tracks (video, audio, still
+/// time), and on iOS 17 with two.
 private final class FixtureFeeder: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Spacely.MediaFixtures.video")
     private let writer: AVAssetWriter
@@ -350,7 +345,7 @@ private final class FixtureFeeder: @unchecked Sendable {
     private let frameCount: Int
     private let audioChunks: Int
 
-    // Только на `queue`.
+    // Only on `queue`.
     private var frameIndex = 0
     private var chunkIndex = 0
     private var finished = Set<ObjectIdentifier>()
@@ -432,7 +427,7 @@ private final class FixtureFeeder: @unchecked Sendable {
         }
     }
 
-    /// Момент кадра — один отсчёт посередине.
+    /// A single sample in the middle.
     private func feedStillImageTime() {
         guard continuation != nil, let stillImageTime else { return }
         let input = stillImageTime.assetWriterInput
@@ -464,7 +459,6 @@ private final class FixtureFeeder: @unchecked Sendable {
     }
 }
 
-/// Дорожка метаданных видео Live Photo с моментом кадра.
 enum LivePhotoTrack {
     static let stillImageTimeKey = "com.apple.quicktime.still-image-time"
 
@@ -497,13 +491,13 @@ public enum FixtureError: Error {
     case unsupported(String)
 }
 
-/// Кадры: градиент + шум. Четыре варианта шума повторяются по кругу — соседние кадры различаются,
-/// поэтому кодировщик тратит почти весь заданный битрейт, как на реальной съёмке.
+/// Gradient + noise. Four noise variants cycle so neighboring frames differ and the encoder spends almost the whole
+/// bitrate, as with real footage.
 private struct FrameSource {
     let width: Int
     let height: Int
     let isTenBit: Bool
-    /// Плоскости яркости (UInt8 или UInt16 на отсчёт) для каждого варианта.
+    /// UInt8 or UInt16 per sample.
     let lumaVariants: [[UInt8]]
     let chroma: [UInt8]
 
@@ -521,7 +515,7 @@ private struct FrameSource {
                     let samples = raw.bindMemory(to: UInt16.self)
                     for row in 0..<height {
                         for column in 0..<width {
-                            // 10 бит в старших разрядах 16-битного отсчёта, видеодиапазон 64…940.
+                            // 10 bits in the high bits of a 16-bit sample, video range 64…940.
                             let base = 64 + (column + row) * 700 / (width + height)
                             let value = base + Int(random.next() & 63)
                             samples[row * width + column] = UInt16(value) << 6
@@ -540,7 +534,7 @@ private struct FrameSource {
             variants.append(plane)
         }
         lumaVariants = variants
-        // Цветность: плавный градиент, одинаковый во всех кадрах.
+        // Chroma: a smooth gradient, the same in all frames.
         var chroma = [UInt8](repeating: 0, count: width * (height / 2) * bytesPerSample)
         chroma.withUnsafeMutableBytes { raw in
             for row in 0..<(height / 2) {
@@ -591,7 +585,7 @@ private struct FrameSource {
     }
 }
 
-/// Стерео-синусоида 440 / 660 Гц, 16 бит, 48 кГц.
+/// 16-bit, 48 kHz.
 private struct AudioTone {
     static let sampleRate = 48_000.0
     static let chunk = 1024
@@ -639,7 +633,7 @@ private struct AudioTone {
     }
 }
 
-/// Быстрый детерминированный генератор: фикстуры одинаковые от запуска к запуску.
+/// Deterministic, so fixtures are identical across runs.
 struct SplitMix64 {
     private var state: UInt64
 
@@ -655,7 +649,6 @@ struct SplitMix64 {
         return z ^ (z >> 31)
     }
 
-    /// Случайное число 0…1.
     mutating func unit() -> Double {
         Double(next() >> 11) / Double(1 << 53)
     }

@@ -5,13 +5,12 @@ import SpacelyCore
 import Testing
 import os
 
-/// Настоящая галерея симулятора для интеграционных тестов.
+/// The simulator's real photo library for integration tests.
 ///
-/// Тесты идут в процессе приложения (TEST_HOST) и пользуются выданным ему доступом. Удалять файлы
-/// без системного диалога нельзя, поэтому созданные ассеты записываются в `UserDefaults` приложения,
-/// а удаляет их UI-тест `LibraryDeletionUITests` (`scripts/sim.sh integration` запускает его последним).
+/// Assets can't be deleted without a system alert, so created asset IDs are stored in the app's `UserDefaults` and
+/// deleted later by the UI test `LibraryDeletionUITests` (`scripts/sim.sh integration` runs it last).
 enum TestLibrary {
-    /// Тот же ключ читает `DeletionCheckView` в приложении.
+    /// Also read by `DeletionCheckView` in the app.
     static let createdAssetsKey = "SpacelyIntegrationTestAssetIDs"
 
     static func requireFullAccess() throws {
@@ -22,7 +21,6 @@ enum TestLibrary {
         )
     }
 
-    /// Метаданные «Фото» для созданного оригинала.
     struct AssetOptions: Sendable {
         var originalFilename: String
         var creationDate: Date?
@@ -33,11 +31,7 @@ enum TestLibrary {
         var albumIDs: [String] = []
     }
 
-    /// Создать «оригинал» из файла. Место съёмки в «Фото» может отличаться от GPS в файле —
-    /// как после правки в «Информации».
-    ///
-    /// - Parameter pairedVideo: видео Live Photo к фото (идентификатор пары — в обоих файлах,
-    ///   см. `livePhotoIdentifier` у фикстур).
+    /// The location in Photos may differ from the GPS in the file, as after editing it in Photos.
     static func createAsset(
         from file: URL, kind: MediaKind, pairedVideo: URL? = nil, options: AssetOptions
     ) async throws -> String {
@@ -73,7 +67,7 @@ enum TestLibrary {
         return id
     }
 
-    /// Альбом с таким названием; создаётся при первом запуске и остаётся в галерее симулятора.
+    /// Created on first use and left in the simulator's library.
     static func album(named title: String) async throws -> String {
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "title == %@", title)
@@ -91,7 +85,6 @@ enum TestLibrary {
         return try #require(createdID.withLock { $0 })
     }
 
-    /// Ассет по ID, включая скрытые.
     static func asset(_ id: String) -> PHAsset? {
         let options = PHFetchOptions()
         options.includeHiddenAssets = true
@@ -105,7 +98,6 @@ enum TestLibrary {
         return ids
     }
 
-    /// Запомнить ассет для удаления UI-тестом.
     static func register(_ id: String) {
         let defaults = UserDefaults.standard
         var ids = defaults.stringArray(forKey: createdAssetsKey) ?? []

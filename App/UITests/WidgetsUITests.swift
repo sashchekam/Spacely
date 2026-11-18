@@ -1,18 +1,16 @@
 import XCTest
 
-/// Виджет «Можно освободить» на экране «Домой» (WidgetKit, `App/Widgets`).
+/// The "Can free up" Home Screen widget.
 ///
-/// Добавляет средний виджет через галерею виджетов SpringBoard, проверяет сумму из снимка моков и ссылки: строка
-/// «Видео» открывает список, касание мимо действий — обзор. В конце убирает виджет. Подписи SpringBoard — на языке
-/// симулятора (английский или русский). Тест нажимает «Домой» — не гоняй параллельно другие UI-тесты на том же
-/// симуляторе.
+/// SpringBoard labels follow the simulator language (English or Russian). The test presses Home, so don't run other UI
+/// tests on the same simulator in parallel.
 final class WidgetsUITests: XCTestCase {
     @MainActor
     private var springboard: XCUIApplication {
         XCUIApplication(bundleIdentifier: "com.apple.springboard")
     }
 
-    /// Добавленный виджет Spacely на текущей странице экрана «Домой» (у значка приложения `value` нет).
+    /// The app icon has no `value`, the widget does.
     @MainActor
     private var spacelyWidget: XCUIElement {
         springboard.icons.matching(
@@ -26,7 +24,7 @@ final class WidgetsUITests: XCTestCase {
 
     @MainActor
     func testMediumWidgetOpensCategoryAndOverview() {
-        // Моки кладут свой снимок сумм в App Group (`WidgetSnapshotClient.live`) — виджет показывает их.
+        // Mocks write their totals snapshot to the App Group (`WidgetSnapshotClient.live`).
         let app = XCUIApplication.spacely()
         app.launch()
         let freeable = app.descendants(matching: .any)["overview.freeable"]
@@ -44,7 +42,6 @@ final class WidgetsUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Видео"].waitForExistence(timeout: 10), "Строка «Видео» не открыла список")
         screenshot("widget-opened-videos", of: app)
 
-        // Касание мимо действий — обзор: список закрывается.
         XCUIDevice.shared.press(.home)
         let summary = widget.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Можно освободить'")).firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 10))
@@ -59,8 +56,7 @@ final class WidgetsUITests: XCTestCase {
 
     // MARK: - SpringBoard
 
-    /// Галерея виджетов → «Spacely» → средний размер → «Добавить виджет». Виджет, оставшийся от упавшего прогона,
-    /// используется как есть.
+    /// Reuses a widget left over from a failed run.
     @MainActor
     private func addMediumWidget(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let widget = spacelyWidget
@@ -68,12 +64,12 @@ final class WidgetsUITests: XCTestCase {
             return widget
         }
         enterEditMode(file: file, line: line)
-        // iOS 26: «Изменить» → «Добавить виджет»; на iOS 17 кнопка «+» видна сразу.
+        // iOS 26: Edit → Add Widget; on iOS 17 the "+" button is visible right away.
         let edit = button(labels: ["Edit", "Изменить"])
         if edit.exists {
             edit.tap()
         }
-        // У кнопки галереи подпись начинается с тонкого пробела перед значком «+».
+        // The gallery button label starts with a thin space before the "+" glyph.
         let addWidget = springboard.buttons.matching(
             NSPredicate(format: "label ENDSWITH 'Add Widget' OR label ENDSWITH 'Добавить виджет'")
         ).firstMatch
@@ -88,7 +84,7 @@ final class WidgetsUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 10), "Spacely нет в галерее виджетов", file: file, line: line)
         result.tap()
 
-        // Галерея начинает с маленького размера, средний — следующая страница.
+        // The gallery starts with the small size; the medium one is the next page.
         let preview = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Можно освободить'")).firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 5), file: file, line: line)
         preview.swipeLeft()
@@ -117,8 +113,7 @@ final class WidgetsUITests: XCTestCase {
         XCTAssertTrue(widget.waitForNonExistence(timeout: 5), "Виджет не удалился", file: file, line: line)
     }
 
-    /// Долгое нажатие на пустое место — режим редактирования экрана «Домой». Пустое место ищется в доке (на
-    /// симуляторе в нём два приложения), затем под значками.
+    /// Searches for empty space in the dock first (two apps on the simulator), then below the icons.
     @MainActor
     private func enterEditMode(file: StaticString = #filePath, line: UInt = #line) {
         let done = button(labels: ["Done", "Готово"])

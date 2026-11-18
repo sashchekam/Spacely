@@ -9,18 +9,16 @@ import TestSupport
 import Testing
 import VideoCompressor
 
-/// Загрузка оригинала, запись результата и перенос метаданных на настоящей галерее симулятора.
-///
-/// Запуск: `scripts/sim.sh integration [-o 17.0]` — выдаёт доступ к галерее, гоняет эти тесты
-/// и удаляет созданные ими файлы (`LibraryDeletionUITests`).
+/// Run with `scripts/sim.sh integration [-o 17.0]`: it grants library access and then deletes the created assets
+/// (`LibraryDeletionUITests`).
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct LibraryIntegrationTests {
     let directory: URL
     let loader = PhotoKitOriginalLoader()
     let writer = PhotoKitLibraryWriter()
 
-    /// Дата и место в «Фото» отличаются от записанных в файл фикстуры (`MediaFixtures.location`):
-    /// так видно, что переносятся значения из «Фото», а не из файла.
+    /// Date and location in Photos differ from the ones in the fixture file (`MediaFixtures.location`), so the tests
+    /// can tell that values are taken from Photos, not from the file.
     static let creationDate = Date(timeIntervalSince1970: 1_556_712_000)  // 01.05.2019 12:00 UTC
     static let saintPetersburg = CLLocation(latitude: 59.9386, longitude: 30.3141)
 
@@ -43,7 +41,6 @@ struct LibraryIntegrationTests {
         )
     }
 
-    /// Загрузить оригинал, сжать и сохранить — как это будет делать очередь.
     func compressAndSave(
         _ originalID: String, kind: MediaKind, settings: CompressionSettings = CompressionSettings()
     ) async throws -> (assetID: String, file: CompressedFile) {
@@ -69,7 +66,7 @@ struct LibraryIntegrationTests {
         try #require(PHAssetResource.assetResources(for: asset).first)
     }
 
-    // MARK: - Загрузка оригинала
+    // MARK: - Loading originals
 
     @Test func loadsPhotoOriginalByteForByte() async throws {
         let file = try MediaFixtures.photo(in: directory)
@@ -82,7 +79,6 @@ struct LibraryIntegrationTests {
 
         #expect(loaded.fileURL.pathExtension == "jpeg")
         #expect(try Data(contentsOf: loaded.fileURL) == Data(contentsOf: file))
-        // Не Live Photo — парного видео нет, даже если его просили.
         #expect(loaded.pairedVideoURL == nil)
     }
 
@@ -137,7 +133,7 @@ struct LibraryIntegrationTests {
         }
     }
 
-    // MARK: - Перенос метаданных
+    // MARK: - Metadata transfer
 
     @Test func photoKeepsMetadataFromPhotos() async throws {
         let albumA = try await TestLibrary.album(named: "Spacely Tests A")
@@ -158,9 +154,8 @@ struct LibraryIntegrationTests {
         let resource = try resource(of: asset)
         #expect(resource.uniformTypeIdentifier == "public.heic")
         #expect(resource.originalFilename == "IMG_0003.HEIC")
-        // Файл переехал в галерею, а не скопирован.
         #expect(!FileManager.default.fileExists(atPath: file.url.path()))
-        // Оригинал не тронут: его удаляет пакетное удаление в конце.
+        // The original is deleted later by the batch deletion.
         #expect(TestLibrary.asset(original) != nil)
     }
 
@@ -186,8 +181,8 @@ struct LibraryIntegrationTests {
         #expect(!FileManager.default.fileExists(atPath: file.url.path()))
     }
 
-    /// Пока альбом «Скрытые» заблокирован (по умолчанию с iOS 16), PhotoKit не отдаёт скрытые файлы вовсе —
-    /// даже с `includeHiddenAssets`: сканер их не видит, сжимать нечего. Если альбом открыт, признак переносится.
+    /// While the Hidden album is locked (the default since iOS 16), PhotoKit doesn't return hidden assets at all, even
+    /// with `includeHiddenAssets`. If the album is unlocked, the flag must be carried over.
     @Test func hiddenOriginalIsInvisibleOrStaysHidden() async throws {
         let original = try await TestLibrary.createAsset(
             from: try MediaFixtures.photo(in: directory), kind: .photo,
@@ -249,17 +244,17 @@ struct LibraryIntegrationTests {
                 SaveRequest(fileURL: file, kind: .photo, originalAssetID: "00000000-0000-0000-0000-000000000000/L0/001")
             )
         }
-        // Файл остаётся у вызывающего — его удаляет очередь.
+        // The caller (the queue) owns and deletes the file.
         #expect(FileManager.default.fileExists(atPath: file.path()))
     }
 
-    /// Нечего удалять — нет и системного диалога (иначе тест повис бы до таймаута).
+    /// Nothing to delete means no system alert; otherwise the test would hang until the timeout.
     @Test func deletingMissingAssetsShowsNoDialog() async throws {
         try await writer.deleteAssets(withIDs: [])
         try await writer.deleteAssets(withIDs: ["00000000-0000-0000-0000-000000000000/L0/001"])
     }
 
-    // MARK: - Проверки
+    // MARK: - Assertions
 
     func expectSameDate(_ asset: PHAsset, sourceLocation: SourceLocation = #_sourceLocation) throws {
         let date = try #require(asset.creationDate, sourceLocation: sourceLocation)

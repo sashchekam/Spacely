@@ -1,14 +1,10 @@
 import XCTest
 
-/// Сквозные проверки основного сценария на фейковых данных. Элементы ищутся по `accessibilityIdentifier`
-/// (формат `<экран>.<элемент>`, например `browser.compress`).
 final class NavigationUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// «Освободить место»: обзор → «Видео» → «Выбрать все» → «Сжать» → шторка → прогресс → результат
-    /// («Заменить»: оригиналы удаляются, появляется пояснение про «Недавно удалённые») → «Готово».
     @MainActor
     func testCompressionFlowFromOverview() {
         let app = XCUIApplication.spacely()
@@ -20,7 +16,6 @@ final class NavigationUITests: XCTestCase {
         screenshot("01-overview", of: app)
 
         app.buttons["overview.category.videos"].tap()
-        // Сначала ничего не выбрано — файлы выбирает пользователь.
         let selectAll = app.buttons["browser.selectAll"]
         XCTAssertTrue(app.waitUntilEnabled(selectAll))
         let compress = app.buttons["browser.compress"]
@@ -39,12 +34,12 @@ final class NavigationUITests: XCTestCase {
         start.tap()
         let status = app.staticTexts["compressionRun.status"]
         XCTAssertTrue(status.waitForExistence(timeout: 5))
-        // Фейковая очередь сжимает файл за ~1 с.
+        // The fake queue compresses a file in about a second.
         waitForLabel(of: status, beginningWith: "Сжатие: готово", timeout: 5)
         sleep(3)
         screenshot("04-progress", of: app)
 
-        // Фейковая очередь: каждый пятый файл — с ошибкой, остальные сжимаются, оригиналы удаляются без диалога.
+        // The fake queue fails every fifth file and deletes originals without an alert.
         waitForLabel(of: status, beginningWith: "Сжато файлов", timeout: 30)
         XCTAssertTrue(app.staticTexts["compressionRun.deleted"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["compressionRun.retry"].exists)
@@ -54,7 +49,6 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["browser.selectAll"].waitForExistence(timeout: 5))
     }
 
-    /// Не больше 10 файлов за раз: «Выбрать все» заполняет выбор, касание ещё одного файла — подсказка.
     @MainActor
     func testSelectionIsLimitedToTenFiles() {
         let app = XCUIApplication.spacely(route: "browser/videos")
@@ -79,7 +73,6 @@ final class NavigationUITests: XCTestCase {
         XCTAssertFalse(app.buttons["browser.item.preview-video-cinematic"].isSelected)
         screenshot("browser-limit", of: app)
 
-        // Сняли один — можно выбрать другой.
         first.tap()
         app.buttons["browser.item.preview-video-cinematic"].tap()
         waitForLabel(of: summary, beginningWith: "Выбрано 10 из 10")
@@ -95,7 +88,6 @@ final class NavigationUITests: XCTestCase {
         screenshot("settings", of: app)
     }
 
-    /// Обычный запуск: сплэш уходит в карточку «Можно освободить», остаётся обзор.
     @MainActor
     func testLaunchSplashGivesWayToOverview() {
         let app = XCUIApplication.spacely()
@@ -107,7 +99,6 @@ final class NavigationUITests: XCTestCase {
         screenshot("launch-overview", of: app)
     }
 
-    /// Первый запуск: доступ ещё не спрашивали — сплэш уходит в онбординг, после ответа — обзор с суммой.
     @MainActor
     func testFirstLaunchShowsOnboarding() {
         let app = XCUIApplication.spacely(access: "notDetermined")
@@ -126,7 +117,6 @@ final class NavigationUITests: XCTestCase {
         waitForLabel(of: freeable, beginningWith: "Можно освободить ≈ 2")
     }
 
-    /// Ограниченный доступ — баннер; отказ — заглушка с «Открыть Настройки».
     @MainActor
     func testAccessStates() {
         let limited = XCUIApplication.spacely(access: "limited")
@@ -142,7 +132,6 @@ final class NavigationUITests: XCTestCase {
         screenshot("overview-denied", of: denied)
     }
 
-    /// Смена пресета в настройках сразу меняет «Можно освободить» на обзоре.
     @MainActor
     func testSettingsChangeFreeableAmount() {
         let app = XCUIApplication.spacely()

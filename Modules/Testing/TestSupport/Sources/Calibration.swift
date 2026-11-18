@@ -1,10 +1,10 @@
 import Foundation
 
-/// Прогон калибровки на реальных файлах из `Fixtures/` — `scripts/sim.sh calibrate`.
+/// Calibration on real files from `Fixtures/` via `scripts/sim.sh calibrate`.
 ///
-/// Наборы `PhotoCalibrationTests` / `VideoCalibrationTests` включаются переменной `SPACELY_CALIBRATION`
-/// (папка для отчётов) и в обычном прогоне тестов пропускаются. Отчёт — Markdown: прогноз сканера против
-/// реального размера по каждому файлу и пресету плюс предлагаемые значения `CompressionTuning`.
+/// `PhotoCalibrationTests` / `VideoCalibrationTests` are enabled by `SPACELY_CALIBRATION` (the report directory) and
+/// skipped in regular runs. The Markdown report compares the scanner's estimate with the actual size for each file and
+/// preset and suggests `CompressionTuning` values.
 public enum Calibration {
     public static var isEnabled: Bool { outputDirectory != nil }
 
@@ -13,7 +13,7 @@ public enum Calibration {
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
-    /// Записать отчёт в папку калибровки и напечатать его в лог теста.
+    /// Also prints it to the test log.
     public static func write(_ report: String, named name: String) throws {
         print(report)
         guard let directory = outputDirectory else { return }
@@ -21,7 +21,6 @@ public enum Calibration {
         try report.write(to: directory.appending(path: name), atomically: true, encoding: .utf8)
     }
 
-    /// Таблица Markdown.
     public static func table(_ header: [String], _ rows: [[String]]) -> String {
         var lines = ["| " + header.joined(separator: " | ") + " |"]
         lines.append("|" + header.map { _ in " --- |" }.joined())
@@ -36,7 +35,7 @@ public enum Calibration {
         return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
     }
 
-    /// Наклон и сдвиг прямой y = slope · x + intercept по методу наименьших квадратов.
+    /// Least squares fit of y = slope · x + intercept.
     public static func linearFit(x: [Double], y: [Double]) -> (slope: Double, intercept: Double)? {
         guard x.count == y.count, x.count >= 2 else { return nil }
         let n = Double(x.count)

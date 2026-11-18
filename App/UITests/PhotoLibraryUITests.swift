@@ -1,10 +1,9 @@
 import XCTest
 
-/// Сквозная проверка сканера на настоящей галерее симулятора (без моков).
+/// End-to-end scanner check on the simulator's real library.
 ///
-/// `simctl privacy grant photos` на PhotoKit не действует — статус остаётся «не определён», поэтому
-/// доступ выдаётся так же, как у пользователя: онбординг → системный диалог → «Полный доступ».
-/// После теста доступ у приложения остаётся — `scripts/sim.sh run` без `--mock` покажет настоящую галерею.
+/// `simctl privacy grant photos` has no effect on PhotoKit, so access is granted the way a user does it: onboarding →
+/// system alert → "Full Access". Access stays granted after the test.
 final class PhotoLibraryUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -18,8 +17,7 @@ final class PhotoLibraryUITests: XCTestCase {
         app.completeOnboarding()
         allowFullPhotoAccessIfAsked()
 
-        // Пока сканер читает галерею, на месте суммы — «Анализируем галерею» (`overview.analysis`); сумма
-        // появляется, когда он закончил.
+        // While the scanner reads the library, the total is replaced by `overview.analysis`.
         let freeable = app.staticTexts["overview.freeable"]
         let counted = NSPredicate(format: "exists == true AND NOT (label CONTAINS '—')")
         let result = XCTWaiter().wait(

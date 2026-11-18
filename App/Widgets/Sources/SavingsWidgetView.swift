@@ -4,8 +4,7 @@ import SwiftUI
 import WidgetData
 import WidgetKit
 
-/// Действия среднего виджета — те же, что быстрые действия на иконке (`quickActions` в `Project.swift`):
-/// три категории с обзора и «Выбрать вручную».
+/// Same as the app icon's quick actions (`quickActions` in `Project.swift`).
 enum WidgetAction: CaseIterable, Identifiable {
     case videos
     case screenshots
@@ -37,8 +36,8 @@ enum WidgetAction: CaseIterable, Identifiable {
 }
 
 extension Color {
-    /// Фирменный цвет из общего каталога `App/Shared/Brand.xcassets`. В виджете `.tint` и `Color.accentColor`
-    /// не берут `NSAccentColorName` расширения — цвет задаётся явно.
+    /// From the shared `App/Shared/Brand.xcassets`. In a widget `.tint` and `Color.accentColor` ignore the extension's
+    /// `NSAccentColorName`, so the color is set explicitly.
     static let brand = Color("AccentColor")
 }
 
@@ -53,7 +52,8 @@ struct SavingsWidgetView: View {
         content
             .tint(.brand)
             .containerBackground(.background, for: .widget)
-            // Касание мимо действий — обзор (без доступа к галерее он сам покажет онбординг или заглушку).
+            // Taps outside the actions open the overview (it shows onboarding or the placeholder itself without
+            // access).
             .widgetURL(AppLink.overview)
     }
 
@@ -63,7 +63,6 @@ struct SavingsWidgetView: View {
             GeometryReader { proxy in
                 HStack(spacing: Self.columnSpacing) {
                     SummaryPanel(entry: entry)
-                        // Действиям нужно место на «Скриншоты ≈ 600 МБ», сумме хватает меньшего.
                         .frame(width: (proxy.size.width - Self.columnSpacing) * 0.42)
                     ActionList(snapshot: snapshot)
                 }
@@ -74,7 +73,6 @@ struct SavingsWidgetView: View {
     }
 }
 
-/// Знак и «Можно освободить ≈ X» с хранилищем — весь маленький виджет и левая половина среднего.
 private struct SummaryPanel: View {
     let entry: SavingsEntry
 
@@ -154,7 +152,7 @@ private struct SummaryPanel: View {
         }
     }
 
-    /// Устаревший снимок важнее свободного места: число могло заметно измениться.
+    /// A stale snapshot matters more than free space: the numbers may have changed noticeably.
     @ViewBuilder
     private func footer(storage: DeviceStorage?, staleSince: Date?) -> some View {
         if let staleSince {
@@ -165,7 +163,6 @@ private struct SummaryPanel: View {
     }
 }
 
-/// Действия с иконки приложения: категория с суммой или «Выбрать вручную». Каждая строка — своя ссылка.
 private struct ActionList: View {
     let snapshot: WidgetSnapshot
 
@@ -186,7 +183,7 @@ private struct ActionList: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.tint)
                 .frame(width: 26, height: 26)
-                // Как `IconBadge`, но с фирменным цветом: `accentSoft` в виджете был бы системным синим.
+                // Like `IconBadge` but with the brand color: `accentSoft` would be system blue in a widget.
                 .background(Color.brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .widgetAccentable()
                 .accessibilityHidden(true)
@@ -196,7 +193,7 @@ private struct ActionList: View {
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             if let category = action.category, snapshot.freeableBytes(in: category) > 0 {
-                // Сумма важнее подписи: на узком виджете сжимается «Скриншоты», а не «≈ 12,1 МБ».
+                // The amount wins over the title: a narrow widget truncates the category name, not the size.
                 Text("≈ \(snapshot.freeableBytes(in: category).formatted(.byteCount(style: .file)))")
                     .font(.footnote)
                     .monospacedDigit()
@@ -210,7 +207,6 @@ private struct ActionList: View {
     }
 }
 
-/// Знак Spacely на акцентном фоне — как иконка приложения.
 private struct BrandBadge: View {
     var body: some View {
         SpacelyMark()

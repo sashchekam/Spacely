@@ -10,9 +10,8 @@ import TestSupport
 import Testing
 import VideoCompressor
 
-/// Очередь целиком на настоящей галерее: метаданные из PhotoKit → загрузка оригинала → сжатие →
-/// запись нового ассета → история. Удаление оригиналов показывает системный диалог — его проверяет
-/// UI-тест `LibraryDeletionUITests`.
+/// The whole queue against the real library. Deleting originals shows a system alert, so that part is covered by the UI
+/// test `LibraryDeletionUITests`.
 @Suite(.serialized, .timeLimit(.minutes(3)))
 struct CompressionQueueIntegrationTests {
     let directory: URL
@@ -31,7 +30,6 @@ struct CompressionQueueIntegrationTests {
         videoOptions.originalFilename = "IMG_0101.MOV"
         let videoID = try await TestLibrary.createAsset(
             from: try await MediaFixtures.video(in: directory), kind: .video, options: videoOptions)
-        // Метаданные — как их видит сканер.
         let items = await PhotoKitLibrary().items(for: [photoID, videoID])
         try #require(items.count == 2)
 
@@ -55,14 +53,11 @@ struct CompressionQueueIntegrationTests {
             #expect(interval.map { abs($0) < 1 } == true)
         }
         #expect(try await history.compressedAssetIDs() == Set(resultIDs))
-        // Оригиналы в режиме «Копия» остаются.
         #expect(PHAsset.fetchAssets(withLocalIdentifiers: [photoID, videoID], options: nil).count == 2)
-        // Временные файлы (копии оригиналов и результаты) не остаются.
         #expect(leftoverFiles().isEmpty)
     }
 
-    /// Live Photo сжимается парой и остаётся Live Photo: «Фото» собирают пару по идентификатору в метаданных
-    /// обоих файлов — его переносят компрессоры.
+    /// Photos pairs a Live Photo by the identifier stored in both files' metadata; the compressors must carry it over.
     @Test func compressesLivePhotoAsPair() async throws {
         let identifier = UUID().uuidString
         let options = TestLibrary.AssetOptions(
@@ -98,7 +93,7 @@ struct CompressionQueueIntegrationTests {
         #expect(leftoverFiles().isEmpty)
     }
 
-    // MARK: - Вспомогательное
+    // MARK: - Helpers
 
     var workspace: URL { directory.appending(path: "Workspace", directoryHint: .isDirectory) }
 
@@ -121,14 +116,13 @@ struct CompressionQueueIntegrationTests {
         return (queue, history)
     }
 
-    /// Временные файлы (копии оригиналов и результаты), оставшиеся после пачки.
     func leftoverFiles() -> [URL] {
         FileManager.default.enumerator(at: workspace, includingPropertiesForKeys: nil)?
             .allObjects.compactMap { $0 as? URL }.filter { !$0.hasDirectoryPath } ?? []
     }
 }
 
-/// Без фоновой задачи и автоблокировки: тесты идут в процессе приложения.
+/// No background task or idle-timer handling: the tests run inside the app process.
 private struct SilentActivity: QueueActivity {
     func begin(onExpiration: @escaping @Sendable () -> Void) { }
     func update(completed: Int, total: Int, fraction: Double) { }

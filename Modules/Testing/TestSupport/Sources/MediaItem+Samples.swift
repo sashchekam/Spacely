@@ -1,9 +1,8 @@
 import Foundation
 import SpacelyCore
 
-/// Типичные файлы iPhone для тестов расчётов.
 extension MediaItem {
-    /// Видео; по умолчанию — минута 4K60 с iPhone (≈400 МБ).
+    /// A minute of iPhone 4K60 (≈400 MB) by default.
     public static func sampleVideo(
         id: String = "video-\(UUID().uuidString)",
         width: Int = 3840,
@@ -17,7 +16,7 @@ extension MediaItem {
             fileSize: fileSize, creationDate: Date(timeIntervalSince1970: 1_700_000_000), traits: traits)
     }
 
-    /// Фото; по умолчанию — HEIC 12 Мп с iPhone (≈2,5 МБ).
+    /// A 12 MP iPhone HEIC (≈2.5 MB) by default.
     public static func samplePhoto(
         id: String = "photo-\(UUID().uuidString)",
         format: PhotoFormat = .heic,
@@ -31,7 +30,7 @@ extension MediaItem {
             fileSize: fileSize, creationDate: Date(timeIntervalSince1970: 1_700_000_000), traits: traits)
     }
 
-    /// Live Photo: HEIC 12 Мп (≈2,5 МБ) и парное видео (≈3 МБ).
+    /// 12 MP HEIC (≈2.5 MB) with a paired video (≈3 MB).
     public static func sampleLivePhoto(
         id: String = "live-\(UUID().uuidString)",
         photoSize: Int64 = 2_500_000,
@@ -43,12 +42,12 @@ extension MediaItem {
             creationDate: Date(timeIntervalSince1970: 1_700_000_000), traits: .livePhoto)
     }
 
-    /// PNG-скриншот iPhone 15 Pro (1179 × 2556, ≈2 МБ).
+    /// iPhone 15 Pro PNG screenshot (1179 × 2556, ≈2 MB).
     public static func sampleScreenshot(id: String = "screenshot-\(UUID().uuidString)") -> MediaItem {
         samplePhoto(id: id, format: .png, width: 1179, height: 2556, fileSize: 2_000_000, traits: .screenshot)
     }
 
-    /// ProRAW 48 Мп (≈75 МБ).
+    /// ≈75 MB.
     public static func sampleProRAW(id: String = "raw-\(UUID().uuidString)") -> MediaItem {
         samplePhoto(id: id, format: .raw, width: 8064, height: 6048, fileSize: 75_000_000)
     }

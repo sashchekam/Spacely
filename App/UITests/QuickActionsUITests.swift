@@ -1,12 +1,10 @@
 import XCTest
 
-/// Быстрые действия на иконке (долгое нажатие на экране «Домой», `UIApplicationShortcutItems` в `Project.swift`).
-///
-/// На iOS 26 SpringBoard с открытым меню не затихает (Liquid Glass), и XCTest перед каждым действием в нём ждёт
-/// по 60 с. Поэтому меню открывается за тест дважды: ссылки всех пунктов проверяются по идентификатору (у пункта меню
-/// это тип действия), а нажимаются два — запуск с иконки и действие в работающем приложении. На iOS 17 тест идёт ≈ 30 с.
+/// On iOS 26 SpringBoard never settles while the menu is open (Liquid Glass), and XCTest waits 60 s before each
+/// interaction. So the menu is opened only twice per test: the links of all items are checked by identifier (the action
+/// type), and only two are tapped.
 final class QuickActionsUITests: XCTestCase {
-    /// Пункты меню и их ссылки (`AppRoute`) — в том же порядке, что в `Project.swift`.
+    /// Same order as in `Project.swift`.
     private static let actions: [(title: String, link: String)] = [
         ("Сжать видео", "spacely://browser/videos"),
         ("Сжать скриншоты", "spacely://browser/screenshots"),
@@ -23,12 +21,11 @@ final class QuickActionsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Запуск с иконки идёт без аргументов, то есть на настоящей галерее симулятора: если доступ ещё не выдан,
-    /// онбординг остаётся поверх «Видео» — тест проходит его и выдаёт доступ.
+    /// Launching from the icon passes no arguments, i.e. uses the real library: if access hasn't been granted yet, the
+    /// test goes through onboarding.
     @MainActor
     func testQuickActions() {
-        // Приложение не запущено, но сессия его сцены сохранилась: действие приходит при подключении сцены
-        // (`configurationForConnecting` у восстановленной сессии не вызывается).
+        // The app isn't running but its scene session is restored: the action arrives when the scene connects.
         let app = XCUIApplication.spacely()
         app.launch()
         app.terminate()
@@ -43,8 +40,8 @@ final class QuickActionsUITests: XCTestCase {
         springboard.buttons["Сжать видео"].tap()
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        // Список открыт под сплэшем сразу, а онбординг появляется, когда обзор проверил доступ, — тогда же уходит
-        // сплэш. Решать, есть ли онбординг, можно только после этого.
+        // The list opens under the splash right away, while onboarding appears only after the overview has checked
+        // access.
         let browser = app.navigationBars["Видео"]
         let onboarding = app.buttons["onboarding.next"]
         let deadline = Date.now.addingTimeInterval(15)
@@ -63,7 +60,6 @@ final class QuickActionsUITests: XCTestCase {
         XCTAssertTrue(browser.waitForExistence(timeout: 10), "Запуск с иконки не открыл «Видео»")
         screenshot("quick-action-launch", of: app)
 
-        // Работающее приложение: «Выбрать вручную» закрывает список и открывает `PhotosPicker` поверх обзора.
         openQuickActions()
         springboard.buttons["Выбрать вручную"].tap()
         XCTAssertTrue(photosPicker(in: app).waitForExistence(timeout: 10), "Не открылся выбор фото")
@@ -71,13 +67,12 @@ final class QuickActionsUITests: XCTestCase {
         screenshot("quick-action-pick", of: app)
     }
 
-    /// «Домой» и долгое нажатие на иконку Spacely — меню быстрых действий.
     @MainActor
     private func openQuickActions(file: StaticString = #filePath, line: UInt = #line) {
         XCUIDevice.shared.press(.home)
         let icon = springboard.icons["Spacely"]
         XCTAssertTrue(icon.waitForExistence(timeout: 10), "Нет иконки на экране «Домой»", file: file, line: line)
-        // Новое приложение попадает на последнюю страницу экрана «Домой».
+        // A new app lands on the last Home Screen page.
         var swipes = 0
         while !icon.isHittable, swipes < 5 {
             springboard.swipeLeft()
@@ -90,8 +85,8 @@ final class QuickActionsUITests: XCTestCase {
             file: file, line: line)
     }
 
-    /// `PhotosPicker` рисует другой процесс, но его элементы видны в дереве приложения. Вкладка рядом с «Фото» —
-    /// «Альбомы» на iOS 17 и «Коллекции» на iOS 26 (подпись — на языке симулятора); на обзоре таких подписей нет.
+    /// `PhotosPicker` is drawn by another process, but its elements are visible in the app's tree. The tab next to
+    /// Photos is "Albums" on iOS 17 and "Collections" on iOS 26.
     @MainActor
     private func photosPicker(in app: XCUIApplication) -> XCUIElement {
         let labels = ["Albums", "Collections", "Альбомы", "Коллекции"]

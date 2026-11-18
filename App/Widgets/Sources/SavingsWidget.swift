@@ -3,10 +3,8 @@ import SwiftUI
 import WidgetData
 import WidgetKit
 
-/// «Можно освободить ≈ X»: маленький — сумма и хранилище, средний — ещё и действия с иконки приложения
-/// (категории и «Выбрать вручную»).
 struct SavingsWidget: Widget {
-    /// Хранится системой вместе с добавленными виджетами — не меняй.
+    /// Stored by the system with every added widget; don't change.
     static let kind = "Savings"
 
     var body: some WidgetConfiguration {
@@ -22,12 +20,12 @@ struct SavingsWidget: Widget {
 struct SavingsEntry: TimelineEntry {
     var date: Date
     var content: SavingsWidgetContent
-    /// Объём и свободное место — виджет читает их сам при каждом обновлении; `nil` — не прочитались.
+    /// Read by the widget itself on every refresh; `nil` if it couldn't be read.
     var storage: DeviceStorage?
 }
 
 extension SavingsEntry {
-    /// Как на макетах обзора: галерея виджетов, пока приложение ничего не посчитало, и заготовка (placeholder).
+    /// Shown in the widget gallery before the app has computed anything, and as the placeholder.
     static func preview(date: Date = .now) -> SavingsEntry {
         SavingsEntry(
             date: date,
@@ -38,8 +36,8 @@ extension SavingsEntry {
 }
 
 struct SavingsProvider: TimelineProvider {
-    /// Свободное место меняется и без приложения: виджет перечитывает его раз в час и заодно замечает,
-    /// что снимок устарел. Новый снимок приложение присылает само (`WidgetCenter.reloadAllTimelines`).
+    /// Free space changes without the app: the widget rereads it hourly and notices a stale snapshot. The app pushes
+    /// new snapshots itself (`WidgetCenter.reloadAllTimelines`).
     static let refreshInterval: TimeInterval = 60 * 60
 
     func placeholder(in context: Context) -> SavingsEntry {
@@ -51,7 +49,7 @@ struct SavingsProvider: TimelineProvider {
         if context.isPreview, case .summary = entry.content {
             completion(entry)
         } else if context.isPreview {
-            // В галерее виджетов — пример с суммами, а не «Откройте Spacely».
+            // The widget gallery shows a sample with totals rather than "Open Spacely".
             completion(.preview())
         } else {
             completion(entry)

@@ -1,11 +1,9 @@
 import XCTest
 
-/// Пакетное удаление на настоящей галерее: один вызов `deleteAssets` — один системный диалог.
+/// Batch deletion on the real library: one `deleteAssets` call shows one system alert.
 ///
-/// Приложение запускается на отладочном экране `DeletionCheckView` (`-SpacelyDeletionCheck YES`): он создаёт
-/// несколько фото и добавляет к ним файлы, оставленные интеграционными тестами. Сначала тест отклоняет
-/// удаление (файлы остаются), затем подтверждает — всё удаляется одним диалогом. Нужен полный доступ
-/// к галерее (`scripts/sim.sh allow-photos`); `scripts/sim.sh integration` запускает тест последним.
+/// Launches the debug screen `DeletionCheckView` (`-SpacelyDeletionCheck YES`). Requires full library access
+/// (`scripts/sim.sh allow-photos`); `scripts/sim.sh integration` runs this test last.
 final class LibraryDeletionUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -22,13 +20,11 @@ final class LibraryDeletionUITests: XCTestCase {
         let total = Int(status.label.split(separator: " ").last ?? "") ?? 0
         XCTAssertGreaterThanOrEqual(total, 3)
 
-        // Отказ: ничего не удалено.
         app.buttons["debug.deletion.delete"].tap()
         respondToDeletionAlert(of: app, confirm: false)
         waitForLabel(of: status, beginningWith: "Отклонено")
         XCTAssertEqual(status.label, "Отклонено, на месте: \(total)")
 
-        // Подтверждение: вся пачка удалена одним диалогом.
         app.buttons["debug.deletion.delete"].tap()
         respondToDeletionAlert(of: app, confirm: true)
         waitForLabel(of: status, beginningWith: "Удалено")
