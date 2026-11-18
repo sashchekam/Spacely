@@ -80,6 +80,8 @@ public struct SettingsView: View {
                 Text("Пропущенные файлы не выбираются автоматически, но их можно выбрать вручную.", bundle: .module)
             }
 
+            languageSection
+
             Section {
                 Label {
                     Text("Всё обрабатывается на устройстве — файлы никуда не отправляются.", bundle: .module)
@@ -91,7 +93,45 @@ public struct SettingsView: View {
             }
         }
         .navigationTitle(Text("Настройки", bundle: .module))
+        .alert($store.scope(state: \.alert, action: \.alert))
         .task { await store.send(.task).finish() }
+    }
+
+    private var languageSection: some View {
+        Section {
+            Picker(selection: languageSelection) {
+                Text("Как в системе (\(store.systemLanguage.nativeName))", bundle: .module)
+                    .tag(AppLanguage?.none)
+                ForEach(AppLanguage.allCases, id: \.self) { language in
+                    Text(verbatim: language.nativeName).tag(AppLanguage?.some(language))
+                }
+            } label: {
+                Text("Язык", bundle: .module)
+            }
+            .accessibilityIdentifier("settings.language")
+            if store.needsRestart {
+                Button {
+                    store.send(.quitButtonTapped)
+                } label: {
+                    Text("Закрыть Spacely", bundle: .module)
+                }
+                .accessibilityIdentifier("settings.language.quit")
+            }
+        } footer: {
+            if store.needsRestart {
+                Text("Язык сменится, когда вы снова откроете Spacely.", bundle: .module)
+            } else {
+                Text("По умолчанию — язык системы, а если Spacely его не поддерживает — английский.", bundle: .module)
+            }
+        }
+    }
+
+    private var languageSelection: Binding<AppLanguage?> {
+        Binding {
+            store.language
+        } set: { language in
+            store.send(.languageSelected(language))
+        }
     }
 
     private var statistics: some View {

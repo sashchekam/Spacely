@@ -60,7 +60,9 @@ extension LanguageClient: TestDependencyKey {
                 }
             },
             system: {
-                let global = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?[key]
+                // The global domain: `Locale.preferredLanguages` already has the app's choice. `UserDefaults` doesn't
+                // read the global domain in the sandbox, CFPreferences does.
+                let global = CFPreferencesCopyAppValue(key as CFString, kCFPreferencesAnyApplication)
                 return AppLanguage.preferred(from: global as? [String] ?? Locale.preferredLanguages)
             },
             quit: {
