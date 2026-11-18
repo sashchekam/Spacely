@@ -32,6 +32,10 @@ scripts/sim.sh state                              # дамп AppFeature.State (c
 - `--access limited|denied|notDetermined` (только с `--mock`) — другой доступ к галерее: баннер ограниченного
   доступа, заглушка «Нет доступа к фото», онбординг при первом запуске. `open` запоминает флаг.
 - `--log-actions` печатает каждое действие и diff состояния (`_printChanges`) — читать через `scripts/sim.sh log 100`.
+- Язык интерфейса: без флага приложение на языке симулятора (сейчас английский) или на выбранном в его настройках;
+  `--lang ru|en|es|de|fr|zh-Hans` перекрывает и то и другое (`-AppleLanguages`), `open` запоминает флаг. Выбор в
+  настройках хранится в `AppleLanguages` приложения; сбросить:
+  `xcrun simctl spawn booted defaults delete "$(xcrun simctl get_app_container booted app.spacely.Spacely data)/Library/Preferences/app.spacely.Spacely.plist" AppleLanguages`.
 - Если нужного экрана нет в маршрутах — добавь маршрут (см. раздел ниже), это дешевле, чем кликать.
 
 ## Устройства и окружение
@@ -115,7 +119,8 @@ scripts/sim.sh uitest NavigationUITests/testCompressionFlowFromOverview
   снимай экран UI-тестом после двух нажатий «Домой».
 - После переустановки приложения iOS оставляет работать старый процесс расширения, и виджет рисуется старым кодом:
   `pkill -f SpacelyWidgets.appex/SpacelyWidgets` и запуск приложения с другим снимком (например, другим `--access`).
-- Подписи SpringBoard — на языке симулятора (сейчас английский): «Edit», «Add Widget», «Done», «Remove».
+- Подписи SpringBoard — на языке симулятора (сейчас английский): «Edit», «Add Widget», «Done», «Remove». Виджет — на
+  языке, выбранном в приложении (из снимка), иначе тоже на языке симулятора.
 
 ## Добавить маршрут
 

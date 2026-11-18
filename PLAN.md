@@ -20,8 +20,10 @@
 - **Сгенерированные файлы** (`*.xcodeproj`, `*.xcworkspace`, `Derived/`) — в `.gitignore`; источник правды — манифесты Tuist.
 - **Платформы:** `destinations: [.iPhone, .iPad]`, deployment target iOS 17.0.
 - **Swift 6** со строгой проверкой конкурентности. `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` — только в `DesignSystem` и `App`: макрос `@Reducer` с ней не компилируется («circular reference»), а View и так изолированы на MainActor через протокол `View`. В Core-модулях — без изоляции по умолчанию.
-- **Язык:** `developmentRegion: "ru"`.
-- **Строки:** у каждого модуля свой `Localizable.xcstrings`, в коде `Text("…", bundle: .module)` / `LocalizedStringResource("…", bundle: .module)`. У статических фреймворков Tuist кладёт каталог в отдельный bundle-таргет, и Xcode его не синхронизирует — каталоги обновляет `scripts/sim.sh build` через `xcstringstool sync`.
+- **Языки интерфейса:** русский, английский, испанский, немецкий, французский, упрощённый китайский (`Constants.localizations`, `AppLanguage`). Строки в коде и исходный язык каталогов — русский, а `developmentRegion` — `en`: так iOS сама берёт английский, если ни один язык пользователя не поддерживается.
+- **Выбор языка в приложении** (Настройки → «Язык»): «Как в системе» или любой из шести. Выбор — собственный `AppleLanguages` приложения (`LanguageClient`), тот же ключ, что пишет системный «Настройки → Spacely → Язык», поэтому они не расходятся; в `UserSettings` его нет. iOS выбирает локализацию только при запуске, поэтому после смены настройки предлагают закрыть приложение (`exit(0)` по явной кнопке; сам перезапуститься iOS-процесс не может). Виджет живёт в своём процессе и получает выбор через запись снимка в App Group (`WidgetSnapshotStore.Record.language`).
+- **Строки:** у каждого модуля свой `Localizable.xcstrings`, в коде `Text("…", bundle: .module)` / `LocalizedStringResource("…", bundle: .module)`. У статических фреймворков Tuist кладёт каталог в отдельный bundle-таргет, и Xcode его не синхронизирует — каталоги обновляет `scripts/sim.sh build` через `xcstringstool sync`, затем `scripts/xcstrings.py` проставляет русские значения (иначе в бандле нет `ru.lproj`) и печатает строки без перевода. Тексты `Info.plist` (запрос доступа к фото, быстрые действия) — в `App/Resources/InfoPlist.xcstrings`.
+- **Язык тестов:** юнит- и интеграционные тесты идут на русском с регионом RU (опции схемы), UI-тесты — в отдельной схеме `SpacelyUITests` без языка: Xcode передаёт язык схемы и приложению, и он перекрыл бы выбор в настройках (`LanguageUITests`). Остальные UI-тесты сами запускают приложение на русском (`-AppleLanguages (ru)`).
 - **Зависимости между слоями:** клиенты зависимостей (`@DependencyClient`, swift-dependencies) объявлены в `SpacelyCore` вместе с `testValue` и `previewValue`; живые реализации — в Core-модулях, подключаются только в `App` (`AppDependencies`, composition root через `prepareDependencies`).
 - **Навигация:** фичи друг от друга не зависят и сообщают о намерениях `delegate`-действиями; переходы решает модуль `AppFeature`. Одно состояние (`StackState` + `@Presents destination`) рисуется `NavigationStack` в compact width и `NavigationSplitView` в regular.
 - **Маршруты:** `AppRoute` полностью задаёт навигационное состояние; любой экран открывается ссылкой `spacely://…` или аргументом запуска `-SpacelyRoute …` (см. «Разработка с Claude»). Пока пользователя не спросили о доступе к галерее, ссылка открывает экран под онбордингом, а не закрывает его.
@@ -151,7 +153,8 @@ Spacely/
 | Текущее состояние | `scripts/sim.sh state` — Darwin-уведомление → `customDump(AppFeature.State)` (только Debug) |
 | Скриншот | `scripts/sim.sh shot <имя>` → `.build/screenshots/` |
 | Калибровка прогноза | `scripts/sim.sh calibrate [photo\|video]` → `.build/calibration/*.md` (файлы из `Fixtures/`) |
-| Нажатия и сценарии | XCUITest в `App/UITests` + `scripts/sim.sh uitest`; элементы — по `accessibilityIdentifier("<экран>.<элемент>")` |
+| Нажатия и сценарии | XCUITest в `App/UITests` + `scripts/sim.sh uitest` (схема `SpacelyUITests`); элементы — по `accessibilityIdentifier("<экран>.<элемент>")` |
+| Язык | `--lang de` → `-AppleLanguages (de)`; без флага — язык симулятора или выбранный в настройках; строки без перевода печатает `scripts/sim.sh build` |
 | Настоящая галерея | `scripts/sim.sh integration [-o 17.0]` — доступ через `allow-photos`, тесты `SpacelyIntegrationTests` в процессе приложения, затем `LibraryDeletionUITests` удаляет созданные файлы одним диалогом |
 | iPad / iOS 17 | `-d "iPad Pro 13-inch (M4)"`, `-o 17.0`; альбомная ориентация — `IPadUITests` (`XCUIDevice.shared.orientation`) |
 
@@ -275,7 +278,10 @@ Spacely/
 
 - [x] Выбор в списке — только вручную, не больше 10 файлов за раз (см. «Принятые решения»): юнит-тесты списка, шторки и очереди, UI-тест `NavigationUITests.testSelectionIsLimitedToTenFiles`
 - [ ] Доступность: Dynamic Type до accessibility-размеров (сетка → список), VoiceOver, «Уменьшение движения», контраст ≥ 4,5:1
-- [ ] Локализация: plural-варианты, проверка длины русских строк
+- [x] Локализация на английский, испанский, немецкий, французский и упрощённый китайский (каталоги модулей, виджет, `InfoPlist.xcstrings`), plural-варианты счётчиков файлов; выбор языка в настройках, виджет на выбранном языке
+- [ ] Вычитка переводов носителями: названия разделов «Фото» в инструкции про «Недавно удалённые» (немецкий «Sonstige», испанский «Eliminado») сверить с системой
+- [ ] Технические причины ошибок (`CompressionError.invalidResult("…")`, `LibraryError.loadFailed("…")` и др.) — по-русски на всех языках: их показывает экран результата после переведённого начала («Ошибка кодирования: …»)
+- [ ] Длина строк на всех языках (немецкий длиннее всех): iPhone SE, крупный Dynamic Type, виджет (в средней колонке «Bildschirmfotos» обрезается)
 - [x] Иконка из макета: светлый, тёмный и тонированный варианты — PNG 1024 в `AppIcon.appiconset`, рисует `scripts/app-icon.sh` из SVG макета; iOS 26 сам накладывает на неё эффект стекла
 - [x] Сплэш и анимация перехода по макету (см. «Принятые решения»): экран запуска + `LaunchSplash` (знак `SpacelyMark` сжимается, фон уходит в карточку «Можно освободить» или в иллюстрацию онбординга, содержимое поднимается на 12 pt с шагом 60 мс, весь переход ≈ 0,9 с); знак экрана запуска рисует `scripts/app-icon.sh`
 
