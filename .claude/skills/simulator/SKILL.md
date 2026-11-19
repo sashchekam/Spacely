@@ -23,7 +23,7 @@ scripts/sim.sh oslog --last 10m                   # логи приложени�
 - Маршруты — `AppRoute` в `Modules/Features/AppFeature/Sources/AppRoute.swift`:
   `overview`, `pick` (обзор + `PhotosPicker`), `onboarding`, `browser/<категория>`, `compare/<категория>?item=<id>`,
   `settings`, `compress`, `compress/<категория>`, `progress`, `debug` (меню отладки, только Debug),
-  `debug/remote-config` (параметры remote config), `debug/remote-config?key=<имя>` (параметр и его переопределение). Категории: `videos`, `large-videos`, `raw`, `screenshots`,
+  `debug/remote-config` (параметры remote config), `debug/remote-config?key=<имя>` (параметр и его переопределение), `debug/analytics` (журнал аналитики). Категории: `videos`, `large-videos`, `raw`, `screenshots`,
   `photos`. Быстрые действия на иконке — те же ссылки (`UIApplicationShortcutItems` в `Project.swift`).
 - Сравнение: с `--mock` — `compare/videos?item=preview-video-1` (id моков — `preview-…`, `MediaItem.previewLibrary`);
   на настоящей галерее id берётся из `scripts/sim.sh state | grep 'id: "'` после `run -r browser/photos`.
@@ -38,6 +38,9 @@ scripts/sim.sh oslog --last 10m                   # логи приложени�
   (`-SpacelyRemoteConfig`, JSON): `--config demo_limit=3 --config 'demo_banner={"title":"Hi"}'`; `open` запоминает.
   Без `--mock` приложение обращается к Firebase, только если в `App/Resources` лежит `GoogleService-Info.plist`;
   с `--mock` Firebase не используется, переопределения из меню отладки живут до перезапуска.
+- `--analytics` — Debug-сборка отправляет аналитику в Firebase (`-SpacelyAnalytics YES -FIRDebugEnabled`, события в
+  DebugView консоли; нужен `GoogleService-Info.plist`, иначе только журнал); без флага события видны лишь в журнале
+  меню отладки и в `scripts/sim.sh oslog -c analytics --debug`. `open` запоминает флаг.
 - `--log-actions` печатает каждое действие и diff состояния (`_printChanges`) — читать через `scripts/sim.sh log 100`.
 - Логи (`Logger.<категория>`: сканер, очередь, компрессор, запись, навигация, виджет) — в unified log, не в stdout:
   `scripts/sim.sh oslog [-c scanner|queue|nav…] [--last 30m] [--debug] [-f]`. Записи юнит-тестов (`xctest`)

@@ -50,6 +50,11 @@ description: Add a new module to Spacely — a TCA feature screen (reducer + vie
     was being processed», в 2.0 это станет падением.
 - Сервисы — только через клиентов из `SpacelyCore` (`@DependencyClient`), с `testValue` и `previewValue`;
   живые реализации подставляются в `App/Sources/AppDependencies.swift`.
+- Аналитика — `@Dependency(\.analytics)`; событие объявляется фабрикой в `SpacelyCore`
+  (`Analytics/AnalyticsEvent+<область>.swift`, параметры — из `AnalyticsParameter+Vocabulary.swift`) и пишется из эффекта,
+  когда факт состоялся: `.run { [analytics] _ in analytics.log(.событие(…)) }`. Экраны (`screen_view`) и переходы
+  считает `AppFeature`, фича их не пишет. Тест события — `$0.analytics = recorder.client` с `AnalyticsRecorder`
+  из `TestSupport`.
 - Всем интерактивным элементам — `accessibilityIdentifier("<экран>.<элемент>")` для UI-тестов.
 - Строки — по-русски прямо в коде: `Text("…", bundle: .module)`; каталог заполнит `scripts/sim.sh build`.
 
@@ -58,3 +63,5 @@ description: Add a new module to Spacely — a TCA feature screen (reducer + vie
 Case в `Module` со слоем `.core`, папки `Modules/Core/<Name>/{Sources,Tests}`. Без SwiftUI и TCA.
 Интерфейс для фич — клиент зависимости в `SpacelyCore`; модуль даёт его живую реализацию
 (`extension <Client> { public static func live(…) -> Self }`), а `App` подключает её в `AppDependencies.prepare`.
+Аналитику Core-модуль получает как `AnalyticsClient` через `init` (не `@Dependency`) и пишет события рядом с вехами
+`Logger.<категория>.notice`.

@@ -35,6 +35,10 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
   (`-SpacelyRemoteConfig '{"demo_limit": 3}'`, в UI-тестах — `XCUIApplication.spacely(remoteConfig:)`); `open`
   перезапускает с теми же; параметры и переопределения в меню отладки — маршрут `debug/remote-config[?key=<имя>]`,
   сценарий — `RemoteConfigUITests`;
+- `scripts/sim.sh run --analytics` — Debug-сборка отправляет аналитику в Firebase (`-SpacelyAnalytics YES
+  -FIRDebugEnabled`, события видны в DebugView консоли; нужен `GoogleService-Info.plist`), без флага события попадают
+  только в журнал меню отладки (маршрут `debug/analytics`, «Отправить тестовое событие») и в `oslog -c analytics --debug`;
+  сценарий — `AnalyticsUITests`;
 - `scripts/sim.sh oslog [-c категория] [--last 10m] [--debug] [-f]` — unified log приложения и виджета
   (`Logger.<категория>`), без записей юнит-тестов; `-c queue` — часть имени категории, `-f` — в реальном времени.
   stdout приложения (`scripts/sim.sh log`) — только дамп `state` и `--log-actions`;
@@ -151,6 +155,14 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   поле — `decodeIfPresent` со значением по умолчанию). Читается в фиче `@SharedReader(.remoteConfig(\.имя))`, в
   эффекте — `remoteConfig.snapshot()[\.имя]`, Core-модулю значение передаётся через `init`. Меню отладки показывает
   параметр само. Смысл имени не меняется: значение несовместимой формы — новое имя (`…_v2`).
+- Аналитика (Firebase Analytics) — событие объявляется статической фабрикой в `SpacelyCore`
+  (`Analytics/AnalyticsEvent+<область>.swift`, `init` внутренний), параметры — из общего словаря
+  `AnalyticsParameter+Vocabulary.swift` (новое имя — туда же, с единицами в комментарии), значения — перечисления
+  по `rawValue`, числа, `Duration`. Фича пишет `analytics.log(.событие(…))` из эффекта, когда факт состоялся; Core-модуль
+  получает `AnalyticsClient` через `init`; экраны и источник перехода — `AppFeature`. Никаких идентификаторов ассетов,
+  имён файлов, дат и мест съёмки, свободного текста; ошибка — `error.analyticsSummary`. Проверка событий в тесте —
+  `AnalyticsRecorder` (`TestSupport`): `testValue` клиента молча ничего не делает. Firebase импортирует только
+  `FirebaseServices` (правило линтера `firebase_outside_services`).
 - Логи — `Logger.<категория>` из `SpacelyCore` (`Logging/Logger+Spacely.swift`); новая категория — там же, `print`
   и свой `Logger(subsystem:)` запрещает линтер. Уровни: `notice` — вехи (пачка началась, закончилась, пауза, итог
   сканирования), только он и выше сохраняются на диск; `info` / `debug` — подробности; `error` — сбой, после которого
@@ -220,6 +232,8 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   ищет его в `staticTexts`, добавь трейт `.isStaticText` (так сделано у кольца прогресса `compressionRun.status`).
 - `@Shared` сообщает подписчикам `publisher` до записи нового значения: в действии передавай значение из
   уведомления, а не читай `state.settings` (см. `settingsChanged` в обзоре и списке).
+- `skipInFlightEffects()` у исчерпывающего `TestStore` записывает отменённые эффекты как ожидаемую ошибку — тест
+  в отчёте «Expected Failure», а не «Passed». Перед ним ставь `store.exhaustivity = .off`.
 - Тесты, которые меняют `@Shared`-настройки, создают состояние внутри
   `withDependencies { $0.defaultFileStorage = .inMemory }` — иначе изменение увидят параллельные тесты.
 - Plural-варианты («1 файл / 3 файла / 12 файлов») — в каталоге модуля, где строка объявлена (общие подписи —
@@ -256,7 +270,9 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
 - Firebase в статических фреймворках регистрирует компоненты в `+load`: без `-ObjC` у таргета приложения линкер их
   выбрасывает, `RemoteConfig.remoteConfig()` возвращает `nil`, и `await` его методов не завершается никогда.
   `FirebaseApp.app()` и `allApps` до `configure()` пишут в лог ошибку `I-COR000003`/`I-COR000005` — результат
-  `configure()` запоминается в `FirebaseRemoteConfigFetcher`; вызывается он в `SpacelyApp.init`, до конца запуска.
+  `configure()` запоминается в `FirebaseSetup` (`FirebaseServices`); вызывается он в `SpacelyApp.init`, до конца запуска.
+  С Analytics фиктивный `GoogleService-Info.plist` должен иметь ключ API ровно из 39 символов: иначе Firebase
+  Installations бросает исключение прямо в `configure()`.
   Без `GoogleService-Info.plist` `configure()` падает — его не вызывают. Firebase 13 требует Xcode 26.2.
 - `NSError` из Objective-C внутри `extension Error` приходит с `Self == any Error`, и `type(of: self)` там тоже протокол:
   динамический тип — только `type(of: self as Any)` (так делает `Error.logSummary`).
