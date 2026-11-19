@@ -47,7 +47,8 @@ public protocol MediaLibraryWriter: Sendable {
 
     /// One system confirmation for all; missing assets are skipped. Throws `LibraryError.deletionDeclined` without
     /// deleting anything if the user declines.
-    func deleteAssets(withIDs ids: [String]) async throws
+    @discardableResult
+    func deleteAssets(withIDs ids: [String]) async throws -> Int
 }
 
 public struct SaveRequest: Hashable, Sendable {

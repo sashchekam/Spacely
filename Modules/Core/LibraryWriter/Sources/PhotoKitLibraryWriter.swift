@@ -73,13 +73,16 @@ public struct PhotoKitLibraryWriter: MediaLibraryWriter {
         return id
     }
 
-    public func deleteAssets(withIDs ids: [String]) async throws {
+    @discardableResult
+    public func deleteAssets(withIDs ids: [String]) async throws -> Int {
         // Without existing assets `performChanges` isn't needed, so no system alert appears.
-        guard !ids.isEmpty, Self.fetchAssets(withIDs: ids).count > 0 else { return }
+        let assets = Self.fetchAssets(withIDs: ids)
+        guard assets.count > 0 else { return 0 }
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.deleteAssets(Self.fetchAssets(withIDs: ids))
+                PHAssetChangeRequest.deleteAssets(assets)
             }
+            return assets.count
         } catch {
             let libraryError = Self.deletionError(error)
             if libraryError != .deletionDeclined {

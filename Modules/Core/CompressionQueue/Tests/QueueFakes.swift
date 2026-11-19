@@ -224,11 +224,13 @@ private struct FakeWriter: MediaLibraryWriter {
         return "result-\(request.originalAssetID)"
     }
 
-    func deleteAssets(withIDs ids: [String]) async throws {
+    @discardableResult
+    func deleteAssets(withIDs ids: [String]) async throws -> Int {
         media.record { $0.deletions.append(ids) }
         if media.declinesDeletion {
             throw LibraryError.deletionDeclined
         }
+        return ids.count
     }
 }
 

@@ -15,6 +15,9 @@ extension AnalyticsParameter {
     /// `VideoCodec`.
     public static let videoCodec = Self("video_codec")
     public static let fileCount = Self("file_count")
+    public static let completedCount = Self("completed_count")
+    public static let optimalCount = Self("optimal_count")
+    public static let cancelledCount = Self("cancelled_count")
     public static let failedCount = Self("failed_count")
     /// Bytes: before compression, after it and their difference.
     public static let bytesBefore = Self("bytes_before")

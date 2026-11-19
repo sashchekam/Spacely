@@ -57,7 +57,8 @@ enum AppDependencies {
             values.compressionHistory = .live(history: history)
             values.libraryScanner = .live(modelContainer: modelContainer, history: history)
             values.compressionQueue = .live(
-                queue: makeCompressionQueue(modelContainer: modelContainer, history: history))
+                queue: makeCompressionQueue(
+                    modelContainer: modelContainer, history: history, analytics: values.analytics))
             values.comparison = .live(
                 renderer: ComparisonRenderer(
                     loader: PhotoKitOriginalLoader(), photoCompressor: PhotoCompressor(),
@@ -65,8 +66,9 @@ enum AppDependencies {
         }
     }
 
-    private static func makeCompressionQueue(modelContainer: ModelContainer, history: HistoryStore) -> CompressionQueue
-    {
+    private static func makeCompressionQueue(
+        modelContainer: ModelContainer, history: HistoryStore, analytics: AnalyticsClient
+    ) -> CompressionQueue {
         let bundleID = Bundle.main.bundleIdentifier ?? "app.spacely.Spacely"
         return CompressionQueue(
             modelContainer: modelContainer,
@@ -78,7 +80,8 @@ enum AppDependencies {
                 writer: PhotoKitLibraryWriter(),
                 // Info.plist allows `<bundle id>.compression.*` (BGTaskSchedulerPermittedIdentifiers).
                 activity: SystemQueueActivity(identifierPrefix: "\(bundleID).compression")
-            )
+            ),
+            analytics: analytics
         )
     }
 

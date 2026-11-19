@@ -10,6 +10,7 @@ import Testing
 /// Serialized: the tests share one SwiftData container (see `TestContainer`).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct CompressionQueueTests {
+    let analytics = AnalyticsRecorder()
     let container: ModelContainer
     let history: HistoryStore
     let store: QueueStore
@@ -34,6 +35,7 @@ struct CompressionQueueTests {
             history: history,
             services: media.services(
                 outputDirectory: workspace, activity: activity, diskSpace: diskSpace, thermal: thermal),
+            analytics: analytics.client,
             configuration: CompressionQueue.Configuration(
                 workspace: workspace, maxConcurrentPhotos: maxPhotos, publishInterval: .milliseconds(5))
         )
@@ -115,6 +117,11 @@ struct CompressionQueueTests {
         let retried = try #require(
             try await queue.state(where: { $0.status == .finished && $0.batch?.jobs[1].status == .completed }).batch)
 
+        #expect(
+            analytics.events == [
+                .compressionStarted(first), .compressionFinished(jobs: first.jobs),
+                .compressionFinished(jobs: [retried.jobs[1], retried.jobs[3]]),
+            ])
         #expect(retried.jobs.map(\.status) == [.alreadyOptimal, .completed, .completed, .failed])
         #expect(retried.jobs[1].failureMessage == nil)
         #expect(media.compressionCount("ok") == 1)
@@ -407,6 +414,7 @@ struct CompressionQueueTests {
         media.declinesDeletion = false
         try await queue.deleteOriginals()
 
+        #expect(analytics.events.filter { $0.name == "originals_deleted" } == [.originalsDeleted(count: 2)])
         #expect(media.calls.deletions == [["p1", "v1"], ["p1", "v1"]])
         let statistics = try await history.statistics()
         #expect(statistics.fileCount == 2)

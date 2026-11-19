@@ -77,6 +77,8 @@ public actor CompressionQueue {
     private let history: HistoryStore
     private let cache: ScanCacheStore
     private let services: Services
+    private let analytics: AnalyticsClient
+    private var attemptJobs = Set<CompressionJob.ID>()
     private let configuration: Configuration
     private let progressEvents: AsyncStream<ProgressEvent>
     private let progressContinuation: AsyncStream<ProgressEvent>.Continuation
@@ -103,12 +105,14 @@ public actor CompressionQueue {
         modelContainer: ModelContainer,
         history: HistoryStore,
         services: Services,
+        analytics: AnalyticsClient = .testValue,
         configuration: Configuration = Configuration()
     ) {
         store = QueueStore(modelContainer: modelContainer)
         cache = ScanCacheStore(modelContainer: modelContainer)
         self.history = history
         self.services = services
+        self.analytics = analytics
         self.configuration = configuration
         (progressEvents, progressContinuation) = AsyncStream.makeStream(of: ProgressEvent.self)
     }
@@ -165,6 +169,8 @@ public actor CompressionQueue {
             batch = previous
             throw error
         }
+        attemptJobs = Set(newBatch.jobs.map(\.id))
+        analytics.log(.compressionStarted(newBatch))
         self.items = Dictionary(accepted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         Logger.queue.notice("New batch: \(accepted.count) of \(items.count) files")
         run()
@@ -213,6 +219,7 @@ public actor CompressionQueue {
         guard !retried.isEmpty else { return }
         Logger.queue.notice("Retrying failed files: \(retried.count)")
         batch = current
+        attemptJobs = Set(retried.map(\.id))
         for job in retried {
             await persist(job)
         }
@@ -226,7 +233,8 @@ public actor CompressionQueue {
         guard batch.isFinished else { throw CompressionQueueError.batchInProgress }
         let ids = batch.completedJobs.map(\.assetID)
         guard !ids.isEmpty else { return }
-        try await services.writer.deleteAssets(withIDs: ids)
+        let deletedCount = try await services.writer.deleteAssets(withIDs: ids)
+        if deletedCount > 0 { analytics.log(.originalsDeleted(count: deletedCount)) }
         do {
             try await history.markOriginalsDeleted(originalAssetIDs: ids)
         } catch {
@@ -265,9 +273,13 @@ public actor CompressionQueue {
         do {
             guard var stored = try await store.latestBatch() else { return }
             if !stored.isFinished {
+                attemptJobs = Set(stored.jobs.filter { !$0.status.isFinished }.map(\.id))
                 try await store.resetInterruptedJobs(batchID: stored.id)
                 stored = try await store.batch(id: stored.id) ?? stored
                 stored = await recoverSavedJobs(in: stored)
+            }
+            if stored.isFinished, !attemptJobs.isEmpty {
+                analytics.log(.compressionFinished(jobs: stored.jobs.filter { attemptJobs.contains($0.id) }))
             }
             batch = stored
             status = stored.isFinished ? .finished : .paused(.interrupted)
@@ -399,6 +411,7 @@ public actor CompressionQueue {
 
     private func checkCompletion() {
         guard running.isEmpty, let batch, batch.isFinished, status == .running || isCancelling else { return }
+        analytics.log(.compressionFinished(jobs: batch.jobs.filter { attemptJobs.contains($0.id) }))
         status = .finished
         isCancelling = false
         updateActivity()
