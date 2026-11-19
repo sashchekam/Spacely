@@ -5,10 +5,13 @@ extension Error {
     /// and of its underlying errors. The description and `userInfo` of system errors are left out: they may contain
     /// file paths and names (`IMG_1234.MOV`).
     public var logSummary: String {
+        // The dynamic type, not `Self`: an `NSError` from Objective-C (Firebase) comes with `Self == any Error`, and then
+        // `type(of: self)` is the protocol too — only `as Any` reaches the value's type.
+        let dynamicType = type(of: self as Any)
         // `CustomNSError`: `CocoaError`, `URLError` and other wrappers of system errors when not boxed in `any Error`.
-        guard Self.self is NSError.Type || self is any CustomNSError else {
+        guard dynamicType is NSError.Type || self is any CustomNSError else {
             let description = String(describing: self)
-            let type = String(describing: Self.self)
+            let type = String(describing: dynamicType)
             return description.hasPrefix(type) ? description : "\(type).\(description)"
         }
         var error: NSError? = self as NSError
