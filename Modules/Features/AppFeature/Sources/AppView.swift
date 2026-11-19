@@ -80,10 +80,12 @@ public struct AppView: View {
         .onOpenURL { url in
             store.send(.openURL(url))
         }
+        .task {
+            store.send(.task)
+        }
         .onChange(of: scenePhase) { oldPhase, newPhase in
-            // Photo access may have changed in Settings while the app was in the background.
             if newPhase == .active, oldPhase == .background {
-                store.send(.overview(.sceneBecameActive))
+                store.send(.returnedToForeground)
             }
         }
     }

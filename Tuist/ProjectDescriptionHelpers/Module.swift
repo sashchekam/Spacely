@@ -15,6 +15,8 @@ public enum External: String, Sendable {
     case dependenciesTestSupport = "DependenciesTestSupport"
     /// Comes with TCA.
     case sharing = "Sharing"
+    case firebaseCore = "FirebaseCore"
+    case firebaseRemoteConfig = "FirebaseRemoteConfig"
 }
 
 public enum ModuleDependency: Equatable, Sendable {
@@ -41,6 +43,8 @@ public enum Module: String, CaseIterable, Sendable {
     case libraryWriter = "LibraryWriter"
     case compressionQueue = "CompressionQueue"
     case widgetData = "WidgetData"
+    /// Firebase Remote Config behind `RemoteConfigClient`; the only module that links Firebase.
+    case remoteConfigStore = "RemoteConfigStore"
     // UI
     case designSystem = "DesignSystem"
     // Features
@@ -61,7 +65,7 @@ public enum Module: String, CaseIterable, Sendable {
     public var layer: Layer {
         switch self {
         case .spacelyCore, .persistence, .photoLibrary, .libraryScanner,
-            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue, .widgetData:
+            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue, .widgetData, .remoteConfigStore:
             .core
         case .designSystem:
             .ui
@@ -84,6 +88,11 @@ public enum Module: String, CaseIterable, Sendable {
             [.module(.spacelyCore), .module(.persistence), .module(.photoLibrary)]
         case .compressionQueue:
             [.module(.spacelyCore), .module(.persistence)]
+        case .remoteConfigStore:
+            [
+                .module(.spacelyCore), .external(.dependencies), .external(.firebaseCore),
+                .external(.firebaseRemoteConfig),
+            ]
         case .designSystem:
             []
         case .onboardingFeature, .overviewFeature, .mediaBrowserFeature,

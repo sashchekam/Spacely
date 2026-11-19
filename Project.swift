@@ -98,6 +98,9 @@ let appTarget: Target = .target(
             // The build stamp runs git, which reads the whole `.git` directory: the sandbox allows only declared
             // input files.
             "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
+            // Firebase registers its components in `+load`; without `-ObjC` the linker drops them from the static
+            // libraries and `RemoteConfig.remoteConfig()` returns nil.
+            "OTHER_LDFLAGS": "$(inherited) -ObjC",
         ]) { _, new in new })
 )
 

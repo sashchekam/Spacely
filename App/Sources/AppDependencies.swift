@@ -6,6 +6,7 @@ import LibraryWriter
 import Persistence
 import PhotoCompressor
 import PhotoLibrary
+import RemoteConfigStore
 import SpacelyCore
 import SwiftData
 import VideoCompressor
@@ -26,6 +27,8 @@ enum AppDependencies {
                     values.widgetSnapshot = .live()
                     values.language = .live
                     values.buildInfo = .live
+                    // No Firebase, so screenshots don't depend on the server; launch overrides still apply.
+                    values.remoteConfig = .inMemory(RemoteConfigSnapshot(overrides: options.remoteConfigOverrides))
                     if let access = options.mockAccess {
                         // Like the system: once the onboarding prompt is answered, access becomes full.
                         let current = LockIsolated(access)
@@ -48,6 +51,7 @@ enum AppDependencies {
             values.widgetSnapshot = .live()
             values.language = .live
             values.buildInfo = .live
+            values.remoteConfig = .live(store: makeRemoteConfigStore(options))
             values.compressionHistory = .live(history: history)
             values.libraryScanner = .live(modelContainer: modelContainer, history: history)
             values.compressionQueue = .live(
@@ -73,6 +77,35 @@ enum AppDependencies {
                 // Info.plist allows `<bundle id>.compression.*` (BGTaskSchedulerPermittedIdentifiers).
                 activity: SystemQueueActivity(identifierPrefix: "\(bundleID).compression")
             )
+        )
+    }
+
+    /// Called from `SpacelyApp.init`, before launching finishes: Firebase logs an error if it isn't configured by then,
+    /// and the dependencies are prepared later, with the first frame. Mocks and the test host don't use Firebase.
+    static func configureFirebase(_ options: LaunchOptions) {
+        guard !options.useMocks, !options.isTestHost else { return }
+        FirebaseRemoteConfigFetcher.configureFirebase()
+    }
+
+    /// Overrides (debug menu, `-SpacelyRemoteConfig`) only in Debug: an App Store build always uses Firebase values.
+    private static func makeRemoteConfigStore(_ options: LaunchOptions) -> RemoteConfigStore {
+        #if DEBUG
+            let allowsOverrides = true
+            // Every launch and return from the background fetches, so a change in the console shows up at once.
+            let minimumFetchInterval: TimeInterval = 0
+        #else
+            let allowsOverrides = false
+            let minimumFetchInterval: TimeInterval = 12 * 60 * 60
+        #endif
+        let fetcher = FirebaseRemoteConfigFetcher(minimumFetchInterval: minimumFetchInterval)
+        if fetcher == nil {
+            Logger.remoteConfig.notice("No GoogleService-Info.plist: remote config uses the defaults")
+        }
+        return RemoteConfigStore(
+            fetcher: fetcher,
+            directory: .applicationSupportDirectory.appending(component: "RemoteConfig"),
+            allowsOverrides: allowsOverrides,
+            launchOverrides: options.remoteConfigOverrides
         )
     }
 

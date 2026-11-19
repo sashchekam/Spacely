@@ -18,6 +18,8 @@ struct LaunchOptions {
     /// `-SpacelyDeletionCheck YES`: the batch deletion debug screen instead of the app (`DeletionCheckView`). Debug
     /// only.
     var deletionCheck = false
+    /// `-SpacelyRemoteConfig '{"demo_limit": 3}'`: remote config overrides for this launch, not saved. Debug only.
+    var remoteConfigOverrides: [String: String] = [:]
     /// The process hosts `SpacelyIntegrationTests`: no UI or dependencies are started, so the scanner doesn't run
     /// alongside the tests.
     var isTestHost = false
@@ -37,8 +39,23 @@ struct LaunchOptions {
             options.mockAccess = defaults.string(forKey: "SpacelyAccess").flatMap(LibraryAccess.init(rawValue:))
             options.logActions = defaults.bool(forKey: "SpacelyLogActions")
             options.deletionCheck = defaults.bool(forKey: "SpacelyDeletionCheck")
+            options.remoteConfigOverrides = remoteConfigOverrides(in: ProcessInfo.processInfo.arguments)
             options.isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #endif
         return options
     }()
+
+    /// Read from the arguments, not `UserDefaults`: the argument domain parses a value that looks like a property list,
+    /// and JSON could come back as a dictionary or not at all.
+    private static func remoteConfigOverrides(in arguments: [String]) -> [String: String] {
+        guard let index = arguments.firstIndex(of: "-SpacelyRemoteConfig"), arguments.indices.contains(index + 1) else {
+            return [:]
+        }
+        let json = arguments[index + 1]
+        guard let texts = RemoteConfigSnapshot.texts(fromJSON: json) else {
+            Logger.remoteConfig.error("-SpacelyRemoteConfig isn't a JSON object: \(json, privacy: .public)")
+            return [:]
+        }
+        return texts
+    }
 }

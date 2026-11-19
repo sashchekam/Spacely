@@ -30,6 +30,7 @@ struct SpacelyApp: App {
         #if DEBUG
             DebugBridge.start()
         #endif
+        AppDependencies.configureFirebase(LaunchOptions.current)
     }
 
     var body: some Scene {

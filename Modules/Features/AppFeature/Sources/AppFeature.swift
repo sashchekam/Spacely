@@ -77,10 +77,17 @@ public struct AppFeature {
         case debugMenu(PresentationAction<DebugMenuFeature.Action>)
         /// Debug builds only (`UIWindow.motionEnded` in the app target).
         case deviceShaken
+        /// The app launched.
+        case task
+        /// Back from the background.
+        case returnedToForeground
         case openURL(URL)
         case deepLink(DeepLink)
         case splashFinished
     }
+
+    @Dependency(\.remoteConfig)
+    var remoteConfig
 
     public init() { }
 
@@ -148,6 +155,13 @@ public struct AppFeature {
                 state.splash = nil
                 return .none
 
+            case .task:
+                return refreshRemoteConfig()
+
+            case .returnedToForeground:
+                // Photo access may have changed in Settings while the app was in the background.
+                return .merge(.send(.overview(.sceneBecameActive)), refreshRemoteConfig())
+
             case .deviceShaken:
                 if state.debugMenu == nil {
                     state.debugMenu = DebugMenuFeature.State()
@@ -179,6 +193,13 @@ public struct AppFeature {
             state.revealSplashIfReady()
             return .none
         }
+    }
+}
+
+extension AppFeature {
+    /// Firebase serves its cache if the last fetch is recent enough, so this is cheap to call often.
+    private func refreshRemoteConfig() -> Effect<Action> {
+        .run { [remoteConfig] _ in await remoteConfig.refresh(false) }
     }
 }
 
