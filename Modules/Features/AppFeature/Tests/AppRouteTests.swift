@@ -43,7 +43,7 @@ struct AppRouteTests {
         #expect(DeepLink(url: AppLink.manualSelection) == .route(.manualSelection))
         for category in MediaCategory.allCases {
             #expect(DeepLink(url: AppLink.category(category)) == .route(.browser(category)))
-            #expect(AppLink.category(category) == AppRoute.browser(category).url)
+            #expect(AppLink.category(category).query() == "source=widget")
         }
     }
 

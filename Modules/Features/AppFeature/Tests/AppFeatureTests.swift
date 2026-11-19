@@ -241,6 +241,7 @@ struct AppFeatureTests {
 
         await store.send(.openURL(URL(string: "spacely://settings")!))
         await store.receive(\.deepLink) {
+            $0.navigationSource = .deepLink
             $0.destination = nil
             $0.path.pop(from: 0)
             $0.path[id: 1] = .settings(.init())
@@ -290,7 +291,10 @@ struct AppFeatureTests {
             }
 
             await store.send(.task)
-            await store.receive(\.analyticsConsentChanged, true)
+            await store.receive(\.analyticsConsentChanged, true) {
+                $0.analyticsInitialized = true
+                $0.lastVisit = .init(screen: .overview)
+            }
 
             $settings.withLock { $0.sharesAnalytics = false }
             await store.receive(\.analyticsConsentChanged, false)
@@ -301,6 +305,30 @@ struct AppFeatureTests {
             await store.skipInFlightEffects()
             #expect(recorder.consent == [true, false])
         }
+    }
+
+    @Test func widgetScreenIsLoggedOnceAndDismissalReturnsToBrowser() async {
+        let recorder = AnalyticsRecorder()
+        let store = TestStore(initialState: AppFeature.State()) {
+            AppFeature()
+        } withDependencies: {
+            $0.analytics = recorder.client
+        }
+        store.exhaustivity = .off
+        await store.send(.analyticsConsentChanged(true))
+        await store.send(.openURL(AppLink.category(.videos)))
+        await store.receive(\.deepLink)
+        await store.send(.deepLink(.route(.browser(.videos))))
+        await store.send(.deepLink(.route(.compressionSetup(.videos))))
+        await store.send(.destination(.dismiss))
+        await store.finish()
+        #expect(
+            recorder.events == [
+                .screenView(.overview, category: nil, source: .inApp),
+                .screenView(.browser, category: .videos, source: .widget),
+                .screenView(.compressionSetup, category: .videos, source: .inApp),
+                .screenView(.browser, category: .videos, source: .inApp),
+            ])
     }
 
     @Test func unknownLinkIsIgnored() async {

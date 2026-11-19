@@ -15,7 +15,7 @@ enum QuickActions {
             Logger.navigation.error("Unknown quick action: \(item.type, privacy: .public)")
             return false
         }
-        SpacelyApp.store.send(.deepLink(.route(route)))
+        SpacelyApp.store.send(.deepLink(.route(route), source: .quickAction))
         return true
     }
 }

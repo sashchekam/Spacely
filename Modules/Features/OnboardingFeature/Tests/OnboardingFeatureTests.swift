@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import SpacelyCore
+import TestSupport
 import Testing
 
 @testable import OnboardingFeature
@@ -8,9 +9,11 @@ import Testing
 struct OnboardingFeatureTests {
     @Test(arguments: [LibraryAccess.full, .limited, .denied])
     func continueRequestsAccessAndFinishes(access: LibraryAccess) async {
+        let recorder = AnalyticsRecorder()
         let store = TestStore(initialState: OnboardingFeature.State(page: .access)) {
             OnboardingFeature()
         } withDependencies: {
+            $0.analytics = recorder.client
             $0.photoLibrary.requestAuthorization = { access }
         }
         await store.send(.continueButtonTapped) {
@@ -20,6 +23,7 @@ struct OnboardingFeatureTests {
             $0.isRequestingAccess = false
         }
         await store.receive(\.delegate.finished, access)
+        #expect(recorder.events == [.libraryAccessResolved(access), .tutorialComplete])
     }
 
     @Test func nextGoesThroughPagesToAccessRequest() async {

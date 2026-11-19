@@ -4,6 +4,9 @@ import Foundation
 /// custom dimension or metric reports on every event that carries it. A name keeps its meaning and units for good:
 /// reports mix data from every installed version.
 extension AnalyticsParameter {
+    public static let screenName = Self("screen_name")
+    public static let source = Self("source")
+    public static let libraryAccess = Self("library_access")
     /// `MediaCategory`.
     public static let category = Self("category")
     /// `MediaKind`.

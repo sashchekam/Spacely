@@ -36,6 +36,9 @@ public struct OnboardingFeature {
     @Dependency(\.photoLibrary)
     var photoLibrary
 
+    @Dependency(\.analytics)
+    var analytics
+
     public init() { }
 
     public var body: some ReducerOf<Self> {
@@ -58,7 +61,11 @@ public struct OnboardingFeature {
                 }
             case .authorizationResponse(let access):
                 state.isRequestingAccess = false
-                return .send(.delegate(.finished(access)))
+                return .run { [analytics] send in
+                    analytics.log(.libraryAccessResolved(access))
+                    analytics.log(.tutorialComplete)
+                    await send(.delegate(.finished(access)))
+                }
             case .delegate:
                 return .none
             }

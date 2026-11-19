@@ -7,12 +7,12 @@ public enum AppLink {
     public static let scheme = "spacely"
 
     /// Without library access it shows onboarding or the placeholder.
-    public static let overview = URL(string: "\(scheme)://overview")!
+    public static let overview = URL(string: "\(scheme)://overview?source=widget")!
 
     /// The overview with `PhotosPicker`.
-    public static let manualSelection = URL(string: "\(scheme)://pick")!
+    public static let manualSelection = URL(string: "\(scheme)://pick?source=widget")!
 
     public static func category(_ category: MediaCategory) -> URL {
-        URL(string: "\(scheme)://browser/\(category.rawValue)")!
+        URL(string: "\(scheme)://browser/\(category.rawValue)?source=widget")!
     }
 }

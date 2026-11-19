@@ -35,6 +35,10 @@ public struct AppFeature {
 
     @ObservableState
     public struct State: Equatable, Sendable {
+        var analyticsInitialized = false
+        var lastVisit: ScreenVisit?
+        var navigationSource = NavigationSource.inApp
+
         public var overview = OverviewFeature.State()
         public var path = StackState<Path.State>()
         @Presents
@@ -82,7 +86,7 @@ public struct AppFeature {
         /// Back from the background.
         case returnedToForeground
         case openURL(URL)
-        case deepLink(DeepLink)
+        case deepLink(DeepLink, source: NavigationSource = .inApp)
         case splashFinished
         /// `UserSettings.sharesAnalytics` at launch and after every change.
         case analyticsConsentChanged(Bool)
@@ -149,9 +153,12 @@ public struct AppFeature {
                     Logger.navigation.error("Unknown link: \(url.absoluteString, privacy: .public)")
                     return .none
                 }
-                return .send(.deepLink(link))
+                let widget =
+                    URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(
+                        URLQueryItem(name: "source", value: "widget")) == true
+                return .send(.deepLink(link, source: widget ? .widget : .deepLink))
 
-            case .deepLink(.route(let route)):
+            case .deepLink(.route(let route), _):
                 state.apply(route)
                 return .none
 
@@ -162,8 +169,8 @@ public struct AppFeature {
             case .task:
                 return .merge(refreshRemoteConfig(), followAnalyticsConsent())
 
-            case .analyticsConsentChanged(let granted):
-                return .run { [analytics] _ in analytics.setConsent(granted) }
+            case .analyticsConsentChanged:
+                return .none
 
             case .returnedToForeground:
                 // Photo access may have changed in Settings while the app was in the background.
@@ -175,7 +182,7 @@ public struct AppFeature {
                 }
                 return .none
 
-            case .deepLink(.dumpState):
+            case .deepLink(.dumpState, _):
                 var dump = ""
                 customDump(state, to: &dump)
                 // Not a log: `scripts/sim.sh state` reads the app's stdout, and the unified log truncates long
@@ -193,12 +200,12 @@ public struct AppFeature {
             DebugMenuFeature()
         }
 
-        Reduce { state, _ in
+        Reduce { state, action in
             // The sidebar highlight always follows the open screen.
             state.overview.selection = state.sidebarSelection
             state.syncCompressionSetupWithBrowser()
             state.revealSplashIfReady()
-            return .none
+            return trackNavigation(state: &state, action: action)
         }
     }
 }
