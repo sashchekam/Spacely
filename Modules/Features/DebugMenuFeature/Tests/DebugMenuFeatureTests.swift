@@ -138,3 +138,51 @@ struct RemoteConfigDebugTests {
         #expect(isReset.value)
     }
 }
+
+@MainActor
+struct AnalyticsDebugTests {
+    @Test func routeOpensJournal() {
+        let state = DebugMenuFeature.State(screen: .analytics)
+        #expect(state.path.count == 1)
+        #expect(state.path.last?.analytics != nil)
+    }
+
+    /// The test event numbers itself after the journal, so successive taps differ in DebugView.
+    @Test func testEventIsNumberedAfterJournal() async {
+        var status = AnalyticsStatus()
+        status.record(.debugTest(number: 1), at: Date())
+        let client = AnalyticsClient.inMemory(status)
+        let state = withDependencies {
+            $0.analytics = client
+        } operation: {
+            DebugMenuFeature.State()
+        }
+        let store = TestStore(initialState: state) {
+            DebugMenuFeature()
+        } withDependencies: {
+            $0.analytics = client
+        }
+        // The shared status follows the client on its own; the test checks the client.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+
+        await store.send(.sendTestEventButtonTapped)
+        await store.finish()
+        #expect(client.status().journal.map(\.event) == [.debugTest(number: 2), .debugTest(number: 1)])
+        // Mocks have no Firebase.
+        #expect(client.status().journal.allSatisfy { !$0.isSent })
+    }
+
+    @Test func journalFiltersByName() {
+        var status = AnalyticsStatus()
+        status.record(.debugTest(number: 1), at: Date())
+        let state = withDependencies {
+            $0.analytics = .inMemory(status)
+        } operation: {
+            AnalyticsJournalFeature.State()
+        }
+        #expect(state.entries.count == 1)
+        var filtered = state
+        filtered.query = "nothing"
+        #expect(filtered.entries.isEmpty)
+    }
+}

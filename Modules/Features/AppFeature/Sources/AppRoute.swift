@@ -21,6 +21,7 @@ import SpacelyCore
 /// | `spacely://debug` | Debug menu (Debug builds only) |
 /// | `spacely://debug/remote-config` | Remote config parameters in the debug menu |
 /// | `spacely://debug/remote-config?key=demo_limit` | A parameter and its override |
+/// | `spacely://debug/analytics` | Analytics journal in the debug menu |
 ///
 /// Home Screen quick actions (`UIApplicationShortcutItems` in `Project.swift`) are links too.
 public enum AppRoute: Equatable, Sendable {
@@ -71,6 +72,8 @@ public enum AppRoute: Equatable, Sendable {
                 self = .debugMenu(nil)
             case ("debug", 1) where tail[0] == "remote-config":
                 self = .debugMenu(query["key"].map(DebugMenuFeature.Screen.remoteConfigKey) ?? .remoteConfig)
+            case ("debug", 1) where tail[0] == "analytics":
+                self = .debugMenu(.analytics)
         #endif
         default:
             return nil
@@ -112,6 +115,8 @@ public enum AppRoute: Equatable, Sendable {
             case .remoteConfigKey(let name):
                 components.path = "/remote-config"
                 components.queryItems = [URLQueryItem(name: "key", value: name)]
+            case .analytics:
+                components.path = "/analytics"
             }
         }
         return components.url!

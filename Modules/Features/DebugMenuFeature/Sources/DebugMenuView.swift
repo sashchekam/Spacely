@@ -15,6 +15,9 @@ public struct DebugMenuView: View {
             Form {
                 buildSection
                 remoteConfigSection
+                AnalyticsSection(status: store.analytics) {
+                    store.send(.sendTestEventButtonTapped)
+                }
             }
             // Long press copies a value, e.g. the version for a bug report.
             .textSelection(.enabled)
@@ -41,6 +44,8 @@ public struct DebugMenuView: View {
                 RemoteConfigListView(store: store)
             case .remoteConfigKey(let store):
                 RemoteConfigKeyView(store: store)
+            case .analytics(let store):
+                AnalyticsJournalView(store: store)
             }
         }
     }

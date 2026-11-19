@@ -10,6 +10,7 @@ public struct DebugMenuFeature {
     public enum Path {
         case remoteConfig(RemoteConfigListFeature)
         case remoteConfigKey(RemoteConfigKeyFeature)
+        case analytics(AnalyticsJournalFeature)
     }
 
     /// A screen inside the menu, for routes (`debug/remote-config?key=demo_limit`).
@@ -17,6 +18,8 @@ public struct DebugMenuFeature {
         case remoteConfig
         /// Over the list of parameters.
         case remoteConfigKey(String)
+        /// The analytics journal.
+        case analytics
     }
 
     @ObservableState
@@ -25,6 +28,8 @@ public struct DebugMenuFeature {
         @SharedReader(.remoteConfigSnapshot)
         public var remoteConfig
         public var isRefreshingRemoteConfig = false
+        @SharedReader(.analyticsStatus)
+        public var analytics
         public var path = StackState<Path.State>()
 
         public init(screen: Screen? = nil) {
@@ -41,6 +46,8 @@ public struct DebugMenuFeature {
                     .remoteConfig(RemoteConfigListFeature.State()),
                     .remoteConfigKey(RemoteConfigKeyFeature.State(name: name)),
                 ])
+            case .analytics:
+                path = StackState([.analytics(AnalyticsJournalFeature.State())])
             }
         }
     }
@@ -51,12 +58,15 @@ public struct DebugMenuFeature {
         case refreshRemoteConfigButtonTapped
         case remoteConfigRefreshed
         case removeAllOverridesButtonTapped
+        case sendTestEventButtonTapped
     }
 
     @Dependency(\.dismiss)
     var dismiss
     @Dependency(\.remoteConfig)
     var remoteConfig
+    @Dependency(\.analytics)
+    var analytics
 
     public init() { }
 
@@ -79,6 +89,10 @@ public struct DebugMenuFeature {
 
             case .removeAllOverridesButtonTapped:
                 return .run { [remoteConfig] _ in remoteConfig.removeAllOverrides() }
+
+            case .sendTestEventButtonTapped:
+                let number = (state.analytics.journal.first?.id ?? 0) + 1
+                return .run { [analytics] _ in analytics.log(.debugTest(number: number)) }
 
             case .path:
                 return .none

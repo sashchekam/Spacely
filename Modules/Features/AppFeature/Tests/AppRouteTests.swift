@@ -19,6 +19,7 @@ struct AppRouteTests {
         .debugMenu(nil),
         .debugMenu(.remoteConfig),
         .debugMenu(.remoteConfigKey("demo_limit")),
+        .debugMenu(.analytics),
     ])
     func urlRoundTrips(route: AppRoute) {
         #expect(DeepLink(url: route.url) == .route(route))
@@ -50,6 +51,7 @@ struct AppRouteTests {
         #expect(DeepLink(string: "debug/state") == .dumpState)
         #expect(DeepLink(string: "debug") == .route(.debugMenu(nil)))
         #expect(DeepLink(string: "debug/remote-config") == .route(.debugMenu(.remoteConfig)))
+        #expect(DeepLink(string: "debug/analytics") == .route(.debugMenu(.analytics)))
         #expect(
             DeepLink(string: "debug/remote-config?key=demo_banner")
                 == .route(.debugMenu(.remoteConfigKey("demo_banner"))))
