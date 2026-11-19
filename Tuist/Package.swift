@@ -23,7 +23,7 @@ let package = Package(
             traits: ["ComposableArchitecture2Deprecations"]
         ),
         .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2"),
-        // Remote Config only (module RemoteConfigStore). 13.x requires Xcode 26.2.
+        // Remote Config only (module FirebaseServices). 13.x requires Xcode 26.2.
         .package(url: "https://github.com/firebase/firebase-ios-sdk", from: "12.19.3"),
     ]
 )

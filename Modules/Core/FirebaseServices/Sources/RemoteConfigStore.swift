@@ -38,7 +38,7 @@ public final class RemoteConfigStore: Sendable {
     private let directory: URL?
     private let allowsOverrides: Bool
     private let keys: [RemoteConfigKeyDescriptor]
-    private let subject: RemoteConfigSubject
+    private let subject: ValueSubject<RemoteConfigSnapshot>
     private let overrides: LockIsolated<Overrides>
     private let refreshTask = LockIsolated<Task<Void, Never>?>(nil)
 
@@ -61,7 +61,7 @@ public final class RemoteConfigStore: Sendable {
         )
         self.overrides = LockIsolated(overrides)
         let cached = Self.read(RemoteConfigFetch.self, from: directory, file: .activated)
-        subject = RemoteConfigSubject(
+        subject = ValueSubject(
             RemoteConfigSnapshot(
                 remote: cached?.values ?? [:],
                 overrides: overrides.merged,

@@ -33,7 +33,7 @@ extension RemoteConfigClient: TestDependencyKey {
 
     /// For previews, mocks and tests: overrides apply at once, `refresh` does nothing.
     public static func inMemory(_ snapshot: RemoteConfigSnapshot = RemoteConfigSnapshot()) -> Self {
-        let subject = RemoteConfigSubject(snapshot)
+        let subject = ValueSubject(snapshot)
         return RemoteConfigClient(
             snapshot: { subject.value },
             updates: { subject.updates() },
@@ -48,48 +48,5 @@ extension DependencyValues {
     public var remoteConfig: RemoteConfigClient {
         get { self[RemoteConfigClient.self] }
         set { self[RemoteConfigClient.self] = newValue }
-    }
-}
-
-/// The current snapshot and the streams of its changes.
-public final class RemoteConfigSubject: Sendable {
-    private struct State {
-        var snapshot: RemoteConfigSnapshot
-        var subscribers: [UUID: AsyncStream<RemoteConfigSnapshot>.Continuation] = [:]
-    }
-
-    private let state: LockIsolated<State>
-
-    public init(_ snapshot: RemoteConfigSnapshot) {
-        state = LockIsolated(State(snapshot: snapshot))
-    }
-
-    public var value: RemoteConfigSnapshot { state.value.snapshot }
-
-    /// Subscribers get only actual changes, in order: they're sent under the lock.
-    public func update(_ change: @Sendable (inout RemoteConfigSnapshot) -> Void) {
-        state.withValue { state in
-            var snapshot = state.snapshot
-            change(&snapshot)
-            guard snapshot != state.snapshot else { return }
-            state.snapshot = snapshot
-            for continuation in state.subscribers.values {
-                continuation.yield(snapshot)
-            }
-        }
-    }
-
-    public func updates() -> AsyncStream<RemoteConfigSnapshot> {
-        let (stream, continuation) = AsyncStream.makeStream(
-            of: RemoteConfigSnapshot.self, bufferingPolicy: .bufferingNewest(1))
-        let id = UUID()
-        continuation.onTermination = { [state] _ in
-            state.withValue { _ = $0.subscribers.removeValue(forKey: id) }
-        }
-        state.withValue { state in
-            state.subscribers[id] = continuation
-            continuation.yield(state.snapshot)
-        }
-        return stream
     }
 }

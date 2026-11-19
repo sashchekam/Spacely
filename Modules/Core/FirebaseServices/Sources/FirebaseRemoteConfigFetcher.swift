@@ -1,4 +1,3 @@
-import FirebaseCore
 import FirebaseRemoteConfig
 import Foundation
 import SpacelyCore
@@ -9,26 +8,11 @@ import SpacelyCore
 public struct FirebaseRemoteConfigFetcher: RemoteConfigFetcher {
     private let minimumFetchInterval: TimeInterval
 
-    /// Configures Firebase from `GoogleService-Info.plist`; `false` without it (`FirebaseApp.configure` would crash),
-    /// and the app runs on the defaults. Call before launching finishes: Firebase logs an error if it isn't configured
-    /// by then.
-    @discardableResult
-    public static func configureFirebase() -> Bool {
-        isConfigured
-    }
-
-    /// Kept here: a second `FirebaseApp.configure()` throws, and `FirebaseApp.app()` logs an error before the first one.
-    private static let isConfigured: Bool = {
-        guard Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist") != nil else { return false }
-        FirebaseApp.configure()
-        return true
-    }()
-
     /// `nil` without `GoogleService-Info.plist`.
     ///
     /// - Parameter minimumFetchInterval: How long a fetch is served from Firebase's cache, s.
     public init?(minimumFetchInterval: TimeInterval) {
-        guard Self.configureFirebase() else { return nil }
+        guard FirebaseSetup.configure() else { return nil }
         let settings = RemoteConfigSettings()
         settings.minimumFetchInterval = minimumFetchInterval
         settings.fetchTimeout = 15

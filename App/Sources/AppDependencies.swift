@@ -1,12 +1,12 @@
 import ComposableArchitecture
 import CompressionQueue
+import FirebaseServices
 import Foundation
 import LibraryScanner
 import LibraryWriter
 import Persistence
 import PhotoCompressor
 import PhotoLibrary
-import RemoteConfigStore
 import SpacelyCore
 import SwiftData
 import VideoCompressor
@@ -84,7 +84,7 @@ enum AppDependencies {
     /// and the dependencies are prepared later, with the first frame. Mocks and the test host don't use Firebase.
     static func configureFirebase(_ options: LaunchOptions) {
         guard !options.useMocks, !options.isTestHost else { return }
-        FirebaseRemoteConfigFetcher.configureFirebase()
+        FirebaseSetup.configure()
     }
 
     /// Overrides (debug menu, `-SpacelyRemoteConfig`) only in Debug: an App Store build always uses Firebase values.

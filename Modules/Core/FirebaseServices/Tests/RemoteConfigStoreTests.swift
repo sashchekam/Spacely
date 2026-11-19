@@ -3,7 +3,7 @@ import Foundation
 import SpacelyCore
 import Testing
 
-@testable import RemoteConfigStore
+@testable import FirebaseServices
 
 struct RemoteConfigStoreTests {
     private let directory = FileManager.default.temporaryDirectory

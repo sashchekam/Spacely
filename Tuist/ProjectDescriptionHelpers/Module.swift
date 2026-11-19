@@ -44,7 +44,7 @@ public enum Module: String, CaseIterable, Sendable {
     case compressionQueue = "CompressionQueue"
     case widgetData = "WidgetData"
     /// Firebase Remote Config behind `RemoteConfigClient`; the only module that links Firebase.
-    case remoteConfigStore = "RemoteConfigStore"
+    case firebaseServices = "FirebaseServices"
     // UI
     case designSystem = "DesignSystem"
     // Features
@@ -65,7 +65,7 @@ public enum Module: String, CaseIterable, Sendable {
     public var layer: Layer {
         switch self {
         case .spacelyCore, .persistence, .photoLibrary, .libraryScanner,
-            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue, .widgetData, .remoteConfigStore:
+            .photoCompressor, .videoCompressor, .libraryWriter, .compressionQueue, .widgetData, .firebaseServices:
             .core
         case .designSystem:
             .ui
@@ -88,7 +88,7 @@ public enum Module: String, CaseIterable, Sendable {
             [.module(.spacelyCore), .module(.persistence), .module(.photoLibrary)]
         case .compressionQueue:
             [.module(.spacelyCore), .module(.persistence)]
-        case .remoteConfigStore:
+        case .firebaseServices:
             [
                 .module(.spacelyCore), .external(.dependencies), .external(.firebaseCore),
                 .external(.firebaseRemoteConfig),
