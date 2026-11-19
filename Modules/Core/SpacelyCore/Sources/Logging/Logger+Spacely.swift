@@ -19,4 +19,6 @@ extension Logger {
     public static let comparison = Logger(subsystem: subsystem, category: "Comparison")
     public static let libraryWriter = Logger(subsystem: subsystem, category: "LibraryWriter")
     public static let widget = Logger(subsystem: subsystem, category: "Widget")
+    /// Fetching Firebase Remote Config and checking its values.
+    public static let remoteConfig = Logger(subsystem: subsystem, category: "RemoteConfig")
 }
