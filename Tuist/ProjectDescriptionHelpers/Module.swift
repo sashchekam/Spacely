@@ -17,6 +17,9 @@ public enum External: String, Sendable {
     case sharing = "Sharing"
     case firebaseCore = "FirebaseCore"
     case firebaseRemoteConfig = "FirebaseRemoteConfig"
+    /// Imported as `FirebaseAnalytics`. Unlike the `FirebaseAnalytics` product, it links neither the IDFA support
+    /// (`GoogleAppMeasurementIdentitySupport`) nor Google Ads on-device conversion.
+    case firebaseAnalyticsCore = "FirebaseAnalyticsCore"
 }
 
 public enum ModuleDependency: Equatable, Sendable {
@@ -43,7 +46,8 @@ public enum Module: String, CaseIterable, Sendable {
     case libraryWriter = "LibraryWriter"
     case compressionQueue = "CompressionQueue"
     case widgetData = "WidgetData"
-    /// Firebase Remote Config behind `RemoteConfigClient`; the only module that links Firebase.
+    /// Firebase Remote Config and Analytics behind `RemoteConfigClient` and `AnalyticsClient`; the only module that
+    /// links Firebase.
     case firebaseServices = "FirebaseServices"
     // UI
     case designSystem = "DesignSystem"
@@ -91,7 +95,7 @@ public enum Module: String, CaseIterable, Sendable {
         case .firebaseServices:
             [
                 .module(.spacelyCore), .external(.dependencies), .external(.firebaseCore),
-                .external(.firebaseRemoteConfig),
+                .external(.firebaseRemoteConfig), .external(.firebaseAnalyticsCore),
             ]
         case .designSystem:
             []

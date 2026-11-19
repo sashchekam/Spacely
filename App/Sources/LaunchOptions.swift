@@ -20,6 +20,9 @@ struct LaunchOptions {
     var deletionCheck = false
     /// `-SpacelyRemoteConfig '{"demo_limit": 3}'`: remote config overrides for this launch, not saved. Debug only.
     var remoteConfigOverrides: [String: String] = [:]
+    /// `-SpacelyAnalytics YES`: a Debug build sends analytics to Firebase (if the user agreed in settings); without it
+    /// events only reach the debug menu journal and the log. Add `-FIRDebugEnabled` to see them in DebugView.
+    var sendsAnalytics = false
     /// The process hosts `SpacelyIntegrationTests`: no UI or dependencies are started, so the scanner doesn't run
     /// alongside the tests.
     var isTestHost = false
@@ -40,6 +43,7 @@ struct LaunchOptions {
             options.logActions = defaults.bool(forKey: "SpacelyLogActions")
             options.deletionCheck = defaults.bool(forKey: "SpacelyDeletionCheck")
             options.remoteConfigOverrides = remoteConfigOverrides(in: ProcessInfo.processInfo.arguments)
+            options.sendsAnalytics = defaults.bool(forKey: "SpacelyAnalytics")
             options.isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         #endif
         return options

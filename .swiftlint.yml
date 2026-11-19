@@ -59,3 +59,13 @@ custom_rules:
     excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
     message: "Новую категорию добавь в Logger+Spacely.swift (SpacelyCore) и пиши через Logger.<категория>"
     severity: error
+
+  # Firebase подключает только модуль FirebaseServices: остальной код работает через RemoteConfigClient и
+  # AnalyticsClient из SpacelyCore, а события объявлены в SpacelyCore (AnalyticsEvent).
+  firebase_outside_services:
+    name: "Firebase вне FirebaseServices"
+    regex: '^[ \t]*(?:@testable[ \t]+)?import[ \t]+(?:(?:struct|class|enum|func|var|let)[ \t]+)?(?:Firebase(?!Services\b)\w*|GoogleAppMeasurement\w*)\b'
+    excluded: '/Modules/Core/FirebaseServices/'
+    excluded_match_kinds: [comment, comment.mark, comment.url, doccomment, doccomment.field, string]
+    message: "Firebase импортирует только FirebaseServices; снаружи — RemoteConfigClient и AnalyticsClient"
+    severity: error

@@ -29,6 +29,7 @@ enum AppDependencies {
                     values.buildInfo = .live
                     // No Firebase, so screenshots don't depend on the server; launch overrides still apply.
                     values.remoteConfig = .inMemory(RemoteConfigSnapshot(overrides: options.remoteConfigOverrides))
+                    values.analytics = .inMemory()
                     if let access = options.mockAccess {
                         // Like the system: once the onboarding prompt is answered, access becomes full.
                         let current = LockIsolated(access)
@@ -52,6 +53,7 @@ enum AppDependencies {
             values.language = .live
             values.buildInfo = .live
             values.remoteConfig = .live(store: makeRemoteConfigStore(options))
+            values.analytics = .live(reporter: makeAnalyticsReporter(options))
             values.compressionHistory = .live(history: history)
             values.libraryScanner = .live(modelContainer: modelContainer, history: history)
             values.compressionQueue = .live(
@@ -85,6 +87,21 @@ enum AppDependencies {
     static func configureFirebase(_ options: LaunchOptions) {
         guard !options.useMocks, !options.isTestHost else { return }
         FirebaseSetup.configure()
+    }
+
+    /// A Debug build sends only with `-SpacelyAnalytics YES`, so development doesn't mix into the App Store data (one
+    /// Firebase project for both).
+    private static func makeAnalyticsReporter(_ options: LaunchOptions) -> AnalyticsReporter {
+        #if DEBUG
+            let isAllowed = options.sendsAnalytics
+        #else
+            let isAllowed = true
+        #endif
+        let sink = FirebaseAnalyticsSink()
+        if sink == nil {
+            Logger.analytics.notice("No GoogleService-Info.plist: analytics only fills the journal")
+        }
+        return AnalyticsReporter(sink: sink, isAllowed: isAllowed)
     }
 
     /// Overrides (debug menu, `-SpacelyRemoteConfig`) only in Debug: an App Store build always uses Firebase values.
