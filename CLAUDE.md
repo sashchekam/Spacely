@@ -31,6 +31,10 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - скил **new-feature** — чек-лист нового TCA- или Core-модуля;
 - `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`); `run --lang de` — язык интерфейса
   (`-AppleLanguages`), без флага — язык симулятора или выбранный в настройках приложения;
+- `scripts/sim.sh run --config demo_limit=3` — переопределить параметр remote config на этот запуск
+  (`-SpacelyRemoteConfig '{"demo_limit": 3}'`, в UI-тестах — `XCUIApplication.spacely(remoteConfig:)`); `open`
+  перезапускает с теми же; параметры и переопределения в меню отладки — маршрут `debug/remote-config[?key=<имя>]`,
+  сценарий — `RemoteConfigUITests`;
 - `scripts/sim.sh oslog [-c категория] [--last 10m] [--debug] [-f]` — unified log приложения и виджета
   (`Logger.<категория>`), без записей юнит-тестов; `-c queue` — часть имени категории, `-f` — в реальном времени.
   stdout приложения (`scripts/sim.sh log`) — только дамп `state` и `--log-actions`;
@@ -142,6 +146,11 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   обёртка свойства и любой другой атрибут свойства (`@State`, `@Dependency`, `@Attribute(.unique)`, `@MainActor`) —
   на строке над `var`/`let`. Атрибуты функций и типов (`@Test func`, `@Model final class`) правило не трогает.
 - Размеры — `.formatted(.byteCount(style: .file))`, прогноз всегда со знаком «≈».
+- Remote config (Firebase) — параметр объявляется свойством `RemoteConfigKeys` (`SpacelyCore`): имя в консоли и
+  значение по умолчанию; тип — `Bool`, `String`, `Int`, `Double` или `Codable` через `RemoteConfigCodable` (отсутствующее
+  поле — `decodeIfPresent` со значением по умолчанию). Читается в фиче `@SharedReader(.remoteConfig(\.имя))`, в
+  эффекте — `remoteConfig.snapshot()[\.имя]`, Core-модулю значение передаётся через `init`. Меню отладки показывает
+  параметр само. Смысл имени не меняется: значение несовместимой формы — новое имя (`…_v2`).
 - Логи — `Logger.<категория>` из `SpacelyCore` (`Logging/Logger+Spacely.swift`); новая категория — там же, `print`
   и свой `Logger(subsystem:)` запрещает линтер. Уровни: `notice` — вехи (пачка началась, закончилась, пауза, итог
   сканирования), только он и выше сохраняются на диск; `info` / `debug` — подробности; `error` — сбой, после которого
@@ -244,5 +253,14 @@ scripts/lint.sh --fix [--all]         # форматирование (swift-form
   виджет) приложение на языке симулятора — такие тесты принимают подписи и на английском, и на русском.
 - `Locale.preferredLanguages` уже содержит выбор приложения. Системный список — `CFPreferencesCopyAppValue("AppleLanguages",
   kCFPreferencesAnyApplication)`: `UserDefaults` глобальный домен в песочнице не читает (`persistentDomain` — `nil`).
+- Firebase в статических фреймворках регистрирует компоненты в `+load`: без `-ObjC` у таргета приложения линкер их
+  выбрасывает, `RemoteConfig.remoteConfig()` возвращает `nil`, и `await` его методов не завершается никогда.
+  `FirebaseApp.app()` и `allApps` до `configure()` пишут в лог ошибку `I-COR000003`/`I-COR000005` — результат
+  `configure()` запоминается в `FirebaseRemoteConfigFetcher`; вызывается он в `SpacelyApp.init`, до конца запуска.
+  Без `GoogleService-Info.plist` `configure()` падает — его не вызывают. Firebase 13 требует Xcode 26.2.
+- `NSError` из Objective-C внутри `extension Error` приходит с `Self == any Error`, и `type(of: self)` там тоже протокол:
+  динамический тип — только `type(of: self as Any)` (так делает `Error.logSummary`).
+- Убранный из `App/Resources` файл остаётся в собранном `Spacely.app` до чистой сборки (инкрементальная его не удаляет):
+  проверяя «без `GoogleService-Info.plist`», удали его и из `DerivedData`.
 - Расширение виджета не видит `AppleLanguages` приложения (свой домен настроек): выбор языка приходит в записи снимка,
   виджет ставит `.environment(\.locale, …)` и форматирует суммы через `Text("\(x, format: …)")`, а не `.formatted()`.
