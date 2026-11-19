@@ -297,8 +297,8 @@ public struct OverviewFeature {
             }
             .cancellable(id: CancelID.queue, cancelInFlight: true),
             .publisher {
-                // Grid columns don't affect totals, so changing them recomputes nothing.
-                settings.publisher.removeDuplicates { $0.ignoringLayout == $1.ignoringLayout }.dropFirst()
+                // Grid columns and analytics consent don't affect totals, so changing them recomputes nothing.
+                settings.publisher.removeDuplicates { $0.forEstimates == $1.forEstimates }.dropFirst()
                     .map { Action.settingsChanged($0) }
             }
             .cancellable(id: CancelID.settings, cancelInFlight: true)

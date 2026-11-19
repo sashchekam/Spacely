@@ -273,6 +273,36 @@ struct AppFeatureTests {
         }
     }
 
+    /// The choice from settings applies at launch and on every change; the first `setConsent` is what lets analytics
+    /// send at all.
+    @Test func analyticsFollowsConsentFromSettings() async {
+        let recorder = AnalyticsRecorder()
+        await withDependencies {
+            $0.defaultFileStorage = .inMemory
+        } operation: {
+            @Shared(.userSettings)
+            var settings
+            let store = TestStore(initialState: AppFeature.State()) {
+                AppFeature()
+            } withDependencies: {
+                $0.analytics = recorder.client
+                $0.remoteConfig.refresh = { _ in }
+            }
+
+            await store.send(.task)
+            await store.receive(\.analyticsConsentChanged, true)
+
+            $settings.withLock { $0.sharesAnalytics = false }
+            await store.receive(\.analyticsConsentChanged, false)
+            // Other settings don't touch consent.
+            $settings.withLock { $0.preset = .maximum }
+            // The settings subscription lives as long as the app.
+            store.exhaustivity = .off
+            await store.skipInFlightEffects()
+            #expect(recorder.consent == [true, false])
+        }
+    }
+
     @Test func unknownLinkIsIgnored() async {
         let store = TestStore(initialState: AppFeature.State()) { AppFeature() }
         await store.send(.openURL(URL(string: "spacely://nope")!))

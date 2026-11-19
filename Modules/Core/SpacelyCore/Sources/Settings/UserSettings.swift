@@ -16,6 +16,8 @@ public struct UserSettings: Codable, Hashable, Sendable {
     public var exclusions: ExclusionSettings
     /// Chosen right in the list.
     public var browserColumns: GridColumns
+    /// Anonymous usage statistics (Firebase Analytics); on by default, off in settings.
+    public var sharesAnalytics: Bool
 
     public init(
         preset: CompressionPreset = .default,
@@ -24,7 +26,8 @@ public struct UserSettings: Codable, Hashable, Sendable {
         removesLocation: Bool = false,
         keepsLivePhotos: Bool = true,
         exclusions: ExclusionSettings = .default,
-        browserColumns: GridColumns = .default
+        browserColumns: GridColumns = .default,
+        sharesAnalytics: Bool = true
     ) {
         self.preset = preset
         self.saveMode = saveMode
@@ -33,6 +36,7 @@ public struct UserSettings: Codable, Hashable, Sendable {
         self.keepsLivePhotos = keepsLivePhotos
         self.exclusions = exclusions
         self.browserColumns = browserColumns
+        self.sharesAnalytics = sharesAnalytics
     }
 
     public var compressionSettings: CompressionSettings {
@@ -48,16 +52,17 @@ public struct UserSettings: Codable, Hashable, Sendable {
         SavingsEstimator(settings: compressionSettings)
     }
 
-    /// Settings without layout (grid columns). Subscribers that recompute estimates compare these, so changing columns
-    /// recomputes nothing.
-    public var ignoringLayout: UserSettings {
+    /// Only what changes estimates and the default selection: no grid columns, no analytics consent. Subscribers that
+    /// recompute estimates compare these, so changing columns recomputes nothing.
+    public var forEstimates: UserSettings {
         var settings = self
         settings.browserColumns = .default
+        settings.sharesAnalytics = true
         return settings
     }
 
     private enum CodingKeys: String, CodingKey {
-        case preset, saveMode, videoCodec, removesLocation, keepsLivePhotos, exclusions, browserColumns
+        case preset, saveMode, videoCodec, removesLocation, keepsLivePhotos, exclusions, browserColumns, sharesAnalytics
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,7 +79,8 @@ public struct UserSettings: Codable, Hashable, Sendable {
             removesLocation: value(.removesLocation, defaults.removesLocation),
             keepsLivePhotos: value(.keepsLivePhotos, defaults.keepsLivePhotos),
             exclusions: value(.exclusions, defaults.exclusions),
-            browserColumns: value(.browserColumns, defaults.browserColumns)
+            browserColumns: value(.browserColumns, defaults.browserColumns),
+            sharesAnalytics: value(.sharesAnalytics, defaults.sharesAnalytics)
         )
     }
 }

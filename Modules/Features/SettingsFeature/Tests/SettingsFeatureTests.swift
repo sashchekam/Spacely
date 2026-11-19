@@ -51,8 +51,13 @@ struct SettingsFeatureTests {
             $0.settings.exclusions = exclusions
             $0.$userSettings.withLock { $0.exclusions = exclusions }
         }
+        await store.send(.binding(.set(\.settings.sharesAnalytics, false))) {
+            $0.settings.sharesAnalytics = false
+            $0.$userSettings.withLock { $0.sharesAnalytics = false }
+        }
         #expect(store.state.userSettings.compressionSettings.preset == .maximum)
         #expect(!store.state.userSettings.exclusions.isActive(.lowSavings))
+        #expect(!store.state.userSettings.sharesAnalytics)
     }
 
     @Test func tracksRunningCompression() async {

@@ -321,6 +321,46 @@
         }
       }
     },
+    "Какие экраны открываются и сколько места освобождается. Фото, имена файлов и геолокация не отправляются." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Bildschirme geöffnet werden und wie viel Speicher frei wird. Fotos, Dateinamen und Standorte werden nie gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which screens are opened and how much space is freed. Photos, file names and locations are never sent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué pantallas se abren y cuánto espacio se libera. Nunca se envían fotos, nombres de archivo ni ubicaciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les écrans ouverts et l'espace libéré. Les photos, les noms de fichiers et les lieux ne sont jamais envoyés."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие экраны открываются и сколько места освобождается. Фото, имена файлов и геолокация не отправляются."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开了哪些页面、释放了多少空间。绝不发送照片、文件名和位置信息。"
+          }
+        }
+      }
+    },
     "Кодек видео" : {
       "localizations" : {
         "de" : {
@@ -437,6 +477,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不自动选择"
+          }
+        }
+      }
+    },
+    "Отправлять статистику использования" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzungsstatistik teilen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Usage Statistics"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir estadísticas de uso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager les statistiques d'utilisation"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправлять статистику использования"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享使用统计"
           }
         }
       }

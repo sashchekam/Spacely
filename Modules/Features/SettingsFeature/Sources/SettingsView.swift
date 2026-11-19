@@ -83,6 +83,17 @@ public struct SettingsView: View {
             }
 
             Section {
+                Toggle(isOn: $store.settings.sharesAnalytics) {
+                    Text("Отправлять статистику использования", bundle: .module)
+                }
+                .accessibilityIdentifier("settings.sharesAnalytics")
+            } footer: {
+                Text(
+                    "Какие экраны открываются и сколько места освобождается. Фото, имена файлов и геолокация не отправляются.",
+                    bundle: .module)
+            }
+
+            Section {
                 Label {
                     Text("Всё обрабатывается на устройстве — файлы никуда не отправляются.", bundle: .module)
                 } icon: {

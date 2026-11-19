@@ -28,11 +28,19 @@ struct UserSettingsTests {
         #expect(settings.preset == .maximum)
     }
 
-    @Test func columnsDoNotAffectEstimates() {
+    @Test func columnsAndConsentDoNotAffectEstimates() {
         let settings = UserSettings()
         let columns = UserSettings(browserColumns: .four)
+        let consent = UserSettings(sharesAnalytics: false)
         let preset = UserSettings(preset: .maximum, browserColumns: .four)
-        #expect(columns.ignoringLayout == settings.ignoringLayout)
-        #expect(preset.ignoringLayout != settings.ignoringLayout)
+        #expect(columns.forEstimates == settings.forEstimates)
+        #expect(consent.forEstimates == settings.forEstimates)
+        #expect(preset.forEstimates != settings.forEstimates)
+    }
+
+    /// A file saved before the setting existed: statistics are shared, as for a new install.
+    @Test func missingConsentDecodesAsShared() throws {
+        let settings = try JSONDecoder().decode(UserSettings.self, from: Data(#"{"preset": "maximum"}"#.utf8))
+        #expect(settings.sharesAnalytics)
     }
 }

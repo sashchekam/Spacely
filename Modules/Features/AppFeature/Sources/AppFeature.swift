@@ -84,10 +84,14 @@ public struct AppFeature {
         case openURL(URL)
         case deepLink(DeepLink)
         case splashFinished
+        /// `UserSettings.sharesAnalytics` at launch and after every change.
+        case analyticsConsentChanged(Bool)
     }
 
     @Dependency(\.remoteConfig)
     var remoteConfig
+    @Dependency(\.analytics)
+    var analytics
 
     public init() { }
 
@@ -156,7 +160,10 @@ public struct AppFeature {
                 return .none
 
             case .task:
-                return refreshRemoteConfig()
+                return .merge(refreshRemoteConfig(), followAnalyticsConsent())
+
+            case .analyticsConsentChanged(let granted):
+                return .run { [analytics] _ in analytics.setConsent(granted) }
 
             case .returnedToForeground:
                 // Photo access may have changed in Settings while the app was in the background.
@@ -200,6 +207,22 @@ extension AppFeature {
     /// Firebase serves its cache if the last fetch is recent enough, so this is cheap to call often.
     private func refreshRemoteConfig() -> Effect<Action> {
         .run { [remoteConfig] _ in await remoteConfig.refresh(false) }
+    }
+
+    /// Applies the choice at launch (the publisher starts with the current value), then follows it. Until then analytics
+    /// sends nothing (`AnalyticsReporter`).
+    private func followAnalyticsConsent() -> Effect<Action> {
+        @SharedReader(.userSettings)
+        var settings
+        return .publisher {
+            $settings.publisher.map(\.sharesAnalytics).removeDuplicates()
+                .map { Action.analyticsConsentChanged($0) }
+        }
+        .cancellable(id: CancelID.analyticsConsent, cancelInFlight: true)
+    }
+
+    private enum CancelID {
+        case analyticsConsent
     }
 }
 
