@@ -15,6 +15,8 @@ LOGS="$BUILD_DIR/logs"
 SHOTS="$BUILD_DIR/screenshots"
 STATE_FILE="$BUILD_DIR/sim-device"
 LAUNCH_FILE="$BUILD_DIR/sim-launch-flags"
+# JSON for -SpacelyRemoteConfig from the last `run --config`; `open` relaunches with it too.
+REMOTE_CONFIG_FILE="$BUILD_DIR/sim-launch-remote-config.json"
 BUNDLE_ID="app.spacely.Spacely"
 # Logger.subsystem в SpacelyCore (Logging/Logger+Spacely.swift).
 LOG_SUBSYSTEM="Spacely"
@@ -37,12 +39,16 @@ usage() {
                                             после сборки обновляет каталоги строк модулей
                                             и печатает строки без перевода
   run     [-d …] [-o …] [-r маршрут] [--mock] [--access limited|denied|notDetermined]
-          [--lang ru|en|es|de|fr|zh-Hans] [--log-actions] [--no-build] [--show]
+          [--lang ru|en|es|de|fr|zh-Hans] [--config имя=значение]… [--log-actions]
+          [--no-build] [--show]
                                             собрать, установить и запустить приложение;
                                             --access (только с --mock) — доступ к галерее:
                                             баннер, заглушка или онбординг; --lang — язык
                                             интерфейса (без него — как выбрали система
-                                            и настройки приложения)
+                                            и настройки приложения); --config — переопределить
+                                            параметр remote config на этот запуск
+                                            (-SpacelyRemoteConfig), например demo_limit=3 или
+                                            'demo_banner={"title":"Hi"}'; Debug-сборка
   stop                                      завершить приложение
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
@@ -57,7 +63,7 @@ usage() {
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
                                             (с флагами последнего run: --mock, --access, --lang,
-                                            --log-actions)
+                                            --config, --log-actions)
   url     <ссылка>                          открыть spacely://… как из другого приложения;
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
@@ -82,7 +88,7 @@ usage() {
   media   <файлы…>                          добавить фото/видео в галерею симулятора
 
 Маршруты: overview, onboarding, browser/<категория>, compare/<категория>?item=<id>,
-settings, compress, compress/<категория>, progress. Категории: videos, large-videos,
+settings, compress, compress/<категория>, progress, debug, debug/remote-config[?key=<имя>]. Категории: videos, large-videos,
 raw, screenshots, photos. Полный список — Modules/Features/AppFeature/Sources/AppRoute.swift.
 
 Устройство по умолчанию: "$DEFAULT_DEVICE", iOS $DEFAULT_OS
@@ -216,7 +222,7 @@ cmd_build() {
 
 cmd_run() {
     local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" lang="-"
-    local do_build=1 show=0
+    local do_build=1 show=0 configs=()
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -d) device="$2"; shift 2 ;;
@@ -225,6 +231,9 @@ cmd_run() {
             --mock) mock="YES"; shift ;;
             --access) access="$2"; shift 2 ;;
             --lang) lang="$2"; shift 2 ;;
+            --config)
+                [[ "${2:-}" == *=* ]] || die "--config ждёт имя=значение, например demo_limit=3"
+                configs+=("$2"); shift 2 ;;
             --log-actions) log_actions="YES"; shift ;;
             --no-build) do_build=0; shift ;;
             --show) show=1; shift ;;
@@ -239,12 +248,20 @@ cmd_run() {
     [[ -d "$APP_PATH" ]] || die "нет собранного приложения: $APP_PATH"
     xcrun simctl install "$udid" "$APP_PATH"
     echo "$mock $log_actions $access $lang" >"$LAUNCH_FILE"
+    if [[ ${#configs[@]} -gt 0 ]]; then
+        # Values stay strings: the app takes them as Firebase does (`RemoteConfigSnapshot.texts(fromJSON:)`).
+        python3 -c 'import json, sys; print(json.dumps(dict(a.split("=", 1) for a in sys.argv[1:]), ensure_ascii=False))' \
+            "${configs[@]}" >"$REMOTE_CONFIG_FILE"
+    else
+        rm -f "$REMOTE_CONFIG_FILE"
+    fi
     launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang"
     local extras=""
     [[ -n "$route" ]] && extras+=", маршрут $route"
     [[ "$mock" == YES ]] && extras+=", моки"
     [[ "$access" != "-" ]] && extras+=", доступ $access"
     [[ "$lang" != "-" ]] && extras+=", язык $lang"
+    [[ ${#configs[@]} -gt 0 ]] && extras+=", remote config ${configs[*]}"
     [[ "$log_actions" == YES ]] && extras+=", лог действий"
     echo "Запущено на $device (iOS $os, $udid)$extras."
     echo "stdout приложения: $APP_LOG"
@@ -257,6 +274,7 @@ launch() {
     [[ "$access" != "-" ]] && args+=(-SpacelyAccess "$access")
     # The argument domain takes precedence over the language chosen in the app settings.
     [[ "$lang" != "-" ]] && args+=(-AppleLanguages "($lang)")
+    [[ -f "$REMOTE_CONFIG_FILE" ]] && args+=(-SpacelyRemoteConfig "$(cat "$REMOTE_CONFIG_FILE")")
     xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     rm -f "$APP_LOG"
     local attempt
