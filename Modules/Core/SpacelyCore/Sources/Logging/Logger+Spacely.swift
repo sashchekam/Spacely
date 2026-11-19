@@ -21,4 +21,6 @@ extension Logger {
     public static let widget = Logger(subsystem: subsystem, category: "Widget")
     /// Fetching Firebase Remote Config and checking its values.
     public static let remoteConfig = Logger(subsystem: subsystem, category: "RemoteConfig")
+    /// Every analytics event (`debug`), sent or not, and changes of consent.
+    public static let analytics = Logger(subsystem: subsystem, category: "Analytics")
 }
