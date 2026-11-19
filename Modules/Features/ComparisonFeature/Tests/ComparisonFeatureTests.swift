@@ -89,7 +89,9 @@ struct ComparisonFeatureTests {
         var state = ComparisonFeature.State(itemID: "video", item: Self.video)
         state.frames = Self.frames(time: 30)
         let next = Self.frames(time: 10)
+        let recorder = AnalyticsRecorder()
         let store = makeStore(state) {
+            $0.analytics = recorder.client
             $0.comparison.frames = { _, _, time in
                 #expect(time == 10)
                 return next
@@ -109,13 +111,17 @@ struct ComparisonFeatureTests {
             $0.isLoading = false
             $0.frames = next
         }
+        await store.finish()
+        #expect(recorder.events.isEmpty)
         #expect(store.state.isFrameCurrent)
     }
 
     @Test func failureShowsMessageAndRetryLoadsAgain() async {
+        let recorder = AnalyticsRecorder()
         let attempts = LockIsolated(0)
         let frames = Self.frames()
         let store = makeStore(ComparisonFeature.State(itemID: "photo", item: Self.photo)) {
+            $0.analytics = recorder.client
             $0.comparison.frames = { _, _, _ in
                 attempts.withValue { $0 += 1 }
                 if attempts.value == 1 { throw LibraryError.assetNotFound }
@@ -138,6 +144,11 @@ struct ComparisonFeatureTests {
             $0.isLoading = false
             $0.frames = frames
         }
+        await store.finish()
+        #expect(
+            recorder.events == [
+                .comparisonPreviewFailed(.photo, error: LibraryError.assetNotFound), .comparisonPreviewReady(.photo),
+            ])
         #expect(store.state.originalDescription?.hasPrefix("12 Мп · JPEG · ") == true)
         #expect(store.state.resultDescription?.hasPrefix("12 Мп · HEIC · ≈ ") == true)
     }

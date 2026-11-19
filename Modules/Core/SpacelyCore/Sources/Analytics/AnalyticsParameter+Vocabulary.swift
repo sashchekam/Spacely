@@ -5,6 +5,7 @@ import Foundation
 /// reports mix data from every installed version.
 extension AnalyticsParameter {
     public static let screenName = Self("screen_name")
+    public static let pauseReason = Self("pause_reason")
     public static let source = Self("source")
     public static let libraryAccess = Self("library_access")
     /// `MediaCategory`.

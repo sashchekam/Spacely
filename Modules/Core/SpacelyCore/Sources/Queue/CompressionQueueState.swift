@@ -10,13 +10,13 @@ public struct CompressionQueueState: Equatable, Sendable {
         case finished
     }
 
-    public enum PauseReason: Hashable, Sendable {
+    public enum PauseReason: String, Hashable, Sendable {
         /// The previous launch was interrupted (termination, relaunch). The user resumes it.
         case interrupted
         /// `thermalState` `.serious` / `.critical`. Resumes by itself after cooling down.
         case overheated
         /// iOS 17–25: ~30 s; iOS 26: the system stopped the task. Resumes by itself when the app is opened again.
-        case backgroundTimeExpired
+        case backgroundTimeExpired = "background_time_expired"
     }
 
     public var status: Status

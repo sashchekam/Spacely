@@ -85,7 +85,16 @@ public actor CompressionQueue {
 
     private var preparation: Task<Void, Never>?
     private var monitors: [Task<Void, Never>] = []
-    private var status: CompressionQueueState.Status = .idle
+    private var status: CompressionQueueState.Status = .idle {
+        didSet {
+            guard oldValue != status else { return }
+            if case .paused(let reason) = status {
+                analytics.log(.compressionPaused(reason))
+            } else if status == .running, case .paused(let reason) = oldValue {
+                analytics.log(.compressionResumed(reason))
+            }
+        }
+    }
     private var batch: CompressionBatch?
     /// Used for estimates (space checks) and traits (screenshot).
     private var items: [String: MediaItem] = [:]

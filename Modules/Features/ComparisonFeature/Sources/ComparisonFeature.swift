@@ -72,6 +72,8 @@ public struct ComparisonFeature {
 
     @Dependency(\.libraryScanner)
     var libraryScanner
+    @Dependency(\.analytics)
+    var analytics
     @Dependency(\.comparison)
     var comparison
 
@@ -121,14 +123,17 @@ public struct ComparisonFeature {
 
             case .framesLoaded(.success(let frames)):
                 state.isLoading = false
+                let firstPreview = state.frames == nil
                 state.frames = frames
-                return .none
+                guard firstPreview, let kind = state.item?.kind else { return .none }
+                return .run { [analytics] _ in analytics.log(.comparisonPreviewReady(kind)) }
 
             case .framesLoaded(.failure(let error)):
                 state.isLoading = false
                 guard !(error is CancellationError) else { return .none }
                 state.errorMessage = CompressionJob.failureMessage(for: error)
-                return .none
+                guard let kind = state.item?.kind else { return .none }
+                return .run { [analytics] _ in analytics.log(.comparisonPreviewFailed(kind, error: error)) }
 
             case .timeCommitted:
                 guard !state.isFrameCurrent else { return .none }

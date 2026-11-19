@@ -274,9 +274,11 @@ struct CompressionQueueTests {
         await queue.resume()
         try await Task.sleep(for: .milliseconds(50))
         #expect(media.calls.loads.isEmpty)
+        #expect(analytics.events.filter { $0.name == "compression_paused" } == [.compressionPaused(.overheated)])
 
         thermal.set(overheated: false)
         _ = try await queue.state(where: Self.finished)
+        #expect(analytics.events.filter { $0.name == "compression_resumed" } == [.compressionResumed(.overheated)])
     }
 
     @Test func backgroundExpirationPausesUntilTheAppIsActive() async throws {

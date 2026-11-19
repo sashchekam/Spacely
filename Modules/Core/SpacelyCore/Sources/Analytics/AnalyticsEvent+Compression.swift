@@ -24,6 +24,14 @@ extension AnalyticsEvent {
             ])
     }
 
+    public static func compressionPaused(_ reason: CompressionQueueState.PauseReason) -> Self {
+        Self("compression_paused", [.pauseReason: reason.rawValue])
+    }
+
+    public static func compressionResumed(_ reason: CompressionQueueState.PauseReason) -> Self {
+        Self("compression_resumed", [.pauseReason: reason.rawValue])
+    }
+
     public static func originalsDeleted(count: Int) -> Self {
         Self("originals_deleted", [.fileCount: count])
     }

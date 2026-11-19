@@ -20,6 +20,8 @@ private struct Catalog: Decodable {
     let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: url))
     let batch = CompressionBatch(id: UUID(), createdAt: .now, settings: .init(), saveMode: .copy, jobs: [])
     let examples: [AnalyticsEvent] = [
+        .compressionPaused(.overheated), .compressionResumed(.overheated),
+        .comparisonPreviewReady(.video), .comparisonPreviewFailed(.photo, error: LibraryError.assetNotFound),
         .compressionStarted(batch), .compressionFinished(jobs: []), .originalsDeleted(count: 1),
         .screenView(.browser, category: .videos, source: .inApp),
         .screenView(.overview, category: nil, source: .widget),
