@@ -26,11 +26,11 @@
 - **Язык тестов:** юнит- и интеграционные тесты идут на русском с регионом RU (опции схемы), UI-тесты — в отдельной схеме `SpacelyUITests` без языка: Xcode передаёт язык схемы и приложению, и он перекрыл бы выбор в настройках (`LanguageUITests`). Остальные UI-тесты сами запускают приложение на русском (`-AppleLanguages (ru)`).
 - **Зависимости между слоями:** клиенты зависимостей (`@DependencyClient`, swift-dependencies) объявлены в `SpacelyCore` вместе с `testValue` и `previewValue`; живые реализации — в Core-модулях, подключаются только в `App` (`AppDependencies`, composition root через `prepareDependencies`).
 - **Навигация:** фичи друг от друга не зависят и сообщают о намерениях `delegate`-действиями; переходы решает модуль `AppFeature`. Одно состояние (`StackState` + `@Presents destination`) рисуется `NavigationStack` в compact width и `NavigationSplitView` в regular.
-- **Маршруты:** `AppRoute` полностью задаёт навигационное состояние; любой экран открывается ссылкой `spacely://…` или аргументом запуска `-SpacelyRoute …` (см. «Разработка с Claude»). Пока пользователя не спросили о доступе к галерее, ссылка открывает экран под онбордингом, а не закрывает его.
+- **Маршруты:** `AppRoute` полностью задаёт навигационное состояние; любой экран открывается ссылкой `spacely://…` или аргументом запуска `-SpacelyRoute …` (см. «Разработка с Codex»). Пока пользователя не спросили о доступе к галерее, ссылка открывает экран под онбордингом, а не закрывает его.
 - **Быстрые действия на иконке** (долгое нажатие): «Сжать видео», «Сжать скриншоты», «Сжать фото», «Выбрать вручную» — статические `UIApplicationShortcutItems` в `Project.swift` (доступны сразу после установки; система показывает не больше четырёх, поэтому без RAW и «Крупных видео»). Тип действия — ссылка `AppRoute` (`spacely://browser/videos`, `spacely://pick`), её открывает `QuickActions` в `App`: работающему приложению действие приходит в `windowScene(_:performActionFor:)`, при запуске — в `scene(_:willConnectTo:options:)` делегата сцены (`AppDelegate` задаёт его через `UISceneConfiguration.delegateClass`, окно по-прежнему создаёт SwiftUI). `configurationForConnecting` для этого не годится: у восстановленной сессии сцены он не вызывается.
 - **Тесты:** Swift Testing (`import Testing`), редьюсеры — через `TestStore`. UI-тесты — XCTest (`App/UITests`). Код на настоящем PhotoKit — интеграционные тесты `App/IntegrationTests` (Swift Testing): таргет с `TEST_HOST` = приложение, поэтому работает с доступом, выданным приложению; Tuist линкует в бандл только `TestSupport`, модули берутся из приложения. В роли хоста приложение не поднимает интерфейс и зависимости (`LaunchOptions.isTestHost`).
 - **Форматирование:** `swift format` из тулчейна Xcode, настройки в `.swift-format`; запускается через `scripts/lint.sh --fix`, потому что схлопывает `{ }` в `{}`.
-- **Линтер:** SwiftLint (Homebrew), правила в `.swiftlint.yml`, запуск — `scripts/lint.sh`. Пока только правила проекта (`only_rules: [custom_rules]`): пустые скобки `{ }` и атрибут свойства на строке над `var`/`let`. Правила — регулярки: SwiftLint их не исправляет, это делает `scripts/lint-autofix.py`. Прогон обязателен в конце работы Claude — Stop-хук `.claude/hooks/lint-on-stop.sh`.
+- **Линтер:** SwiftLint (Homebrew), правила в `.swiftlint.yml`, запуск — `scripts/lint.sh`. Пока только правила проекта (`only_rules: [custom_rules]`): пустые скобки `{ }` и атрибут свойства на строке над `var`/`let`. Правила — регулярки: SwiftLint их не исправляет, это делает `scripts/lint-autofix.py`. Прогон обязателен в конце работы Codex — Stop-хук `scripts/lint-on-stop.sh`.
 - **Контроль графа:** `tuist graph` и `tuist inspect dependencies --only implicit` — ловят неявные импорты между модулями.
 - **Расчёты — в `SpacelyCore`, без PhotoKit:** сканер превращает `PHAsset` в `MediaItem`, дальше всё считается по нему. Правила спецификации (500 МБ, 20%, 90%, качество скриншотов ≥ 0,8) — в `CompressionRules`; калибруемые коэффициенты — в `CompressionTuning.default`, калибровка этапа 3 меняет только их.
 - **Модель оценки экономии:** видео — целевой битрейт × длительность; фото — размер оригинала × доля по формату (`photoSizeRatio`) × e^(k·Δкачества) × (пиксели результата / пиксели оригинала)^0,75. Live Photo — кадр как фото плюс парное видео как видео (`VideoSource(pairedVideoOf:)`: размер известен, длительность 3 с, длинная сторона 1440 и 30 кадр/с — `CompressionTuning`, до калибровки на устройстве); без «Сохранять Live Photo» видео целиком уходит в экономию. Доля от оригинала, а не байт на пиксель: размер оригинала уже отражает сложность снимка, и на калибровке разброс прогноза сократился с 0,30…2,40 до 0,34…1,30 (этап 3). Битрейт пресета задан для кадра размером с рамку разрешения и уменьшается для меньшего кадра как (пиксели)^0,75; H.264 получает ×1,5. Неизвестный битрейт звука — 160 кбит/с, но не больше половины файла. Прогноз никогда не больше оригинала.
@@ -72,15 +72,15 @@
   - `AnalyticsClient`: `log`, `setUserProperty`, `setConsent`, `status` / `updates` (для меню отладки). `testValue` ничего не делает, в отличие от других клиентов: события — побочная деталь большинства тестов; тесты, которым они важны, подставляют `AnalyticsRecorder` из `TestSupport`. Фича — `@Dependency(\.analytics)`, событие — в эффекте, когда факт состоялся (после успешного `enqueue`, а не по нажатию); Core-модуль получает клиента через `init` и пишет события там же, где вехи `notice` (очередь знает итог пачки и в фоне, когда экрана нет); экраны и источник перехода — в `AppFeature`; виджет Firebase не подключает (отдельный процесс с лимитом памяти), его нажатия видны по ссылкам.
   - `AnalyticsReporter` (`FirebaseServices`, один на процесс): журнал последних 100 событий (меню отладки, маршрут `debug/analytics`) и `Logger.analytics` (`sim.sh oslog -c analytics --debug`); в Firebase — только пока сборка разрешает (Release; Debug — с `-SpacelyAnalytics YES`, то есть `scripts/sim.sh run --analytics`, вместе с `-FIRDebugEnabled` для DebugView) и пользователь согласен. События до первого `setConsent` не отправляются; свойства пользователя ждут начала сбора и тогда отправляются все.
   - Согласие — `UserSettings.sharesAnalytics`: по умолчанию включено, тумблер «Отправлять статистику использования» в настройках. `AppFeature.task` применяет его при запуске и следит за изменениями. Info.plist (`Project.swift`): `FIREBASE_ANALYTICS_COLLECTION_ENABLED = NO` — до решения пользователя ничего не уходит; без автоматических экранов (SwiftUI виден как `UIHostingController`, `screen_view` — вручную); без IDFV и регистрации в рекламных сетях; рекламные согласия — `denied` и в Info.plist, и в `Analytics.setConsent`.
-  - Проверка с фиктивным `GoogleService-Info.plist`: ключ API — ровно 39 символов, иначе Firebase Installations бросает исключение при запуске. После проверки удалить файл и из собранного `Spacely.app` (см. CLAUDE.md).
+  - Проверка с фиктивным `GoogleService-Info.plist`: ключ API — ровно 39 символов, иначе Firebase Installations бросает исключение при запуске. После проверки удалить файл и из собранного `Spacely.app` (см. AGENTS.md).
 
 ## Структура репозитория
 
 ```
 Spacely/
-├── CLAUDE.md                       # инструкции для Claude Code
-├── .claude/skills/                 # проектные скилы: simulator, new-feature
-├── .claude/settings.json           # разрешения и Stop-хук линтера (.claude/hooks/)
+├── AGENTS.md                       # инструкции для Codex
+├── .agents/skills/                 # проектные скилы: simulator, new-feature
+├── .codex/hooks.json              # Stop-хук линтера (scripts/lint-on-stop.sh)
 ├── .swift-format
 ├── .swiftlint.yml                  # правила линтера (scripts/lint.sh)
 ├── Tuist.swift
@@ -151,16 +151,16 @@ Spacely/
 - [x] Info.plist: `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` (на русском), `BGTaskSchedulerPermittedIdentifiers`, схема `spacely://`
 - [x] `PrivacyInfo.xcprivacy`, AccentColor (временный бирюзово-зелёный, варианты для тёмной темы и высокого контраста), `Localizable.xcstrings` в App
 - [x] Оболочка навигации на TCA: экраны-заглушки, `NavigationStack` в compact width, `NavigationSplitView` в regular
-- [x] Маршруты `AppRoute`, аргументы запуска, режим моков, `scripts/sim.sh`, UI-тесты, скилы Claude
+- [x] Маршруты `AppRoute`, аргументы запуска, режим моков, `scripts/sim.sh`, UI-тесты, скилы Codex
 
 **Готово, когда:** `tuist generate` проходит, приложение запускается на симуляторах iPhone и iPad (iOS 17 и 26), `tuist graph` совпадает со схемой модулей.
 
 **Проверено 15.11.2026:** 21 юнит-тест на iOS 26.0 и 17.0, 2 UI-теста на iOS 26.0; запуск на iPhone 17 Pro и iPad Pro 13″ (iOS 26.0), iPhone 15 Pro (iOS 17.0), iPad Pro 11″ (iOS 17.2); неявных импортов нет.
 
-## Разработка с Claude
+## Разработка с Codex
 
-Приложение устроено так, чтобы Claude мог сам открыть нужный экран, посмотреть на него и пройти сценарий.
-Подробности — в `CLAUDE.md` и скиле `.claude/skills/simulator`.
+Приложение устроено так, чтобы Codex мог сам открыть нужный экран, посмотреть на него и пройти сценарий.
+Подробности — в `AGENTS.md` и скиле `.agents/skills/simulator`.
 
 | Что | Как |
 | --- | --- |

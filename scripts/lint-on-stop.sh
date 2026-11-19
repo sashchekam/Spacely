@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Stop-хук Claude Code (.claude/settings.json): работа не закончена, пока линтер находит нарушения
-# в изменённых Swift-файлах (scripts/lint.sh). Код 2 возвращает Claude вывод линтера, и он продолжает.
+# Stop-хук Codex (.codex/hooks.json): работа не закончена, пока линтер находит нарушения
+# в изменённых Swift-файлах (scripts/lint.sh). Код 2 возвращает Codex вывод линтера, и он продолжает.
 set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
+cd "$(dirname "$0")/.." || exit 1
 
 input="$(cat)"
 
@@ -16,7 +16,7 @@ status=0
 output="$(scripts/lint.sh 2>&1)" || status=$?
 [ $status -eq 0 ] && exit 0
 
-# Линтер не запустился (а не нашёл нарушения), и Claude уже продолжал работу из-за этого хука —
+# Линтер не запустился (а не нашёл нарушения), и Codex уже продолжал работу из-за этого хука —
 # не держим его по кругу, а показываем ошибку пользователю.
 if [ $status -ne 1 ] && printf '%s' "$input" | grep -Eq '"stop_hook_active" *: *true'; then
     message="$(printf 'Линтер не запустился (scripts/lint.sh, код %s):\n%s' "$status" "$output" | head -n 20)"

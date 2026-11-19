@@ -13,7 +13,7 @@ description: Build, launch and drive the Spacely iOS app in the Simulator — op
 
 ```bash
 scripts/sim.sh run -r browser/videos --mock      # собрать, установить, открыть сразу нужный экран
-scripts/sim.sh shot browser                       # → .build/screenshots/browser.png, открыть через Read
+scripts/sim.sh shot browser                       # → .build/screenshots/browser.png, посмотреть через view_image
 scripts/sim.sh open settings                      # другой экран (быстрый перезапуск без сборки)
 scripts/sim.sh state                              # дамп AppFeature.State (customDump) из stdout приложения
 scripts/sim.sh shake                              # встряхнуть устройство — меню отладки поверх текущего экрана

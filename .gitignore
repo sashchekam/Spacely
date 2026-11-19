@@ -16,9 +16,6 @@ Configurations/Signing.local.xcconfig
 # Тестовые медиа (крупные файлы)
 Fixtures/
 
-# Claude Code: локальные настройки пользователя
-.claude/settings.local.json
-
 .DS_Store
 
 # Python
