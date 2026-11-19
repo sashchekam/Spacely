@@ -40,7 +40,7 @@ usage() {
                                             и печатает строки без перевода
   run     [-d …] [-o …] [-r маршрут] [--mock] [--access limited|denied|notDetermined]
           [--lang ru|en|es|de|fr|zh-Hans] [--config имя=значение]… [--log-actions]
-          [--no-build] [--show]
+          [--analytics] [--no-build] [--show]
                                             собрать, установить и запустить приложение;
                                             --access (только с --mock) — доступ к галерее:
                                             баннер, заглушка или онбординг; --lang — язык
@@ -48,7 +48,10 @@ usage() {
                                             и настройки приложения); --config — переопределить
                                             параметр remote config на этот запуск
                                             (-SpacelyRemoteConfig), например demo_limit=3 или
-                                            'demo_banner={"title":"Hi"}'; Debug-сборка
+                                            'demo_banner={"title":"Hi"}'; --analytics — Debug-
+                                            сборка отправляет аналитику в Firebase, события видны
+                                            в DebugView консоли (-SpacelyAnalytics YES
+                                            -FIRDebugEnabled); Debug-сборка
   stop                                      завершить приложение
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
@@ -63,7 +66,7 @@ usage() {
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
                                             (с флагами последнего run: --mock, --access, --lang,
-                                            --config, --log-actions)
+                                            --config, --log-actions, --analytics)
   url     <ссылка>                          открыть spacely://… как из другого приложения;
                                             iOS покажет диалог «Открыть в Spacely?»
   shot    [имя]                             скриншот в .build/screenshots/<имя>.png
@@ -88,7 +91,7 @@ usage() {
   media   <файлы…>                          добавить фото/видео в галерею симулятора
 
 Маршруты: overview, onboarding, browser/<категория>, compare/<категория>?item=<id>,
-settings, compress, compress/<категория>, progress, debug, debug/remote-config[?key=<имя>]. Категории: videos, large-videos,
+settings, compress, compress/<категория>, progress, debug, debug/remote-config[?key=<имя>], debug/analytics. Категории: videos, large-videos,
 raw, screenshots, photos. Полный список — Modules/Features/AppFeature/Sources/AppRoute.swift.
 
 Устройство по умолчанию: "$DEFAULT_DEVICE", iOS $DEFAULT_OS
@@ -222,13 +225,14 @@ cmd_build() {
 
 cmd_run() {
     local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" lang="-"
-    local do_build=1 show=0 configs=()
+    local do_build=1 show=0 configs=() analytics="NO"
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -d) device="$2"; shift 2 ;;
             -o) os="$2"; shift 2 ;;
             -r) route="$2"; shift 2 ;;
             --mock) mock="YES"; shift ;;
+            --analytics) analytics="YES"; shift ;;
             --access) access="$2"; shift 2 ;;
             --lang) lang="$2"; shift 2 ;;
             --config)
@@ -247,7 +251,7 @@ cmd_run() {
     [[ $do_build -eq 1 ]] && build "$udid"
     [[ -d "$APP_PATH" ]] || die "нет собранного приложения: $APP_PATH"
     xcrun simctl install "$udid" "$APP_PATH"
-    echo "$mock $log_actions $access $lang" >"$LAUNCH_FILE"
+    echo "$mock $log_actions $access $lang $analytics" >"$LAUNCH_FILE"
     if [[ ${#configs[@]} -gt 0 ]]; then
         # Values stay strings: the app takes them as Firebase does (`RemoteConfigSnapshot.texts(fromJSON:)`).
         python3 -c 'import json, sys; print(json.dumps(dict(a.split("=", 1) for a in sys.argv[1:]), ensure_ascii=False))' \
@@ -255,7 +259,7 @@ cmd_run() {
     else
         rm -f "$REMOTE_CONFIG_FILE"
     fi
-    launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang"
+    launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang" "$analytics"
     local extras=""
     [[ -n "$route" ]] && extras+=", маршрут $route"
     [[ "$mock" == YES ]] && extras+=", моки"
@@ -263,18 +267,23 @@ cmd_run() {
     [[ "$lang" != "-" ]] && extras+=", язык $lang"
     [[ ${#configs[@]} -gt 0 ]] && extras+=", remote config ${configs[*]}"
     [[ "$log_actions" == YES ]] && extras+=", лог действий"
+    [[ "$analytics" == YES ]] && extras+=", аналитика в Firebase (DebugView)"
     echo "Запущено на $device (iOS $os, $udid)$extras."
     echo "stdout приложения: $APP_LOG"
 }
 
 launch() {
-    local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}" lang="${6:--}"
+    local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}" lang="${6:--}" analytics="${7:-NO}"
     local args=(-SpacelyMock "$mock" -SpacelyLogActions "$log_actions")
+    [[ "$analytics" == YES ]] && args+=(-SpacelyAnalytics YES)
     [[ -n "$route" ]] && args+=(-SpacelyRoute "$route")
     [[ "$access" != "-" ]] && args+=(-SpacelyAccess "$access")
     # The argument domain takes precedence over the language chosen in the app settings.
     [[ "$lang" != "-" ]] && args+=(-AppleLanguages "($lang)")
     [[ -f "$REMOTE_CONFIG_FILE" ]] && args+=(-SpacelyRemoteConfig "$(cat "$REMOTE_CONFIG_FILE")")
+    # Firebase uploads at once and shows the events in DebugView of the console. Last: the flag has no value, and the
+    # argument domain would take the next argument for it.
+    [[ "$analytics" == YES ]] && args+=(-FIRDebugEnabled)
     xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
     rm -f "$APP_LOG"
     local attempt
@@ -295,9 +304,9 @@ cmd_stop() {
 
 cmd_open() {
     [[ $# -ge 1 ]] || die "укажите маршрут, например browser/videos"
-    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-" lang="-"
-    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access lang <"$LAUNCH_FILE"
-    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}" "${lang:--}"
+    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-" lang="-" analytics="NO"
+    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access lang analytics <"$LAUNCH_FILE"
+    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}" "${lang:--}" "${analytics:-NO}"
     echo "Открыто: $route"
 }
 
