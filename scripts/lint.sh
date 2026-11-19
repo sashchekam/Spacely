@@ -41,6 +41,8 @@ for arg in "$@"; do
     esac
 done
 
+python3 scripts/analytics-catalog.py --check
+
 if ! command -v swiftlint >/dev/null 2>&1; then
     echo "SwiftLint не найден. Установка: brew install swiftlint" >&2
     exit 2

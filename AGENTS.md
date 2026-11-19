@@ -42,6 +42,7 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - `scripts/sim.sh oslog [-c категория] [--last 10m] [--debug] [-f]` — unified log приложения и виджета
   (`Logger.<категория>`), без записей юнит-тестов; `-c queue` — часть имени категории, `-f` — в реальном времени.
   stdout приложения (`scripts/sim.sh log`) — только дамп `state` и `--log-actions`;
+- `python3 scripts/analytics-catalog.py` обновляет [справочник событий](docs/analytics/README.md) из `docs/analytics/events.json`; актуальность справочника проверяет линтер, контракт фабрик — `AnalyticsCatalogTests.swift`.
 - `scripts/xcstrings.py` — уход за каталогами строк, его вызывает `scripts/sim.sh build` после `xcstringstool sync`:
   `fill-source` даёт каждому ключу явное русское значение, `check` печатает строки без перевода на какой-либо язык;
 - `scripts/lint.sh [--fix] [--all | файл…]` — линтер: SwiftLint с правилами проекта из `.swiftlint.yml`, по умолчанию

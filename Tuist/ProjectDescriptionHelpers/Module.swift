@@ -170,6 +170,7 @@ extension Module {
                     deploymentTargets: Constants.deploymentTargets,
                     infoPlist: .default,
                     sources: ["\(path)/Tests/**"],
+                    resources: self == .spacelyCore ? ["docs/analytics/events.json"] : nil,
                     dependencies: testDependencies.map(\.targetDependency),
                     settings: settings
                 )
