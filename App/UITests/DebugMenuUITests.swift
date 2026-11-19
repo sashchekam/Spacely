@@ -14,7 +14,7 @@ final class DebugMenuUITests: XCTestCase {
         shakeDevice()
         let version = app.descendants(matching: .any)["debugMenu.version"]
         XCTAssertTrue(version.waitForExistence(timeout: 5), "Встряска не открыла меню отладки")
-        XCTAssertTrue(app.descendants(matching: .any)["debugMenu.commit"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["debugMenu.bundleID"].exists)
         screenshot("debug-menu", of: app)
 
         app.buttons["debugMenu.close"].tap()

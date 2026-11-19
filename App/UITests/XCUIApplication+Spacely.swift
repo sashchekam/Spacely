@@ -5,7 +5,8 @@ extension XCUIApplication {
     /// whatever the simulator language is; `language: nil` keeps the language the system and the app settings pick.
     @MainActor
     static func spacely(
-        route: String? = nil, mock: Bool = true, access: String? = nil, language: String? = "ru"
+        route: String? = nil, mock: Bool = true, access: String? = nil, language: String? = "ru",
+        remoteConfig: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-SpacelyMock", mock ? "YES" : "NO"]
@@ -17,6 +18,10 @@ extension XCUIApplication {
         }
         if let access {
             app.launchArguments += ["-SpacelyAccess", access]
+        }
+        // A JSON object of parameter overrides: `{"demo_limit": 3}`.
+        if let remoteConfig {
+            app.launchArguments += ["-SpacelyRemoteConfig", remoteConfig]
         }
         return app
     }

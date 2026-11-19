@@ -1,3 +1,4 @@
+import DebugMenuFeature
 import Foundation
 import SpacelyCore
 
@@ -18,6 +19,8 @@ import SpacelyCore
 /// | `spacely://compress/videos` | Compression setup over the category list |
 /// | `spacely://progress` | Compression progress and result |
 /// | `spacely://debug` | Debug menu (Debug builds only) |
+/// | `spacely://debug/remote-config` | Remote config parameters in the debug menu |
+/// | `spacely://debug/remote-config?key=demo_limit` | A parameter and its override |
 ///
 /// Home Screen quick actions (`UIApplicationShortcutItems` in `Project.swift`) are links too.
 public enum AppRoute: Equatable, Sendable {
@@ -30,8 +33,8 @@ public enum AppRoute: Equatable, Sendable {
     case settings
     case compressionSetup(MediaCategory?)
     case compressionRun
-    /// Parsed only in Debug builds.
-    case debugMenu
+    /// Parsed only in Debug builds. `nil`: the menu itself.
+    case debugMenu(DebugMenuFeature.Screen?)
 
     /// `["browser", "videos"]` + query.
     init?(components: [String], query: [String: String]) {
@@ -65,7 +68,9 @@ public enum AppRoute: Equatable, Sendable {
             self = .compressionRun
         #if DEBUG
             case ("debug", 0):
-                self = .debugMenu
+                self = .debugMenu(nil)
+            case ("debug", 1) where tail[0] == "remote-config":
+                self = .debugMenu(query["key"].map(DebugMenuFeature.Screen.remoteConfigKey) ?? .remoteConfig)
         #endif
         default:
             return nil
@@ -97,8 +102,17 @@ public enum AppRoute: Equatable, Sendable {
             if let category { components.path = "/\(category.rawValue)" }
         case .compressionRun:
             components.host = "progress"
-        case .debugMenu:
+        case .debugMenu(let screen):
             components.host = "debug"
+            switch screen {
+            case nil:
+                break
+            case .remoteConfig:
+                components.path = "/remote-config"
+            case .remoteConfigKey(let name):
+                components.path = "/remote-config"
+                components.queryItems = [URLQueryItem(name: "key", value: name)]
+            }
         }
         return components.url!
     }

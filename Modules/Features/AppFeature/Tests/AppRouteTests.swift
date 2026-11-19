@@ -16,7 +16,9 @@ struct AppRouteTests {
         .compressionSetup(nil),
         .compressionSetup(.raw),
         .compressionRun,
-        .debugMenu,
+        .debugMenu(nil),
+        .debugMenu(.remoteConfig),
+        .debugMenu(.remoteConfigKey("demo_limit")),
     ])
     func urlRoundTrips(route: AppRoute) {
         #expect(DeepLink(url: route.url) == .route(route))
@@ -46,6 +48,11 @@ struct AppRouteTests {
 
     @Test func debugLinksAreAvailableInDebug() {
         #expect(DeepLink(string: "debug/state") == .dumpState)
-        #expect(DeepLink(string: "debug") == .route(.debugMenu))
+        #expect(DeepLink(string: "debug") == .route(.debugMenu(nil)))
+        #expect(DeepLink(string: "debug/remote-config") == .route(.debugMenu(.remoteConfig)))
+        #expect(
+            DeepLink(string: "debug/remote-config?key=demo_banner")
+                == .route(.debugMenu(.remoteConfigKey("demo_banner"))))
+        #expect(DeepLink(string: "debug/unknown") == nil)
     }
 }

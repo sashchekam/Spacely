@@ -264,7 +264,7 @@ struct AppFeatureTests {
     }
 
     @Test func linkClosesDebugMenu() async {
-        let store = TestStore(initialState: AppFeature.State(route: .debugMenu)) { AppFeature() }
+        let store = TestStore(initialState: AppFeature.State(route: .debugMenu(nil))) { AppFeature() }
         #expect(store.state.debugMenu != nil)
 
         await store.send(.deepLink(.route(.compressionRun))) {

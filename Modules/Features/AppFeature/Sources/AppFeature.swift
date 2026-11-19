@@ -241,9 +241,9 @@ extension AppFeature.State {
         case .compressionRun:
             path = StackState()
             destination = .compressionRun(CompressionRunFeature.State())
-        case .debugMenu:
+        case .debugMenu(let screen):
             path = StackState()
-            debugMenu = DebugMenuFeature.State()
+            debugMenu = DebugMenuFeature.State(screen: screen)
         }
         // Until the user is asked for library access, onboarding stays on top of any screen (link, quick action):
         // without access screens are empty, and the overview itself requests onboarding only at launch.
