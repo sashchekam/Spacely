@@ -60,6 +60,8 @@ usage() {
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
                                             прогоны в .build/results/uitest/
   scenario <файл.json> [-d …] [-o …]         выполнить шаги JSON через XCUITest
+  queue-uitest [-d …] [-o …]                 проверить восстановление очереди на временном
+                                            симуляторе с синтетическими видео (нужен ffmpeg)
   calibrate [photo|video] [-o iOS]          сжать все файлы из Fixtures/ всеми пресетами и сравнить
                                             с прогнозом сканера; отчёты — .build/calibration/*.md
   integration [Тест] [-d …] [-o …]          тесты на настоящей галерее (SpacelyIntegrationTests[/Suite/тест]):
@@ -466,7 +468,7 @@ run_uitest() {
         runner_env+=(TEST_RUNNER_SPACELY_UI_SCENARIO="$(cat "$run/scenario.json")")
     fi
     case "$only" in
-        SpacelyUITests/ScenarioUITests*|SpacelyUITests/PhotoLibraryUITests*)
+        SpacelyUITests/ScenarioUITests*|SpacelyUITests/CompressionQueueUITests*|SpacelyUITests/PhotoLibraryUITests*)
             parallel=(-parallel-testing-enabled NO) ;;
     esac
     echo "Артефакты: $run"
@@ -529,6 +531,58 @@ cmd_scenario() {
     udid="$(resolve_udid "$device" "$os")"
     run_uitest SpacelyUITests/ScenarioUITests/testScenario "$udid" "$device" "$os" "$scenario_file"
 }
+
+cmd_queue_uitest() (
+    local device="$DEFAULT_DEVICE" os="$DEFAULT_OS"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -d) device="$2"; shift 2 ;;
+            -o) os="$2"; shift 2 ;;
+            *) die "неизвестная опция $1" ;;
+        esac
+    done
+    command -v ffmpeg >/dev/null || die "для генерации тестовых видео нужен ffmpeg"
+    local model_udid runtime type udid="" staging
+    model_udid="$(resolve_udid "$device" "$os")"
+    runtime="com.apple.CoreSimulator.SimRuntime.iOS-${os//./-}"
+    type="$(xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"][sys.argv[1]]
+print(next(d["deviceTypeIdentifier"] for d in devices if d["udid"] == sys.argv[2]))
+' "$runtime" "$model_udid")"
+
+    staging="$(mktemp -d "$SIM_DATA/queue-fixtures.XXXXXX")"
+    cleanup_queue_uitest() {
+        local status=$?
+        rm -rf "$staging"
+        if [[ -n "$udid" ]]; then
+            xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+            if ! xcrun simctl delete "$udid"; then
+                echo "Не удалось удалить временный симулятор $udid" >&2
+                status=1
+            fi
+        fi
+        exit "$status"
+    }
+    trap cleanup_queue_uitest EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    local index name="Spacely Queue Test ${staging##*.}"
+    udid="$(xcrun simctl create "$name" "$type" "$runtime")"
+    echo "Временный симулятор: $name ($udid)"
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    # Three distinct, high-bitrate sources keep a batch in flight long enough to terminate the app.
+    for index in 1 2 3; do
+        ffmpeg -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=1920x1080:rate=30' \
+            -t 12 -filter_threads 2 -vf "hue=h=$((index * 60))" \
+            -c:v libx264 -threads 4 -preset ultrafast -crf 12 -pix_fmt yuv420p "$staging/queue-$index.mov"
+    done
+    xcrun simctl addmedia "$udid" "$staging/"*.mov
+    run_uitest SpacelyUITests/PhotoLibraryUITests/testFullAccessScansLibrary "$udid" "$name" "$os"
+    TEST_RUNNER_SPACELY_REQUIRE_QUEUE_FIXTURES=YES run_uitest \
+        SpacelyUITests/CompressionQueueUITests/testInterruptedBatchResumesAfterRelaunch "$udid" "$name" "$os"
+)
 
 cmd_calibrate() {
     local os="$DEFAULT_OS" only=()
@@ -661,6 +715,7 @@ case "$command" in
     test) cmd_test "$@" ;;
     uitest) cmd_uitest "$@" ;;
     scenario) cmd_scenario "$@" ;;
+    queue-uitest) cmd_queue_uitest "$@" ;;
     calibrate) cmd_calibrate "$@" ;;
     integration) cmd_integration "$@" ;;
     devices) cmd_devices ;;

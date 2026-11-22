@@ -65,9 +65,10 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - `scripts/sim.sh integration [-o 17.0]` — интеграционные тесты на настоящей галерее (`App/IntegrationTests`, идут
   в процессе приложения): сам выдаёт доступ, после тестов UI-тест `LibraryDeletionUITests` удаляет созданные файлы
   одним системным диалогом (отладочный экран `-SpacelyDeletionCheck YES`);
-- `scripts/sim.sh uitest CompressionQueueUITests` — очередь на настоящей галерее: сжатие видео, приложение
+- `scripts/sim.sh queue-uitest` — очередь на настоящей галерее: сжатие видео, приложение
   завершается посреди пачки, баннер «Сжатие прервано» → «Продолжить» → удаление оригиналов одним диалогом
-  (нужны видео в галерее: `scripts/sim.sh media Fixtures/simulator/screencast-*.mov`; без них тест пропускается);
+  (нужен `ffmpeg`; команда создаёт временный симулятор, импортирует три синтетических видео, выдаёт доступ
+  и удаляет только созданный симулятор). Для уже подготовленной галереи — `scripts/sim.sh uitest CompressionQueueUITests`;
 - `scripts/sim.sh run --mock --access limited|denied|notDetermined` — моки с другим доступом к галерее: баннер
   ограниченного доступа, заглушка отказа, онбординг при первом запуске (`-SpacelyAccess`);
 - UI-тесты — в своей схеме `SpacelyUITests` (без языка тестов, см. подводные камни); `LanguageUITests` выбирает в

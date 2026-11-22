@@ -2,9 +2,7 @@ import XCTest
 
 /// The queue on the real library: the batch survives the app being terminated midway.
 ///
-/// Requires full library access (`scripts/sim.sh allow-photos`) and a few videos in it, e.g. `scripts/sim.sh media
-/// Fixtures/simulator/screencast-*.mov`. HEVC encodes slower than real time in the simulator, so the app gets
-/// terminated mid-batch. Skipped without videos.
+/// `scripts/sim.sh queue-uitest` creates the simulator, imports videos and grants access.
 final class CompressionQueueUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -12,6 +10,7 @@ final class CompressionQueueUITests: XCTestCase {
 
     @MainActor
     func testInterruptedBatchResumesAfterRelaunch() throws {
+        let requiresFixtures = ProcessInfo.processInfo.environment["SPACELY_REQUIRE_QUEUE_FIXTURES"] == "YES"
         let app = XCUIApplication.spacely(route: "compress/videos", mock: false)
         app.launch()
 
@@ -21,7 +20,8 @@ final class CompressionQueueUITests: XCTestCase {
             for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: start)],
             timeout: 30)
         if enabled != .completed {
-            throw XCTSkip("В галерее нет видео для сжатия: scripts/sim.sh media Fixtures/simulator/screencast-*.mov")
+            XCTAssertFalse(requiresFixtures, "Сгенерированные видео недоступны для сжатия")
+            throw XCTSkip("В галерее нет видео для сжатия. Запустите scripts/sim.sh queue-uitest")
         }
         screenshot("queue-01-setup", of: app)
         start.tap()
@@ -42,6 +42,9 @@ final class CompressionQueueUITests: XCTestCase {
         let resumedStatus = relaunched.staticTexts["compressionRun.status"]
         XCTAssertTrue(resumedStatus.waitForExistence(timeout: 10))
         waitForLabel(of: resumedStatus, beginningWith: "Сжато файлов", timeout: 600)
+        if requiresFixtures {
+            XCTAssertTrue(resumedStatus.label.hasPrefix("Сжато файлов: 3 из 3"), resumedStatus.label)
+        }
 
         // Replace mode: one system alert for the whole batch, if anything was compressed.
         if !resumedStatus.label.hasPrefix("Сжато файлов: 0 ") {

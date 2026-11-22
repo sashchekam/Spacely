@@ -179,6 +179,7 @@ Spacely/
 | Артефакты тестов | Каждый прогон `test`, `uitest`, `integration` и `scenario` получает отдельную папку в `.build/results/` |
 | Язык | `--lang de` → `-AppleLanguages (de)`; без флага — язык симулятора или выбранный в настройках; строки без перевода печатает `scripts/sim.sh build` |
 | Настоящая галерея | `scripts/sim.sh integration [-o 17.0]` — доступ через `allow-photos`, тесты `SpacelyIntegrationTests` в процессе приложения, затем `LibraryDeletionUITests` удаляет созданные файлы одним диалогом |
+| Восстановление очереди с PhotoKit | `scripts/sim.sh queue-uitest` — синтетические видео и системные диалоги на временном симуляторе |
 | iPad / iOS 17 | `-d "iPad Pro 13-inch (M4)"`, `-o 17.0`; альбомная ориентация — `IPadUITests` (`XCUIDevice.shared.orientation`) |
 
 Каждый новый экран получает маршрут, `accessibilityIdentifier` у интерактивных элементов и `previewValue` у новых клиентов.
