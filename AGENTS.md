@@ -93,9 +93,9 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - меню отладки (`DebugMenuFeature`, только Debug): встряска — `scripts/sim.sh shake` (в UI-тесте — Darwin-уведомление
   `com.apple.UIKit.SimulatorShake`, см. `DebugMenuUITests`) или маршрут `debug`; коммит, ветку и дату сборки пишет
   `scripts/build-stamp.sh` в `BuildStamp.plist` бандла (фаза «Build stamp» таргета `Spacely`), читает `BuildInfoClient`;
-- `scripts/app-icon.sh` — иконка приложения: SVG из макета → три PNG 1024 (светлая, тёмная, тонированная, без
-  альфа-канала) в `AppIcon.appiconset` и знак экрана запуска `LaunchMark` (132 pt, @2x/@3x, прозрачный);
-  геометрия и цвета — в самом скрипте (та же геометрия — `SpacelyMark` в SwiftUI), нужен `rsvg-convert` (librsvg);
+- `scripts/app-icon.sh` — монограмма S: три PNG 1024 без альфа-канала (обычная, тёмная, тонированная) в
+  `AppIcon.appiconset` и прозрачный `LaunchMark` (132 pt, @2x/@3x) в `App/Shared/Brand.xcassets`. Один
+  `LaunchMark` используют экран запуска и SwiftUI-компонент `SpacelyMark`. Для генерации нужен `rsvg-convert` (librsvg).
 - сплэш при обычном запуске (без `-SpacelyRoute`): `LaunchSplash` в `DesignSystem`, решение «обзор или онбординг» —
   `AppFeature.State.splash`; разобрать анимацию по кадрам — `xcrun simctl io booted recordVideo` во время запуска,
   затем `ffmpeg -vf "fps=20,tile=…"` (при двух загруженных симуляторах `booted` берёт любой — лишний выключи);

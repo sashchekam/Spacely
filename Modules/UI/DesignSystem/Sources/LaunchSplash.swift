@@ -22,7 +22,7 @@ public enum LaunchSplashPhase: Equatable, Sendable {
 /// The system launch screen (`UILaunchScreen`: the app catalog's `LaunchBackground` color and `LaunchMark`)
 /// is replaced by this splash invisibly, since it draws the same thing. Once the first screen is chosen, the
 /// transition takes ≈ 0.9 s:
-/// 1. 0–300 ms: the original-size silhouette shrinks to the photo and fades, the arrows converge.
+/// 1. 0–300 ms: the ribbon compresses along its vertical axis.
 /// 2. 200–650 ms: the background shrinks into the first screen's element (`launchRevealTarget`), the mark
 ///    moves to it and fades.
 /// 3. 550–900 ms: the background dissolves while the screen content (`launchRevealContent(step:)`) rises by
@@ -40,6 +40,8 @@ public struct LaunchSplash<Content: View>: View {
     private var dissolvesInPlace = false
     @State
     private var isContentRevealed: Bool
+    @State
+    private var appearedAt: ContinuousClock.Instant?
     @State
     private var targets = LaunchRevealTargets()
     /// Window coordinates, matching the target frames.
@@ -70,6 +72,7 @@ public struct LaunchSplash<Content: View>: View {
                         splash(size: proxy.size)
                     }
                     .ignoresSafeArea()
+                    .onAppear { appearedAt = ContinuousClock().now }
                     .background {
                         WindowFrameProbe { probe in
                             screen = probe.frameInWindow
@@ -107,13 +110,13 @@ public struct LaunchSplash<Content: View>: View {
         let isDissolved = step >= .dissolved
         return ZStack {
             RoundedRectangle(cornerRadius: shrunk?.cornerRadius ?? 0, style: .continuous)
-                .fill(Color.launchBackground)
+                .fill(SpacelyMark.background)
                 .frame(width: background.width, height: background.height)
                 .position(x: background.midX, y: background.midY)
                 .opacity(isDissolved ? 0 : 1)
-            SpacelyMark(compression: step >= .compressed ? 1 : 0)
+            SpacelyMark(compression: step >= .folded ? 1 : 0)
                 .frame(width: Self.markSide, height: Self.markSide)
-                .scaleEffect(shrunk == nil ? 1 : 0.55)
+                .scaleEffect(shrunk == nil ? 1 : 0.62)
                 .opacity(shrunk == nil && !isDissolved ? 1 : 0)
                 .position(x: background.midX, y: background.midY)
         }
@@ -145,8 +148,13 @@ public struct LaunchSplash<Content: View>: View {
             await dissolve(duration: 0.25)
             return
         }
+        // The system is still fading out its static launch snapshot when the first SwiftUI frame appears.
+        if let appearedAt {
+            let handoff = appearedAt.advanced(by: .milliseconds(220))
+            guard (try? await ContinuousClock().sleep(until: handoff)) != nil else { return }
+        }
         withAnimation(.easeOut(duration: 0.3)) {
-            step = .compressed
+            step = .folded
         }
         guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
         targets.refresh()
@@ -173,8 +181,7 @@ public struct LaunchSplash<Content: View>: View {
 
     private enum Step: Int, Comparable {
         case covering
-        /// The silhouette and arrows have faded.
-        case compressed
+        case folded
         /// The background has shrunk into the target, the mark has moved to it.
         case shrunk
         case dissolved
@@ -333,11 +340,6 @@ private struct LaunchRevealContentModifier: ViewModifier {
             .animation(
                 reduceMotion ? nil : .easeOut(duration: 0.35).delay(Double(step) * 0.06), value: isRevealed)
     }
-}
-
-extension Color {
-    /// `LaunchBackground` in the app catalog, with a dark variant.
-    static var launchBackground: Color { Color("LaunchBackground", bundle: .main) }
 }
 
 #Preview("Сплэш → карточка") {

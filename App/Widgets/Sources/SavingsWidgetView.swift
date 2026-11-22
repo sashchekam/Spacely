@@ -217,7 +217,7 @@ private struct BrandBadge: View {
         SpacelyMark()
             .padding(4)
             .frame(width: 26, height: 26)
-            .background(.tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background(SpacelyMark.background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .widgetAccentable()
             .accessibilityHidden(true)
     }

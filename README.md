@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="96" height="96" alt="">
+  <img src="App/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="96" height="96" alt="Mint ribbon folded into an S on a dark teal background">
 </p>
 
 <h1 align="center">Spacely</h1>
@@ -65,6 +65,10 @@ scripts/lint.sh
 ```
 
 The simulator script opens screens by route, runs Swift Testing and XCTest suites, and captures screenshots. Integration tests exercise PhotoKit through the app. Linting uses SwiftLint.
+
+Run `scripts/sim.sh run --mock --lang en --show` to see the S ribbon compress and move into the savings card at launch. Add `--access notDetermined` to see it transition into the onboarding illustration.
+
+To regenerate the default, dark, and tinted icons and the shared launch mark, run `scripts/app-icon.sh` with `rsvg-convert` (librsvg) available.
 
 | Path | Purpose |
 | --- | --- |
