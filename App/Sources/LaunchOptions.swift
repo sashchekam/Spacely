@@ -6,6 +6,16 @@ import os
 /// Development launch arguments, e.g. `xcrun simctl launch booted app.spacely.Spacely -SpacelyRoute browser/videos
 /// -SpacelyMock YES`, or set in the Spacely scheme (Edit Scheme → Run → Arguments). See `scripts/sim.sh help`.
 struct LaunchOptions {
+    #if DEBUG
+        enum MockScenario: String {
+            case emptyLibrary = "empty-library"
+            case scanning
+            case interruptedQueue = "interrupted-queue"
+        }
+
+        var mockScenario: MockScenario?
+    #endif
+
     /// `-SpacelyRoute <route>`: the screen to open at launch, in deep link format (`browser/videos`).
     var route: AppRoute?
     /// `-SpacelyMock YES`: fake data instead of PhotoKit (`previewValue` of all dependencies).
@@ -38,7 +48,13 @@ struct LaunchOptions {
             }
         }
         #if DEBUG
-            options.useMocks = defaults.bool(forKey: "SpacelyMock")
+            if let name = defaults.string(forKey: "SpacelyScenario") {
+                options.mockScenario = MockScenario(rawValue: name)
+                if options.mockScenario == nil {
+                    Logger.navigation.error("Unknown mock scenario: \(name, privacy: .public)")
+                }
+            }
+            options.useMocks = defaults.bool(forKey: "SpacelyMock") || options.mockScenario != nil
             options.mockAccess = defaults.string(forKey: "SpacelyAccess").flatMap(LibraryAccess.init(rawValue:))
             options.logActions = defaults.bool(forKey: "SpacelyLogActions")
             options.deletionCheck = defaults.bool(forKey: "SpacelyDeletionCheck")

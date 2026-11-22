@@ -31,6 +31,15 @@ iOS / iPadOS-приложение для сжатия фото и видео в 
 - скил **new-feature** — чек-лист нового TCA- или Core-модуля;
 - `scripts/sim.sh` — всё про симулятор и тесты (`scripts/sim.sh help`); `run --lang de` — язык интерфейса
   (`-AppleLanguages`), без флага — язык симулятора или выбранный в настройках приложения;
+- `scripts/sim.sh run -r overview --scenario empty-library|scanning|interrupted-queue` включает моки и фиксирует
+  состояние галереи или очереди. `open` запоминает сценарий. Те же имена принимает `XCUIApplication.spacely(scenario:)`;
+- `scripts/sim.sh scenario App/UITests/Scenarios/interrupted-queue.json` — выполнить JSON-сценарий на моках через
+  `ScenarioUITests`. Обязательные поля — `route` и `steps`, опциональные — `scenario`, `language` (по умолчанию `ru`)
+  и `orientation` (`portrait`, `landscapeLeft` или `landscapeRight`).
+  Шаги `tap` и `waitFor` принимают `id`, `assertText` — `id` и `prefix`, `screenshot` — `name`;
+- `test`, `uitest`, `integration` и `scenario` сохраняют каждый прогон по напечатанному пути в `.build/results/`:
+  лог, параметры, код выхода, сводку JSON и `.xcresult` при наличии. `.build/screenshots/uitest` ведёт к снимкам
+  последнего UI-прогона;
 - `scripts/sim.sh run --config demo_limit=3` — переопределить параметр remote config на этот запуск
   (`-SpacelyRemoteConfig '{"demo_limit": 3}'`, в UI-тестах — `XCUIApplication.spacely(remoteConfig:)`); `open`
   перезапускает с теми же; параметры и переопределения в меню отладки — маршрут `debug/remote-config[?key=<имя>]`,

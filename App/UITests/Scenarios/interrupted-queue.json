@@ -1,0 +1,13 @@
+{
+  "route": "overview",
+  "scenario": "interrupted-queue",
+  "steps": [
+    {"assertText": {"id": "overview.compression", "prefix": "Сжатие прервано: готово 1 из 3"}},
+    {"screenshot": {"name": "01-interrupted"}},
+    {"tap": {"id": "overview.compression.resume"}},
+    {"waitFor": {"id": "compressionRun.status"}},
+    {"assertText": {"id": "compressionRun.status", "prefix": "Сжато файлов: 3 из 3"}},
+    {"screenshot": {"name": "02-finished"}},
+    {"tap": {"id": "compressionRun.done"}}
+  ]
+}

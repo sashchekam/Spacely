@@ -30,18 +30,20 @@ extension CompressionQueueClient: TestDependencyKey {
     public static let testValue = CompressionQueueClient()
 
     /// In-memory queue: a file "compresses" in about a second, every fifth one fails. No batch at launch.
-    public static let previewValue: CompressionQueueClient = {
-        let queue = PreviewCompressionQueue()
+    public static let previewValue = preview()
+
+    public static func preview(interruptedBatch: CompressionBatch? = nil) -> CompressionQueueClient {
+        let queue = PreviewCompressionQueue(interruptedBatch: interruptedBatch)
         return CompressionQueueClient(
             updates: { queue.updates() },
             enqueue: { try await queue.enqueue($0, settings: $1, saveMode: $2) },
-            resume: { },
+            resume: { await queue.resume() },
             cancel: { await queue.cancel() },
             retryFailed: { await queue.retryFailed() },
             deleteOriginals: { },
             close: { await queue.close() }
         )
-    }()
+    }
 }
 
 extension DependencyValues {
@@ -52,9 +54,13 @@ extension DependencyValues {
 }
 
 private actor PreviewCompressionQueue {
-    private var state = CompressionQueueState.idle
+    private var state: CompressionQueueState
     private var subscribers: [UUID: AsyncStream<CompressionQueueState>.Continuation] = [:]
     private var task: Task<Void, Never>?
+
+    init(interruptedBatch: CompressionBatch?) {
+        state = interruptedBatch.map { CompressionQueueState(status: .paused(.interrupted), batch: $0) } ?? .idle
+    }
 
     nonisolated func updates() -> AsyncStream<CompressionQueueState> {
         let (stream, continuation) = AsyncStream.makeStream(
@@ -87,6 +93,16 @@ private actor PreviewCompressionQueue {
         }
         state = CompressionQueueState(status: .finished, batch: batch)
         publish()
+    }
+
+    func resume() {
+        guard state.status == .paused(.interrupted), var batch = state.batch else { return }
+        for index in batch.jobs.indices where batch.jobs[index].status == .running {
+            batch.jobs[index].status = .pending
+        }
+        state = CompressionQueueState(status: .running, batch: batch)
+        publish()
+        run()
     }
 
     func retryFailed() {

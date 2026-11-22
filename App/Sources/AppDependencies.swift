@@ -30,6 +30,9 @@ enum AppDependencies {
                     // No Firebase, so screenshots don't depend on the server; launch overrides still apply.
                     values.remoteConfig = .inMemory(RemoteConfigSnapshot(overrides: options.remoteConfigOverrides))
                     values.analytics = .inMemory()
+                    if let scenario = options.mockScenario {
+                        apply(scenario, to: &values)
+                    }
                     if let access = options.mockAccess {
                         // Like the system: once the onboarding prompt is answered, access becomes full.
                         let current = LockIsolated(access)
@@ -65,6 +68,47 @@ enum AppDependencies {
                     videoCompressor: VideoCompressor()))
         }
     }
+
+    #if DEBUG
+        private static func apply(_ scenario: LaunchOptions.MockScenario, to values: inout DependencyValues) {
+            switch scenario {
+            case .emptyLibrary:
+                values.libraryScanner = scanner(LibraryScan(phase: .upToDate, items: []))
+            case .scanning:
+                let items = MediaItem.previewLibrary
+                let processed = items.count / 2
+                values.libraryScanner = scanner(
+                    LibraryScan(
+                        phase: .scanning(processed: processed, total: items.count),
+                        items: Array(items.prefix(processed))
+                    ))
+            case .interruptedQueue:
+                let jobs = MediaItem.previewLibrary.prefix(3).enumerated().map { index, item in
+                    CompressionJob(
+                        id: UUID(), assetID: item.id, kind: item.kind,
+                        status: index == 0 ? .completed : .pending, originalSize: item.fileSize,
+                        resultSize: index == 0 ? item.fileSize / 4 : nil,
+                        resultAssetID: index == 0 ? "\(item.id)-compressed" : nil
+                    )
+                }
+                let batch = CompressionBatch(
+                    id: UUID(), createdAt: .now, settings: CompressionSettings(), saveMode: .copy, jobs: jobs)
+                values.compressionQueue = .preview(interruptedBatch: batch)
+            }
+        }
+
+        private static func scanner(_ scan: LibraryScan) -> LibraryScannerClient {
+            LibraryScannerClient(
+                updates: {
+                    AsyncStream { continuation in
+                        continuation.yield(scan)
+                        continuation.finish()
+                    }
+                },
+                rescan: { }
+            )
+        }
+    #endif
 
     private static func makeCompressionQueue(
         modelContainer: ModelContainer, history: HistoryStore, analytics: AnalyticsClient

@@ -32,6 +32,8 @@ scripts/sim.sh oslog --last 10m                   # логи приложени�
   `simctl openurl` в iOS 26 показывает системный диалог «Open in "Spacely"?», который нельзя подтвердить без UI-теста.
   Если диалог всё же появился и мешает — `xcrun simctl shutdown all`, затем `run` заново.
 - `--mock` подставляет `previewValue` всех зависимостей (фейковые данные без PhotoKit).
+- `--scenario empty-library|scanning|interrupted-queue` включает моки и открывает воспроизводимое состояние.
+  `open` сохраняет сценарий. Для XCUITest — `XCUIApplication.spacely(scenario:)`.
 - `--access limited|denied|notDetermined` (только с `--mock`) — другой доступ к галерее: баннер ограниченного
   доступа, заглушка «Нет доступа к фото», онбординг при первом запуске. `open` запоминает флаг.
 - `--config имя=значение` (можно несколько) — переопределить параметр remote config на этот запуск
@@ -95,7 +97,17 @@ scripts/sim.sh integration LibraryIntegrationTests/photoKeepsMetadataFromPhotos(
 
 ## Нажимать кнопки: UI-сценарии
 
-Тапов из shell нет — для взаимодействия пиши короткий XCUITest в `App/UITests/` и запускай:
+Для разовой проверки шаги можно передать в JSON. Базовый сценарий проверяет возобновление прерванного сжатия:
+
+```bash
+scripts/sim.sh scenario App/UITests/Scenarios/interrupted-queue.json
+```
+
+Обязательные поля — `route` и `steps`, опциональные — `scenario`, `language` (по умолчанию `ru`) и
+`orientation` (`portrait`, `landscapeLeft` или `landscapeRight`). Для доступа к обзору в боковой панели iPad
+задай `"orientation": "landscapeLeft"`.
+Шаги `tap` и `waitFor` принимают `id`, `assertText` — `id` и `prefix`, `screenshot` — `name`.
+Для взаимодействий, которые требуют XCTest API, пиши сценарий в `App/UITests/`:
 
 ```bash
 scripts/sim.sh uitest NavigationUITests/testCompressionFlowFromOverview
@@ -111,8 +123,7 @@ scripts/sim.sh uitest NavigationUITests/testCompressionFlowFromOverview
   `IPadUITests`); скриншоты в альбомной ориентации XCUITest обрезает — смотри результат проверок, а не картинку.
   Если картинка всё же нужна: UI-тест поворачивает iPad, запускает приложение и держит экран (`Thread.sleep`), а
   снимок делает `xcrun simctl io <udid> screenshot` (он портретный — повернуть: `ffmpeg -vf transpose=2`).
-- Состояние, которое на моках проходит за секунду (анализ галереи при первом запуске), удобнее снимать, временно
-  замедлив `previewValue` клиента. Верни его до того, как запускать UI-тесты: они ждут данные моков 5–10 с.
+- Для снимка незавершённого анализа галереи используй `run -r overview --scenario scanning`.
 - Фейковая очередь сжимает файл ~1 с, каждый пятый — с ошибкой; оригиналы «удаляются» без диалога.
 - Элементы ищутся по `accessibilityIdentifier` в формате `<экран>.<элемент>` (`browser.compress`,
   `overview.category.videos`). Добавляй идентификаторы всем интерактивным элементам новых экранов.
@@ -149,7 +160,9 @@ scripts/sim.sh test AppFeature      # один модуль (схема = имя
 scripts/sim.sh test -o 17.0         # на iOS 17
 ```
 
-При падении скрипт печатает причины из `.xcresult`. Всё, что касается SwiftData, гоняй и на `-o 17.0`:
+При падении скрипт печатает причины из `.xcresult`. Каждый прогон `test`, `uitest`, `integration` и `scenario`
+сохраняет артефакты по напечатанному пути в `.build/results/`, а `.build/screenshots/uitest` ведёт к снимкам
+последнего UI-прогона. Всё, что касается SwiftData, гоняй и на `-o 17.0`:
 там свои баги (например, второй `ModelContainer` в процессе ломает сохранение в первый — тесты хранилища
 работают на общем контейнере `TestContainer` и идут последовательно).
 

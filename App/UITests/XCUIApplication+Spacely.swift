@@ -6,7 +6,7 @@ extension XCUIApplication {
     @MainActor
     static func spacely(
         route: String? = nil, mock: Bool = true, access: String? = nil, language: String? = "ru",
-        remoteConfig: String? = nil
+        remoteConfig: String? = nil, scenario: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += ["-SpacelyMock", mock ? "YES" : "NO"]
@@ -18,6 +18,9 @@ extension XCUIApplication {
         }
         if let access {
             app.launchArguments += ["-SpacelyAccess", access]
+        }
+        if let scenario {
+            app.launchArguments += ["-SpacelyScenario", scenario]
         }
         // A JSON object of parameter overrides: `{"demo_limit": 3}`.
         if let remoteConfig {
@@ -124,9 +127,11 @@ extension XCTestCase {
 
     @MainActor
     func waitForLabel(of element: XCUIElement, beginningWith prefix: String, timeout: TimeInterval = 20) {
-        let predicate = NSPredicate(format: "label BEGINSWITH %@", prefix)
+        let predicate = NSPredicate(format: "exists == true AND label BEGINSWITH %@", prefix)
         let result = XCTWaiter().wait(
             for: [XCTNSPredicateExpectation(predicate: predicate, object: element)], timeout: timeout)
-        XCTAssertEqual(result, .completed, "Ожидалось «\(prefix)…», на экране: «\(element.label)»")
+        XCTAssertEqual(
+            result, .completed,
+            "Ожидалось «\(prefix)…», на экране: \(element.exists ? "«\(element.label)»" : "элемент отсутствует")")
     }
 }

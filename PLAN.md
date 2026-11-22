@@ -166,6 +166,7 @@ Spacely/
 | --- | --- |
 | Открыть экран | `scripts/sim.sh run -r browser/videos` или `scripts/sim.sh open settings` — маршрут задаёт всё состояние навигации |
 | Фейковые данные | `--mock` → `-SpacelyMock YES` → `previewValue` всех клиентов (только Debug); `--access limited\|denied\|notDetermined` — баннер, заглушка, онбординг |
+| Именованные состояния | `run -r overview --scenario empty-library\|scanning\|interrupted-queue` включает моки; `open` сохраняет сценарий |
 | Лог действий | `--log-actions` → `_printChanges()`; stdout приложения пишется в файл (`scripts/sim.sh log`) |
 | Логи | `Logger.<категория>` (`SpacelyCore`) → unified log → `scripts/sim.sh oslog [-c queue] [-f]` |
 | Текущее состояние | `scripts/sim.sh state` — Darwin-уведомление → `customDump(AppFeature.State)` (только Debug) |
@@ -174,6 +175,8 @@ Spacely/
 | Remote config | `--config demo_limit=3` → `-SpacelyRemoteConfig` (переопределение на запуск); маршрут `debug/remote-config[?key=<имя>]`; `scripts/sim.sh oslog -c RemoteConfig` |
 | Калибровка прогноза | `scripts/sim.sh calibrate [photo\|video]` → `.build/calibration/*.md` (файлы из `Fixtures/`) |
 | Нажатия и сценарии | XCUITest в `App/UITests` + `scripts/sim.sh uitest` (схема `SpacelyUITests`); элементы — по `accessibilityIdentifier("<экран>.<элемент>")` |
+| Разовая UI-проверка | `scripts/sim.sh scenario App/UITests/Scenarios/interrupted-queue.json` выполняет внешний JSON; тот же сценарий включён в UI-набор |
+| Артефакты тестов | Каждый прогон `test`, `uitest`, `integration` и `scenario` получает отдельную папку в `.build/results/` |
 | Язык | `--lang de` → `-AppleLanguages (de)`; без флага — язык симулятора или выбранный в настройках; строки без перевода печатает `scripts/sim.sh build` |
 | Настоящая галерея | `scripts/sim.sh integration [-o 17.0]` — доступ через `allow-photos`, тесты `SpacelyIntegrationTests` в процессе приложения, затем `LibraryDeletionUITests` удаляет созданные файлы одним диалогом |
 | iPad / iOS 17 | `-d "iPad Pro 13-inch (M4)"`, `-o 17.0`; альбомная ориентация — `IPadUITests` (`XCUIDevice.shared.orientation`) |

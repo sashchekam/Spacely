@@ -39,9 +39,11 @@ usage() {
                                             после сборки обновляет каталоги строк модулей
                                             и печатает строки без перевода
   run     [-d …] [-o …] [-r маршрут] [--mock] [--access limited|denied|notDetermined]
+          [--scenario empty-library|scanning|interrupted-queue]
           [--lang ru|en|es|de|fr|zh-Hans] [--config имя=значение]… [--log-actions]
           [--analytics] [--no-build] [--show]
                                             собрать, установить и запустить приложение;
+                                            --scenario выбирает состояние и включает моки;
                                             --access (только с --mock) — доступ к галерее:
                                             баннер, заглушка или онбординг; --lang — язык
                                             интерфейса (без него — как выбрали система
@@ -54,18 +56,21 @@ usage() {
                                             -FIRDebugEnabled); Debug-сборка
   stop                                      завершить приложение
   test    [Модуль] [-o iOS]                 юнит-тесты модуля (без имени — все)
+                                            прогоны в .build/results/test/
   uitest  [Тест] [-d …] [-o …]              UI-тесты (SpacelyUITests[/Класс/метод]);
-                                            скриншоты попадают в .build/screenshots/uitest
+                                            прогоны в .build/results/uitest/
+  scenario <файл.json> [-d …] [-o …]         выполнить шаги JSON через XCUITest
   calibrate [photo|video] [-o iOS]          сжать все файлы из Fixtures/ всеми пресетами и сравнить
                                             с прогнозом сканера; отчёты — .build/calibration/*.md
   integration [Тест] [-d …] [-o …]          тесты на настоящей галерее (SpacelyIntegrationTests[/Suite/тест]):
                                             выдаёт доступ (allow-photos), гоняет тесты в процессе
                                             приложения, затем LibraryDeletionUITests удаляет созданные
-                                            ими файлы одним системным диалогом
+                                            ими файлы одним системным диалогом;
+                                            прогоны в .build/results/integration/
 
 Навигация и наблюдение (работают с последним запущенным устройством)
   open    <маршрут>                         перезапустить приложение сразу на экране маршрута
-                                            (с флагами последнего run: --mock, --access, --lang,
+                                            (с флагами последнего run: --mock, --access, --lang, --scenario,
                                             --config, --log-actions, --analytics)
   url     <ссылка>                          открыть spacely://… как из другого приложения;
                                             iOS покажет диалог «Открыть в Spacely?»
@@ -137,8 +142,9 @@ boot() {
 }
 
 generate() {
-    (cd "$ROOT" && tuist generate --no-open >"$LOGS/generate.log" 2>&1) || {
-        cat "$LOGS/generate.log"
+    local log="${1:-$LOGS/generate.log}"
+    (cd "$ROOT" && tuist generate --no-open >"$log" 2>&1) || {
+        cat "$log"
         die "tuist generate завершился с ошибкой"
     }
 }
@@ -199,8 +205,11 @@ sync_strings() {
 # Итог тестов и причины падений из .xcresult.
 summary() {
     [[ -d "$1" ]] || return 0
-    local json="$LOGS/test-summary.json"
-    xcrun xcresulttool get test-results summary --path "$1" >"$json" 2>/dev/null || return 0
+    local json="${2:-$LOGS/test-summary.json}"
+    if ! xcrun xcresulttool get test-results summary --path "$1" >"$json" 2>/dev/null; then
+        rm -f "$json"
+        return 0
+    fi
     /usr/bin/python3 - "$json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
@@ -209,6 +218,19 @@ print("Результат: %s, прошло %s, упало %s, пропущен�
 for f in d.get("testFailures", []):
     print("\n✘ %s\n%s" % (f.get("testIdentifierString"), f.get("failureText")))
 PY
+}
+
+test_artifact_dir() {
+    local runs="$BUILD_DIR/results/$1" run
+    shift
+    mkdir -p "$runs" || return
+    run="$(mktemp -d "$runs/$(date -u +%Y%m%dT%H%M%SZ).XXXXXX")" || return
+    /usr/bin/python3 -c '
+import json, sys
+keys = ("test", "udid", "requestedDevice", "iOS")
+print(json.dumps(dict(zip(keys, sys.argv[1:])), ensure_ascii=False, indent=2))
+' "$@" >"$run/run.json" || return
+    echo "$run"
 }
 
 cmd_build() {
@@ -225,7 +247,7 @@ cmd_build() {
 
 cmd_run() {
     local device="$DEFAULT_DEVICE" os="$DEFAULT_OS" route="" mock="NO" log_actions="NO" access="-" lang="-"
-    local do_build=1 show=0 configs=() analytics="NO"
+    local do_build=1 show=0 configs=() analytics="NO" scenario="-"
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -d) device="$2"; shift 2 ;;
@@ -234,6 +256,11 @@ cmd_run() {
             --mock) mock="YES"; shift ;;
             --analytics) analytics="YES"; shift ;;
             --access) access="$2"; shift 2 ;;
+            --scenario)
+                case "${2:-}" in
+                    empty-library|scanning|interrupted-queue) scenario="$2"; mock="YES"; shift 2 ;;
+                    *) die "--scenario: выберите empty-library, scanning или interrupted-queue" ;;
+                esac ;;
             --lang) lang="$2"; shift 2 ;;
             --config)
                 [[ "${2:-}" == *=* ]] || die "--config ждёт имя=значение, например demo_limit=3"
@@ -251,7 +278,7 @@ cmd_run() {
     [[ $do_build -eq 1 ]] && build "$udid"
     [[ -d "$APP_PATH" ]] || die "нет собранного приложения: $APP_PATH"
     xcrun simctl install "$udid" "$APP_PATH"
-    echo "$mock $log_actions $access $lang $analytics" >"$LAUNCH_FILE"
+    echo "$mock $log_actions $access $lang $analytics $scenario" >"$LAUNCH_FILE"
     if [[ ${#configs[@]} -gt 0 ]]; then
         # Values stay strings: the app takes them as Firebase does (`RemoteConfigSnapshot.texts(fromJSON:)`).
         python3 -c 'import json, sys; print(json.dumps(dict(a.split("=", 1) for a in sys.argv[1:]), ensure_ascii=False))' \
@@ -259,10 +286,11 @@ cmd_run() {
     else
         rm -f "$REMOTE_CONFIG_FILE"
     fi
-    launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang" "$analytics"
+    launch "$udid" "$route" "$mock" "$log_actions" "$access" "$lang" "$analytics" "$scenario"
     local extras=""
     [[ -n "$route" ]] && extras+=", маршрут $route"
     [[ "$mock" == YES ]] && extras+=", моки"
+    [[ "$scenario" != "-" ]] && extras+=", сценарий $scenario"
     [[ "$access" != "-" ]] && extras+=", доступ $access"
     [[ "$lang" != "-" ]] && extras+=", язык $lang"
     [[ ${#configs[@]} -gt 0 ]] && extras+=", remote config ${configs[*]}"
@@ -274,10 +302,12 @@ cmd_run() {
 
 launch() {
     local udid="$1" route="$2" mock="$3" log_actions="$4" access="${5:--}" lang="${6:--}" analytics="${7:-NO}"
+    local scenario="${8:--}"
     local args=(-SpacelyMock "$mock" -SpacelyLogActions "$log_actions")
     [[ "$analytics" == YES ]] && args+=(-SpacelyAnalytics YES)
     [[ -n "$route" ]] && args+=(-SpacelyRoute "$route")
     [[ "$access" != "-" ]] && args+=(-SpacelyAccess "$access")
+    [[ "$scenario" != "-" ]] && args+=(-SpacelyScenario "$scenario")
     # The argument domain takes precedence over the language chosen in the app settings.
     [[ "$lang" != "-" ]] && args+=(-AppleLanguages "($lang)")
     [[ -f "$REMOTE_CONFIG_FILE" ]] && args+=(-SpacelyRemoteConfig "$(cat "$REMOTE_CONFIG_FILE")")
@@ -304,9 +334,9 @@ cmd_stop() {
 
 cmd_open() {
     [[ $# -ge 1 ]] || die "укажите маршрут, например browser/videos"
-    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-" lang="-" analytics="NO"
-    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access lang analytics <"$LAUNCH_FILE"
-    launch "$(current_udid)" "$route" "$mock" "$log_actions" "${access:--}" "${lang:--}" "${analytics:-NO}"
+    local route="${1#spacely://}" mock="NO" log_actions="NO" access="-" lang="-" analytics="NO" scenario="-"
+    [[ -f "$LAUNCH_FILE" ]] && read -r mock log_actions access lang analytics scenario <"$LAUNCH_FILE"
+    launch "$(current_udid)" "$route" "$mock" "$log_actions" "$access" "$lang" "$analytics" "$scenario"
     echo "Открыто: $route"
 }
 
@@ -386,26 +416,27 @@ cmd_test() {
             *) scheme="$1"; shift ;;
         esac
     done
-    local udid
+    local udid run
     udid="$(resolve_udid "$DEFAULT_DEVICE" "$os")"
-    generate
-    local log="$LOGS/test-$scheme.log"
-    local result="$BUILD_DIR/results/test-$scheme.xcresult"
-    rm -rf "$result"
+    run="$(test_artifact_dir test "$scheme" "$udid" "$DEFAULT_DEVICE" "$os")"
+    echo "Артефакты: $run"
+    generate "$run/generate.log"
+    local log="$run/xcodebuild.log" result="$run/tests.xcresult" status=0
     echo "Тесты ($scheme, iOS $os)…"
     local skip=()
     # Интеграционные тесты требуют доступа к галерее и идут отдельной командой (UI-тесты — в своей схеме).
     [[ "$scheme" == "$SCHEME" ]] && skip=(-skip-testing:SpacelyIntegrationTests)
-    if ! xcodebuild test \
+    xcodebuild test \
         -workspace "$ROOT/Spacely.xcworkspace" -scheme "$scheme" \
         -destination "platform=iOS Simulator,id=$udid" \
         -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
-        -skipMacroValidation -quiet ${skip[@]+"${skip[@]}"} >"$log" 2>&1; then
+        -skipMacroValidation -quiet ${skip[@]+"${skip[@]}"} >"$log" 2>&1 || status=$?
+    echo "$status" >"$run/exit-status"
+    summary "$result" "$run/summary.json"
+    if [[ $status -ne 0 ]]; then
         report "$log"
-        summary "$result"
         die "тесты не прошли, полный лог: $log"
     fi
-    summary "$result"
 }
 
 cmd_uitest() {
@@ -420,40 +451,83 @@ cmd_uitest() {
     done
     local udid
     udid="$(resolve_udid "$device" "$os")"
-    generate
-    local log="$LOGS/uitest.log"
-    local result="$BUILD_DIR/results/uitest.xcresult"
-    local out="$SHOTS/uitest"
-    rm -rf "$result" "$out"
+    run_uitest "$only" "$udid" "$device" "$os"
+}
+
+run_uitest() {
+    local only="$1" udid="$2" device="$3" os="$4" scenario_file="${5:-}"
+    local run
+    run="$(test_artifact_dir uitest "$only" "$udid" "$device" "$os")"
+    local log="$run/xcodebuild.log" result="$run/tests.xcresult" out="$run/screenshots" attachments="$run/attachments"
+    mkdir -p "$out" "$attachments"
+    local -a runner_env=() parallel=()
+    if [[ -n "$scenario_file" ]]; then
+        cp "$scenario_file" "$run/scenario.json"
+        runner_env+=(TEST_RUNNER_SPACELY_UI_SCENARIO="$(cat "$run/scenario.json")")
+    fi
+    case "$only" in
+        SpacelyUITests/ScenarioUITests*|SpacelyUITests/PhotoLibraryUITests*)
+            parallel=(-parallel-testing-enabled NO) ;;
+    esac
+    echo "Артефакты: $run"
+    generate "$run/generate.log"
     echo "UI-тесты ($only) на $device, iOS ${os}…"
     local status=0
-    xcodebuild test \
+    env ${runner_env[@]+"${runner_env[@]}"} xcodebuild test \
         -workspace "$ROOT/Spacely.xcworkspace" -scheme "$UI_SCHEME" \
         -destination "platform=iOS Simulator,id=$udid" \
         -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
-        -skipMacroValidation -quiet -only-testing:"$only" >"$log" 2>&1 || status=$?
-    mkdir -p "$out"
-    xcrun xcresulttool export attachments --path "$result" --output-path "$out" >/dev/null 2>&1 || true
-    # Переименовываем вложения по их именам из манифеста.
-    if [[ -f "$out/manifest.json" ]]; then
-        /usr/bin/python3 - "$out" <<'PY'
-import json, os, re, sys
-out = sys.argv[1]
-for test in json.load(open(os.path.join(out, "manifest.json"))):
-    for a in test.get("attachments", []):
-        src = os.path.join(out, a["exportedFileName"])
-        name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+        -skipMacroValidation -quiet -only-testing:"$only" ${parallel[@]+"${parallel[@]}"} >"$log" 2>&1 || status=$?
+    echo "$status" >"$run/exit-status"
+    xcrun xcresulttool export attachments --path "$result" --output-path "$attachments" \
+        >"$run/attachments.log" 2>&1 || true
+    if [[ -f "$attachments/manifest.json" ]]; then
+        /usr/bin/python3 - "$attachments" "$out" <<'PY'
+import json, re, shutil, sys
+from pathlib import Path
+
+attachments, out = map(Path, sys.argv[1:])
+for test in json.loads((attachments / "manifest.json").read_text()):
+    for attachment in test.get("attachments", []):
+        source = attachments / attachment["exportedFileName"]
+        if source.suffix.lower() != ".png" or not source.is_file():
+            continue
+        name = attachment.get("suggestedHumanReadableName") or source.name
         name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.\w+$)", "", name).replace("/", "_")
-        if os.path.exists(src):
-            os.rename(src, os.path.join(out, name))
+        target = out / name
+        suffix = 2
+        while target.exists():
+            target = out / f"{Path(name).stem}-{suffix}{Path(name).suffix}"
+            suffix += 1
+        shutil.copyfile(source, target)
 PY
     fi
+    if [[ -d "$SHOTS/uitest" && ! -L "$SHOTS/uitest" ]]; then
+        mv "$SHOTS/uitest" "$(mktemp -d "$BUILD_DIR/results/uitest/legacy.XXXXXX")/screenshots"
+    fi
+    ln -sfn "../results/uitest/${run##*/}/screenshots" "$SHOTS/uitest"
     ls "$out"/*.png 2>/dev/null || true
-    summary "$result"
+    summary "$result" "$run/summary.json"
     if [[ $status -ne 0 ]]; then
         report "$log"
         die "UI-тесты не прошли, полный лог: $log"
     fi
+}
+
+cmd_scenario() {
+    local scenario_file="${1:-}" device="$DEFAULT_DEVICE" os="$DEFAULT_OS" udid
+    [[ -f "$scenario_file" ]] || die "укажите файл сценария JSON"
+    shift
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -d) device="$2"; shift 2 ;;
+            -o) os="$2"; shift 2 ;;
+            *) die "неизвестная опция $1" ;;
+        esac
+    done
+    /usr/bin/python3 -m json.tool "$scenario_file" >/dev/null || die "некорректный JSON: $scenario_file"
+    udid="$(resolve_udid "$device" "$os")"
+    run_uitest SpacelyUITests/ScenarioUITests/testScenario "$udid" "$device" "$os" "$scenario_file"
 }
 
 cmd_calibrate() {
@@ -537,11 +611,11 @@ cmd_integration() {
         esac
     done
     cmd_allow_photos -d "$device" -o "$os"
-    local udid
+    local udid run
     udid="$(resolve_udid "$device" "$os")"
-    local log="$LOGS/integration.log"
-    local result="$BUILD_DIR/results/integration.xcresult"
-    rm -rf "$result"
+    run="$(test_artifact_dir integration "$only" "$udid" "$device" "$os")"
+    local log="$run/xcodebuild.log" result="$run/tests.xcresult"
+    echo "Артефакты: $run"
     echo "Интеграционные тесты ($only) на $device, iOS ${os}…"
     local status=0
     xcodebuild test \
@@ -549,7 +623,8 @@ cmd_integration() {
         -destination "platform=iOS Simulator,id=$udid" \
         -derivedDataPath "$DERIVED" -resultBundlePath "$result" \
         -skipMacroValidation -quiet -only-testing:"$only" >"$log" 2>&1 || status=$?
-    summary "$result"
+    echo "$status" >"$run/exit-status"
+    summary "$result" "$run/summary.json"
     [[ $status -ne 0 ]] && report "$log"
     # Чистим галерею даже после упавших тестов.
     cmd_uitest LibraryDeletionUITests/testBatchDeletionNeedsOneConfirmation -d "$device" -o "$os"
@@ -585,6 +660,7 @@ case "$command" in
     oslog) cmd_oslog "$@" ;;
     test) cmd_test "$@" ;;
     uitest) cmd_uitest "$@" ;;
+    scenario) cmd_scenario "$@" ;;
     calibrate) cmd_calibrate "$@" ;;
     integration) cmd_integration "$@" ;;
     devices) cmd_devices ;;

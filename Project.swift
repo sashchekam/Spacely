@@ -156,7 +156,8 @@ let uiTestsTarget: Target = .target(
     bundleId: "\(Constants.bundleId).uitests",
     deploymentTargets: Constants.deploymentTargets,
     infoPlist: .default,
-    sources: ["App/UITests/**"],
+    sources: ["App/UITests/**/*.swift"],
+    resources: ["App/UITests/Scenarios/*.json"],
     dependencies: [.target(name: Constants.appName)]
 )
 
